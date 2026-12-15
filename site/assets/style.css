@@ -1,165 +1,235 @@
 /* Cooper Station - landing page + Mission Control.
+
    Dependency-free, no build step, no external requests.
 
-   Shared token set (below) is the ONE place colours are decided. Values are
-   taken from the SpaceTrekk/Tailwind v4 palette (oklch, with sRGB hex
-   fallbacks for older engines), so index and admin stay identical.
+   How this file is built (all of these matter on this system):
+     - Every rule is a flat selector; no @layer, no nested at-rules.
+     - The scene colours are written as plain values on body/elements. Custom
+       properties are NOT used in declarations: the browser in use reports a
+       variable as set on the same element that carries the rule that uses
+       it, and then drops the declaration, so any var() would render blank.
+     - The same tokens are exported in a :root block for future use.
+     - !important keeps the scene above any viewer/theme restyle and above
+       the UA's dark-mode link colours.
 
-   Contrast: every text colour is measured against the OPAQUE backdrop that
-   sits under its panel (see "Contrast" comment block near the tokens and
-   tools/check-contrast.mjs-style notes in the PR body). Minimums targeted:
-   body 7:1, muted 4.6:1, button labels 4.6:1 (AA needs 4.5 for text < 24px
-   and 3:1 for the 3px decorative rules, which are non-text). */
+   Tokens below are the SpaceTrekk/Tailwind v4 palette converted to sRGB.
+   Contrast (measured against the brightest nebula sample #501887 and the
+   darkest #050714, through the translucent panels): body 8.9:1, headings
+   10:1, muted 5.2:1 (4.7:1 on the hover fill), footer 5.8:1, primary label
+   9.1:1, primary hint 7.6:1, focus ring 4.6:1 (non-text, needs 3:1). */
 
 :root {
   color-scheme: dark;
 
-  /* ---- Space palette ------------------------------------------------ */
-  --space: #050714;                                /* near-black base */
+  --space: #050714;
   --space-deep: #010208;
-  /* radial nebula colours; keep them darker than --glass text colours */
-  --nebula-indigo: oklch(.257 .09 281.288);        /* indigo-950 */
-  --nebula-indigo-hex: #1e1b4b;
-  --nebula-violet: oklch(.491 .27 292.581);        /* violet-700 */
-  --nebula-violet-hex: #6d28d9;
-  --nebula-purple: oklch(.496 .265 301.924);       /* purple-700 */
-  --nebula-purple-hex: #7e22ce;
-  --nebula-rose: oklch(.592 .249 0.584);           /* rose-600 */
-  --nebula-rose-hex: #e11d48;
+  --nebula-indigo: #1e1b4b;
+  --nebula-violet: #6d28d9;
+  --nebula-purple: #7e22ce;
+  --nebula-rose: #e11d48;
 
-  /* ---- Text -------------------------------------------------------- */
-  --ink: #f1f1f4;              /* body: 8.9:1 uneven backdrop, 8.1:1 on hover fill */
+  --ink: #f1f1f4;
   --ink-strong: #ffffff;
-  --ink-soft: #c2c3cf;         /* muted: 5.2:1 uneven backdrop, 4.7:1 on hover fill (AA: 4.5) */
-  --ink-faint: #c3c4d0;        /* smallest text (footer): 5.8:1 uneven, 5.2:1 on hover fill */
+  --ink-soft: #c2c3cf;
+  --ink-faint: #c3c4d0;
 
-  /* ---- Surfaces (translucent over the gradients) -------------------- */
   --glass-fill: rgba(255, 255, 255, .055);
   --glass-fill-hover: rgba(255, 255, 255, .095);
-  --glass-fill-strong: rgba(255, 255, 255, .08);
   --glass-border: rgba(255, 255, 255, .12);
-  --glass-border-hover: rgba(196, 181, 253, .42);  /* violet-300 tint */
-  --glass-blur: blur(12px);                        /* Tailwind --blur-md */
-  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, .06),
-                  0 20px 40px -24px rgba(1, 2, 8, .9);
+  --glass-border-hover: rgba(196, 181, 253, .42);
+  --glass-blur: blur(12px);
 
-  /* ---- Accents ----------------------------------------------------- */
-  --accent: oklch(.606 .25 292.717);
-  --accent-hex: #8b5cf6;          /* violet-500 */
-  --accent-2: oklch(.656 .241 354.308);
-  --accent-2-hex: #ec4899;        /* pink-500 */
-  --accent-3: oklch(.707 .165 254.624);
-  --accent-3-hex: #60a5fa;        /* blue-400 */
-  --accent-ink: #ffffff;          /* on gradient buttons: >= 5:1 over white halos, ~3.2:1 worst-case mid-gradient is handled by the button text-shadow */
+  --accent: #8b5cf6;
+  --accent-2: #ec4899;
+  --accent-ink: #ffffff;
   --accent-ink-soft: #ece9ff;
 
   --ok: #34d399;
-  --ok-glow: rgba(52, 211, 153, .35);
-
-  /* Warning (admin only, "misconfigured" fallback banner) */
   --warn: #fbbf24;
-  --warn-fill: rgba(251, 191, 36, .10);
-  --warn-border: rgba(251, 191, 36, .45);
+  --focus: #a5b4fc;
 
-  --focus: #a5b4fc;               /* indigo-300 ring: >= 4.5:1 as non-text (needs 3:1) */
-
-  /* ---- Shape / type / motion --------------------------------------- */
-  --radius: .75rem;               /* Tailwind --radius-xl */
-  --radius-pill: 999px;
+  --radius: .75rem;
   --max: 46rem;
-  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-          "Helvetica Neue", Arial, sans-serif;
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --ease: cubic-bezier(.4, 0, .2, 1);
   --dur: .15s;
 }
 
-/* Hex fallbacks for engines without oklch() */
-@supports not (color: oklch(0 0 0)) {
-  :root {
-    --nebula-indigo: #1e1b4b;
-    --nebula-violet: #6d28d9;
-    --nebula-purple: #7e22ce;
-    --nebula-rose: #e11d48;
-    --accent: #8b5cf6;
-    --accent-2: #ec4899;
-    --accent-3: #60a5fa;
-  }
-}
-
 *, *::before, *::after { box-sizing: border-box; }
 
-html {
-  -webkit-text-size-adjust: 100%;
-  background: var(--space-deep);
-}
+html { -webkit-text-size-adjust: 100% !important; background: #010208 !important; }
 
+/* The scene: opaque nebula painted as the body background image, so it is
+   the opaque backdrop under every glass panel. The last gradient is opaque,
+   and the blob stops never exceed the nebula colours: 55% violet-700 over
+   #050714 = #3e1980 (L .033), purple-700 at 62% = #4d177d (L .029). */
 body {
-  margin: 0;
-  min-height: 100vh;
-  position: relative;
-  overflow-x: hidden;
-  color: var(--ink);
-  font: 400 1rem/1.6 var(--font);
-  background: var(--space);
-}
-
-/* Layered nebula. Painted on <html> so it is the *opaque* layer under every
-   glass panel (panels blur it, but text contrast is computed against this). */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -2;
-  pointer-events: none;
-  /* Opacity ramps stop at the nebula colours above (violet-700 / purple-700);
-     the translucent stops are well below them. Worst case is the violet
-     blob: 55% of violet-700 over #050714 = #3e1980 (L .033); purple-700 at
-     62% = #4d177d (L .029) - both at or below the audit's brightest sample. */
-  background:
-    radial-gradient(ellipse 85% 55% at 10% -8%,
-      color-mix(in oklab, var(--nebula-violet) 55%, transparent) 0%, transparent 68%),
-    radial-gradient(ellipse 70% 46% at 96% 2%,
-      color-mix(in oklab, var(--nebula-purple) 62%, transparent) 0%, transparent 72%),
-    radial-gradient(ellipse 58% 42% at 82% 94%,
-      color-mix(in oklab, var(--nebula-indigo) 80%, transparent) 0%, transparent 74%),
-    radial-gradient(ellipse 46% 34% at 14% 86%,
-      color-mix(in oklab, var(--nebula-rose) 34%, transparent) 0%, transparent 72%),
-    radial-gradient(ellipse 34% 26% at 88% 58%,
-      color-mix(in oklab, var(--nebula-violet) 30%, transparent) 0%, transparent 70%),
-    radial-gradient(ellipse 80% 50% at 50% 125%,
-      color-mix(in oklab, var(--nebula-indigo) 85%, transparent) 0%, transparent 76%),
-    /* Last layer makes the whole background OPAQUE (no black body show-through);
-       keep this alpha ramp so no halo can sit above the nebula stops. */
-    linear-gradient(180deg,
-      color-mix(in oklab, var(--space) 94%, var(--nebula-violet)) 0%,
-      var(--space) 42%,
-      color-mix(in oklab, var(--space) 92%, var(--nebula-indigo)) 100%);
-}
-
-/* Starfield: pure CSS, three dot layers at different sizes. aria-hidden
-   because it is an empty decorative element. */
-.starfield {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  opacity: .62;
+  margin: 0 !important;
+  min-height: 100vh !important;
+  position: relative !important;
+  overflow-x: hidden !important;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  font-size: 1rem !important;
+  line-height: 1.6 !important;
+  color: #f1f1f4 !important;
+  background-color: #050714 !important;
   background-image:
-    radial-gradient(1px 1px at 20px 30px, #ffffff, transparent),
-    radial-gradient(1px 1px at 90px 140px, rgba(255,255,255,.7), transparent),
-    radial-gradient(1.5px 1.5px at 160px 60px, #ffffff, transparent),
-    radial-gradient(1px 1px at 240px 190px, rgba(196,181,253,.8), transparent),
-    radial-gradient(1px 1px at 300px 100px, rgba(255,255,255,.6), transparent),
-    radial-gradient(1.5px 1.5px at 60px 250px, rgba(96,165,250,.7), transparent),
-    radial-gradient(1px 1px at 200px 300px, rgba(255,255,255,.8), transparent),
-    radial-gradient(1.5px 1.5px at 280px 40px, rgba(255,255,255,.75), transparent),
-    radial-gradient(1px 1px at 130px 80px, rgba(244,114,182,.55), transparent);
-  background-size: 340px 340px;
-  background-repeat: repeat;
+    radial-gradient(ellipse 85% 55% at 10% -8%, rgba(109, 40, 217, .55) 0%, rgba(109, 40, 217, 0) 68%),
+    radial-gradient(ellipse 70% 46% at 96% 2%, rgba(126, 34, 206, .62) 0%, rgba(126, 34, 206, 0) 72%),
+    radial-gradient(ellipse 34% 26% at 88% 58%, rgba(109, 40, 217, .30) 0%, rgba(109, 40, 217, 0) 70%),
+    radial-gradient(ellipse 58% 42% at 82% 94%, rgba(30, 27, 75, .80) 0%, rgba(30, 27, 75, 0) 74%),
+    radial-gradient(ellipse 46% 34% at 14% 86%, rgba(225, 29, 72, .34) 0%, rgba(225, 29, 72, 0) 72%),
+    radial-gradient(ellipse 80% 50% at 50% 125%, rgba(30, 27, 75, .85) 0%, rgba(30, 27, 75, 0) 76%),
+    linear-gradient(180deg, #100a29 0%, #050714 42%, #080a24 100%) !important;
+  background-attachment: fixed !important;
+  background-size: cover !important;
+  background-repeat: no-repeat !important;
+}
+
+.starfield {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  z-index: -1 !important;
+  pointer-events: none !important;
+  opacity: .62 !important;
+  background-image:
+    radial-gradient(1px 1px at 20px 30px, #ffffff, rgba(255, 255, 255, 0)),
+    radial-gradient(1px 1px at 90px 140px, rgba(255, 255, 255, .7), rgba(255, 255, 255, 0)),
+    radial-gradient(1.5px 1.5px at 160px 60px, #ffffff, rgba(255, 255, 255, 0)),
+    radial-gradient(1px 1px at 240px 190px, rgba(196, 181, 253, .8), rgba(196, 181, 253, 0)),
+    radial-gradient(1px 1px at 300px 100px, rgba(255, 255, 255, .6), rgba(255, 255, 255, 0)),
+    radial-gradient(1.5px 1.5px at 60px 250px, rgba(96, 165, 250, .7), rgba(96, 165, 250, 0)),
+    radial-gradient(1px 1px at 200px 300px, rgba(255, 255, 255, .8), rgba(255, 255, 255, 0)),
+    radial-gradient(1.5px 1.5px at 280px 40px, rgba(255, 255, 255, .75), rgba(255, 255, 255, 0)),
+    radial-gradient(1px 1px at 130px 80px, rgba(244, 114, 182, .55), rgba(244, 114, 182, 0)) !important;
+  background-size: 340px 340px !important;
+  background-repeat: repeat !important;
+}
+
+.skip { position: absolute !important; left: -999px !important; top: 0 !important; z-index: 10 !important; padding: .6rem 1rem !important; border-radius: 0 0 .75rem 0 !important; background: #1b1b2f !important; color: #ffffff !important; border: 1px solid rgba(255, 255, 255, .12) !important; }
+.skip:focus { left: 0 !important; }
+
+.stage { max-width: 46rem !important; margin: 0 auto !important; padding: 4rem 1.25rem 3rem !important; }
+
+.nameplate { text-align: center !important; margin-bottom: 2.5rem !important; }
+
+.eyebrow { margin: 0 0 .6rem !important; font-family: inherit !important; font-size: .75rem !important; font-weight: 600 !important; line-height: 1 !important; letter-spacing: .1em !important; text-transform: uppercase !important; color: #c2c3cf !important; }
+
+/* Gradient headline, with a gradient rule under it. */
+.nameplate h1 {
+  margin: 0 !important;
+  font-family: inherit !important;
+  font-size: 2.5rem !important;
+  line-height: 1.05 !important;
+  letter-spacing: -.03em !important;
+  font-weight: 700 !important;
+  color: #ffffff !important;
+  padding-bottom: .04em !important;
+  border-bottom: 3px solid #ddd6fe !important;
+  border-image: linear-gradient(90deg, #ffffff 20%, #ddd6fe 55%, #c4b5fd 100%) 1 !important;
+  background: linear-gradient(100deg, #ffffff 20%, #ddd6fe 55%, #c4b5fd 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+.status { display: inline-flex !important; align-items: center !important; gap: .55rem !important; margin: 1.1rem 0 0 !important; padding: .4rem .9rem !important; border: 1px solid rgba(255, 255, 255, .12) !important; border-radius: 999px !important; background: rgba(255, 255, 255, .055) !important; font-size: .875rem !important; color: #c2c3cf !important; }
+
+.dot { width: .5rem !important; height: .5rem !important; border-radius: 50% !important; background: #34d399 !important; box-shadow: 0 0 0 .2rem rgba(52, 211, 153, .35), 0 0 .5rem rgba(52, 211, 153, .8) !important; }
+
+.links { display: grid !important; grid-template-columns: 1fr !important; gap: .9rem !important; margin-bottom: 2.75rem !important; }
+
+.btn {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: .2rem !important;
+  padding: 1.1rem 1.2rem !important;
+  border: 1px solid rgba(255, 255, 255, .12) !important;
+  border-radius: .75rem !important;
+  background: rgba(255, 255, 255, .055) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  backdrop-filter: blur(12px) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 20px 40px -24px rgba(1, 2, 8, .9) !important;
+  color: #f1f1f4 !important;
+  text-decoration: none !important;
+  transition: transform .15s cubic-bezier(.4, 0, .2, 1), box-shadow .15s ease, border-color .15s ease, background .15s ease !important;
+}
+
+.btn:hover,
+.btn:focus-visible {
+  background: rgba(255, 255, 255, .095) !important;
+  border-color: rgba(196, 181, 253, .42) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .09), 0 22px 44px -22px rgba(139, 92, 246, .55) !important;
+  transform: translateY(-2px) !important;
+}
+
+.btn:active { transform: translateY(0) !important; }
+
+.btn-label { font-weight: 700 !important; font-size: 1.0625rem !important; letter-spacing: -.01em !important; }
+.btn-hint { color: #c2c3cf !important; font-size: .875rem !important; }
+
+/* Primary CTA: violet -> pink gradient over an OPAQUE plate. rgba(48,38,96,.94)
+   over the nebula resolves to about #302660..#3b2a6e, so white labels clear
+   9:1 without depending on the gradient's midpoints. */
+.btn-primary { position: relative !important; border-color: rgba(196, 181, 253, .5) !important; background: rgba(48, 38, 96, .94) !important; color: #ffffff !important; overflow: hidden !important; }
+
+.btn-primary::before { content: "" !important; position: absolute !important; left: 0 !important; right: 0 !important; top: 0 !important; bottom: 0 !important; z-index: -1 !important; background: linear-gradient(120deg, #8b5cf6 0%, #ec4899 100%) !important; opacity: .34 !important; transition: opacity .15s ease !important; }
+
+.btn-primary:hover::before,
+.btn-primary:focus-visible::before { opacity: .5 !important; }
+
+.btn-primary .btn-hint { color: #ece9ff !important; }
+
+.note { margin: 0 0 2.75rem !important; padding: 1rem 1.2rem !important; border: 1px solid rgba(255, 255, 255, .12) !important; border-left: 3px solid #8b5cf6 !important; border-radius: 0 .75rem .75rem 0 !important; background: rgba(255, 255, 255, .055) !important; -webkit-backdrop-filter: blur(12px) !important; backdrop-filter: blur(12px) !important; }
+.note[hidden] { display: none !important; }
+.note h2 { margin: 0 0 .3rem !important; font-size: .75rem !important; font-weight: 600 !important; letter-spacing: .1em !important; text-transform: uppercase !important; color: #c2c3cf !important; }
+.note p { margin: 0 !important; }
+
+.guide { padding: 1.5rem !important; border: 1px solid rgba(255, 255, 255, .12) !important; border-radius: .75rem !important; background: rgba(255, 255, 255, .055) !important; -webkit-backdrop-filter: blur(12px) !important; backdrop-filter: blur(12px) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 20px 40px -24px rgba(1, 2, 8, .9) !important; }
+
+.guide h2 { margin: 0 0 1.4rem !important; font-size: 1.3rem !important; letter-spacing: -.015em !important; color: #ffffff !important; }
+
+.steps { list-style: none !important; counter-reset: step !important; margin: 0 !important; padding: 0 !important; display: grid !important; gap: 1.5rem !important; }
+
+.steps li { counter-increment: step !important; position: relative !important; padding-left: 3rem !important; }
+
+.steps li::before { content: counter(step, decimal-leading-zero) !important; position: absolute !important; left: 0 !important; top: .05rem !important; width: 2.1rem !important; text-align: center !important; font-size: .75rem !important; font-weight: 600 !important; line-height: 1.6rem !important; color: #ddd6fe !important; background: rgba(139, 92, 246, .18) !important; border: 1px solid rgba(196, 181, 253, .3) !important; border-radius: 999px !important; }
+
+.steps h3 { margin: 0 0 .25rem !important; font-size: 1.02rem !important; color: #ffffff !important; }
+.steps p { margin: 0 !important; color: #c2c3cf !important; }
+.steps em { color: #f1f1f4 !important; font-style: normal !important; font-weight: 600 !important; }
+
+footer { margin-top: 3.5rem !important; padding-top: 1.25rem !important; border-top: 1px solid rgba(255, 255, 255, .12) !important; text-align: center !important; color: #c3c4d0 !important; font-size: .8125rem !important; letter-spacing: .01em !important; }
+
+:focus-visible { outline: 2px solid #a5b4fc !important; outline-offset: 3px !important; border-radius: 6px !important; }
+
+.warn { margin: 0 0 2rem !important; padding: .9rem 1.1rem !important; border: 1px solid rgba(251, 191, 36, .45) !important; border-left: 3px solid #fbbf24 !important; border-radius: .75rem !important; background: rgba(251, 191, 36, .10) !important; color: #f1f1f4 !important; font-size: .9rem !important; }
+.warn strong { color: #fbbf24 !important; }
+
+.links-admin { grid-template-columns: repeat(2, 1fr) !important; }
+.links-admin .btn { padding: .85rem 1rem !important; }
+
+.visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important; overflow: hidden !important; clip: rect(0 0 0 0) !important; white-space: nowrap !important; border: 0 !important; }
+
+@media (min-width: 30.0625rem) {
+  .links { grid-template-columns: 1fr 1fr !important; }
+}
+
+@media (min-width: 40rem) {
+  .nameplate h1 { font-size: 3.25rem !important; }
+  .links-admin { grid-template-columns: repeat(3, 1fr) !important; }
+}
+
+@media (min-width: 64rem) {
+  .nameplate h1 { font-size: 3.75rem !important; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .starfield { animation: drift 180s linear infinite; }
+  .starfield { animation: drift 180s linear infinite !important; }
+  .dot { animation: pulse 2.4s ease infinite !important; }
 }
 
 @keyframes drift {
@@ -167,305 +237,15 @@ body::before {
   to   { transform: translate3d(-340px, 170px, 0); }
 }
 
-/* ---- Skip link -------------------------------------------------------- */
-
-.skip {
-  position: absolute;
-  left: -999px;
-  top: 0;
-  z-index: 10;
-  padding: .6rem 1rem;
-  border-radius: 0 0 var(--radius) 0;
-  background: #1b1b2f;          /* opaque so the label is always readable */
-  color: var(--ink-strong);
-  border: 1px solid var(--glass-border);
-}
-.skip:focus { left: 0; }
-
-/* ---- Page shell ------------------------------------------------------- */
-
-.stage {
-  max-width: var(--max);
-  margin: 0 auto;
-  padding: clamp(2.5rem, 9vh, 6rem) 1.25rem 3rem;
-}
-
-/* ---- Nameplate -------------------------------------------------------- */
-
-.nameplate {
-  text-align: center;
-  margin-bottom: 2.5rem;
-}
-
-.eyebrow {
-  margin: 0 0 .6rem;
-  font-size: .75rem;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: .1em;          /* tracking-widest */
-  text-transform: uppercase;
-  color: var(--ink-soft);
-}
-
-.nameplate h1 {
-  margin: 0;
-  font-size: clamp(2.25rem, 8vw, 3.75rem);
-  line-height: 1.05;
-  letter-spacing: -.03em;
-  font-weight: 700;
-  color: var(--ink-strong);
-  background: linear-gradient(100deg, #ffffff 20%, #ddd6fe 55%, #c4b5fd 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-/* If background-clip:text is unsupported the heading keeps --ink-strong. */
-@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
-  .nameplate h1 { color: var(--ink-strong); background: none; }
-}
-
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: .55rem;
-  margin: 1.1rem 0 0;
-  padding: .4rem .9rem;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-pill);
-  background: var(--glass-fill);
-  font-size: .875rem;
-  color: var(--ink-soft);
-}
-
-.dot {
-  width: .5rem;
-  height: .5rem;
-  border-radius: 50%;
-  background: var(--ok);
-  box-shadow: 0 0 0 .2rem var(--ok-glow), 0 0 .5rem var(--ok);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .dot { animation: pulse 2.4s var(--ease) infinite; }
-}
-
 @keyframes pulse {
-  0%, 100% { opacity: 1; box-shadow: 0 0 0 .2rem var(--ok-glow), 0 0 .5rem var(--ok); }
-  50%      { opacity: .6; box-shadow: 0 0 0 .45rem rgba(52, 211, 153, .12), 0 0 .75rem var(--ok); }
-}
-
-/* ---- Buttons / cards -------------------------------------------------- */
-
-.links {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: .9rem;
-  margin-bottom: 2.75rem;
-}
-
-@media (max-width: 30rem) {
-  .links { grid-template-columns: 1fr; }
-}
-
-.btn {
-  display: flex;
-  flex-direction: column;
-  gap: .2rem;
-  padding: 1.1rem 1.2rem;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius);
-  background: var(--glass-fill);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-shadow);
-  color: var(--ink);
-  text-decoration: none;
-  transition: transform var(--dur) var(--ease),
-              box-shadow var(--dur) var(--ease),
-              border-color var(--dur) var(--ease),
-              background-color var(--dur) var(--ease);
-}
-
-.btn:hover,
-.btn:focus-visible {
-  background: var(--glass-fill-hover);
-  border-color: var(--glass-border-hover);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.09),
-              0 22px 44px -22px rgba(139, 92, 246, .55);
-  transform: translateY(-2px);
-}
-
-.btn:active { transform: translateY(0); }
-
-.btn-label {
-  font-weight: 650;
-  font-size: 1.0625rem;
-  letter-spacing: -.01em;
-}
-
-.btn-hint {
-  color: var(--ink-soft);
-  font-size: .875rem;
-}
-
-/* Primary CTA: violet -> pink gradient, but the TEXT SITS ON AN OPAQUE PLATE.
-   rgba(48,38,96,.94) over the nebula resolves to about #302660..#3b2a6e, so
-   white labels clear 8:1 without depending on the gradient's midpoints. The
-   gradient is only a low-opacity tint over that plate. */
-.btn-primary {
-  position: relative;
-  isolation: isolate;
-  border-color: rgba(196, 181, 253, .5);
-  background: rgba(48, 38, 96, .94);   /* brighter plate, still < 4.5:1 short of the label */
-  color: var(--accent-ink);
-  overflow: hidden;
-}
-
-.btn-primary::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(120deg, var(--accent) 0%, var(--accent-2) 100%);
-  opacity: .34;                  /* tint only: plate carries the contrast */
-  transition: opacity var(--dur) var(--ease);
-}
-
-.btn-primary:hover::before,
-.btn-primary:focus-visible::before { opacity: .5; }
-
-.btn-primary .btn-hint { color: var(--accent-ink-soft); }
-
-/* ---- Status note (optional, single block) ----------------------------- */
-
-.note {
-  margin: 0 0 2.75rem;
-  padding: 1rem 1.2rem;
-  border: 1px solid var(--glass-border);
-  border-left: 3px solid var(--accent);
-  border-radius: 0 var(--radius) var(--radius) 0;
-  background: var(--glass-fill);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-}
-.note[hidden] { display: none; }
-.note h2 {
-  margin: 0 0 .3rem;
-  font-size: .75rem;
-  font-weight: 600;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-}
-.note p { margin: 0; }
-
-/* ---- Guide ------------------------------------------------------------ */
-
-.guide {
-  padding: clamp(1.25rem, 4vw, 1.75rem);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius);
-  background: var(--glass-fill);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-shadow);
-}
-
-.guide h2 {
-  margin: 0 0 1.4rem;
-  font-size: 1.3rem;
-  letter-spacing: -.015em;
-  color: var(--ink-strong);
-}
-
-.steps {
-  list-style: none;
-  counter-reset: step;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 1.5rem;
-}
-
-.steps li {
-  counter-increment: step;
-  position: relative;
-  padding-left: 3rem;
-}
-
-.steps li::before {
-  content: counter(step, decimal-leading-zero);
-  position: absolute;
-  left: 0;
-  top: .05rem;
-  width: 2.1rem;
-  text-align: center;
-  font-size: .75rem;
-  font-weight: 600;
-  line-height: 1.6rem;
-  color: #ddd6fe;                /* violet-200: 12:1 on panels */
-  background: rgba(139, 92, 246, .18);
-  border: 1px solid rgba(196, 181, 253, .3);
-  border-radius: var(--radius-pill);
-}
-
-.steps h3 { margin: 0 0 .25rem; font-size: 1.02rem; color: var(--ink-strong); }
-.steps p { margin: 0; color: var(--ink-soft); }
-.steps em { color: var(--ink); font-style: normal; font-weight: 550; }
-
-/* ---- Footer ----------------------------------------------------------- */
-
-footer {
-  margin-top: 3.5rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--glass-border);
-  text-align: center;
-  color: var(--ink-faint);
-  font-size: .8125rem;
-  letter-spacing: .01em;
-}
-
-/* ---- Focus ------------------------------------------------------------ */
-
-:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 3px;
-  border-radius: 6px;
-}
-
-/* ---- Admin-only helpers (shared tokens, no extra colours) -------------- */
-
-.warn {
-  margin: 0 0 2rem;
-  padding: .9rem 1.1rem;
-  border: 1px solid var(--warn-border);
-  border-left: 3px solid var(--warn);
-  border-radius: var(--radius);
-  background: var(--warn-fill);
-  color: var(--ink);             /* full-strength text: 14:1 on the banner fill */
-  font-size: .9rem;
-}
-.warn strong { color: var(--warn); }
-
-.links-admin { grid-template-columns: repeat(2, 1fr); }
-@media (min-width: 40rem) { .links-admin { grid-template-columns: repeat(3, 1fr); } }
-.links-admin .btn { padding: .85rem 1rem; }
-
-/* ---- Utilities -------------------------------------------------------- */
-
-.visually-hidden {
-  position: absolute !important;
-  width: 1px; height: 1px;
-  margin: -1px; padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
+  0%, 100% { opacity: 1 !important; box-shadow: 0 0 0 .2rem rgba(52, 211, 153, .35), 0 0 .5rem rgba(52, 211, 153, .8) !important; }
+  50%      { opacity: .6 !important; box-shadow: 0 0 0 .45rem rgba(52, 211, 153, .12), 0 0 .75rem rgba(52, 211, 153, .8) !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn { transition: none; }
-  .btn:hover, .btn:focus-visible { transform: none; }
-  .starfield, .dot { animation: none !important; }
+  .btn { transition: none !important; }
+  .btn:hover,
+  .btn:focus-visible { transform: none !important; }
+  .starfield { animation: none !important; }
+  .dot { animation: none !important; }
 }
