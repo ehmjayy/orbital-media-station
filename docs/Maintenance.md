@@ -38,6 +38,80 @@ Run this when diagnosing "a request never showed up" or after VPN/Arr/Compose ch
 6. **Import** — on completion Radarr logs `ImportDecision` → "Moved 1 file"; History shows *Moved* — `Get-ChildItem media/movies`. `/downloads` is mounted identically (`DOWNLOAD_ROOT:/downloads`) in qBittorrent, Radarr and Sonarr, so no remote path mapping exists or should be needed.
 7. **Plex** — Plex *Movies* library picks the file up on its periodic scan (or ↻ *Scan Library Files*); Overseerr's "Plex Recently Added Scan" then flips the request to Available.
 
+## Adding and removing users
+
+**Model:** Plex is the identity source. Overseerr creates the matching account on the friend's first Plex sign-in; nothing is created by hand. The station is invitation-only.
+
+### Default policy (set 2026-12-15, `scripts/overseerr-user-policy.ps1`)
+
+| Setting | Value | Meaning |
+|---|---|---|
+| `newPlexLogin` | `true` | A Plex friend's first **Sign in with Plex** self-provisions an Overseerr user. |
+| `localLogin` | `true` | Email/password accounts also possible (not used by the runbook). |
+| `defaultPermissions` | `288` = `REQUEST` (32) + `AUTO_APPROVE` (256) | New users can request **and** bypass approval. |
+| `globalMovieLimit` | `10` per `7` days | Applies to every user without a personal override. |
+| `globalSeriesLimit` | `5` per `7` days | Series quotas count **seasons**, so this is generous for binge-watching. |
+| `applicationUrl` | `https://overseerr.cooperstation.stream` | Correct links in notifications. |
+
+The usual permissions for new users: 288 (request + auto-approve). Add `4` (MANAGE_REQUESTS) only if someone should handle other people's requests.
+
+Re-apply after an Overseerr reset or upgrade that loses settings:
+
+```powershell
+.\scripts\overseerr-user-policy.ps1 -WhatIf   # show the diff
+.\scripts\overseerr-user-policy.ps1           # write, read back and assert
+```
+
+Notes: Overseerr 1.34 rejects `PATCH /api/v1/settings/main` (405); the script uses `POST` and omits the read-only `apiKey`. Existing users (incl. the admin) keep their own permissions and quotas - the script never touches them.
+
+### Invite (onboarding)
+
+1. **Plex** → *Settings → Manage access* → invite the person by Plex account (or share the library). They accept the invite email.
+2. **They open `https://cooperstation.stream`** and press **Request something**.
+3. **Their first Plex sign-in on Overseerr** creates their account automatically with the defaults above. No admin action needed.
+4. Tell them what they get: requests auto-approved, **10 movies and 5 series seasons per week**.
+
+### Per-user overrides
+
+Overseerr UI → *Settings → Users* → pick the user → *Permissions* (or *Quotas* tab). Quotas left empty fall back to the global limits above. Common cases:
+
+- **More/less requests:** set *Movie/Series quota* on that user (empty = global).
+- **Require approval for one person:** untick *Auto-Approve* on their permissions (request stays *Pending* until approved).
+- **Trusted co-admin:** grant *Manage Requests*; for a full admin, grant *Admin* (do this deliberately).
+- **Block requests:** untick *Request*.
+
+The same values can be set via `POST /api/v1/user/<id>` with `X-Api-Key`; the UI is the normal path.
+
+### Removal checklist
+
+1. **Plex** → *Manage access* → remove the friend / unshare all libraries. (Do this first: it is the source of truth.)
+2. Give Overseerr up to the next run of the check below, or disable manually: *Settings → Users* → user → **Disable** (username becomes `-`, email cleared; requests and history stay).
+3. Optionally **Delete** the Overseerr user if you also want their request history gone.
+
+**What removal does and does not do**
+
+- **Does:** a removed Plex user cannot start a **new** Overseerr session - Overseerr re-checks Plex access at login (since 1.29).
+- **Does not:** disable or delete the Overseerr account. An already-issued Overserr session can keep working until it expires (default JWT expiry ~30 days, see *Settings → Main → Sessions*), and their existing requests stay in the queue.
+- There is no "delete user when removed from Plex" setting or job in 1.34. *Media Availability Sync* is about titles, not people.
+- Editing their own permissions/quotas is what *overrides* the global defaults; disabling or deleting the user is the only "revoke" that really stops access.
+
+### Automated check (recommended, not scheduled)
+
+`scripts/overseerr-plex-users.ps1` compares the server's Plex share list with Overseerr's users and **reports only** unless `-Apply` is passed.
+
+```powershell
+.\scripts\set-plex-admin-token.ps1        # once: hidden input -> PLEX_ADMIN_TOKEN in .env.secrets
+.\scripts\overseerr-plex-users.ps1 -PlexUrl http://localhost:32400            # dry run
+.\scripts\overseerr-plex-users.ps1 -PlexUrl http://localhost:32400 -Apply     # disable removed users
+```
+
+- Plex only answers the share list for the **server owner's** token, so `PLEX_ADMIN_TOKEN` is required. It is read in memory and never printed.
+- Never touched: user 1, anyone with ADMIN or MANAGE_USERS, already-disabled users.
+- `-Apply` does exactly what **Disable** does in the UI (username `-`, email cleared). One log line per removal - redirect output to a log file if scheduling.
+- Aborts if Plex reports **zero** shared users, so a stale token cannot silently disable everyone.
+- **Caveat:** a Plex friend who was invited but never accepted the invite is absent from the share list; give new invites a day before treating "missing" as "removed".
+- Scheduling is opt-in: Task Scheduler → weekly, action `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\overseerr-plex-users.ps1 -PlexUrl http://localhost:32400 -Apply >> removals.log`. Review the dry run once before enabling.
+
 ### Known quirks
 
 - **Bazarr API** — the UI saves through the same `POST /api/system/settings` endpoint. Send settings as **form fields named `settings-<section>-<key>`** (e.g. `settings-radarr-use_radarr=true`); the key for "use Radarr/Sonarr" is `settings-general-use_radarr`, not `settings-radarr-use_radarr`. JSON bodies are silently ignored.
