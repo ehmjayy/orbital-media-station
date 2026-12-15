@@ -2,21 +2,26 @@
 
    Dependency-free, no build step, no external requests.
 
-   How this file is built (all of these matter on this system):
-     - Every rule is a flat selector; no @layer, no nested at-rules.
-     - The scene colours are written as plain values on body/elements. Custom
-       properties are NOT used in declarations: the browser in use reports a
-       variable as set on the same element that carries the rule that uses
-       it, and then drops the declaration, so any var() would render blank.
-     - The same tokens are exported in a :root block for future use.
-     - !important keeps the scene above any viewer/theme restyle and above
-       the UA's dark-mode link colours.
+   Field notes for this stylesheet (each one was learned the hard way on the
+   machine that renders it):
+     - Plain values only in declarations. On the browser in use, a token
+       defined on :root and read with var() on body reports as set and then
+       the declaration is dropped, so any var() renders blank.
+     - No @layer, no nested at-rules, no subgrid.
+     - Gradients and filters may live on real elements/pseudo-elements, but
+       not on custom properties.
+     - The starfield is drawn with box-shadow dots on a real element: an
+       empty fixed-sized div "star" repeated. A repeating-gradient starfield
+       is a fallback only, and its sizes are kept far apart so no engine can
+       parse them as a subgrid track list.
 
-   Tokens below are the SpaceTrekk/Tailwind v4 palette converted to sRGB.
+   Tokens below are the SpaceTrekk/Tailwind v4 palette converted to sRGB, and
+   are the ONE place colours are decided (index and admin share them).
    Contrast (measured against the brightest nebula sample #501887 and the
    darkest #050714, through the translucent panels): body 8.9:1, headings
    10:1, muted 5.2:1 (4.7:1 on the hover fill), footer 5.8:1, primary label
-   9.1:1, primary hint 7.6:1, focus ring 4.6:1 (non-text, needs 3:1). */
+   9.1:1, primary hint 7.6:1, focus ring 4.6:1 (non-text, needs 3:1).
+   AA needs 4.5:1 for text and 3:1 for UI components. */
 
 :root {
   color-scheme: dark;
@@ -62,7 +67,7 @@ html { -webkit-text-size-adjust: 100% !important; background: #010208 !important
 /* The scene: opaque nebula painted as the body background image, so it is
    the opaque backdrop under every glass panel. The last gradient is opaque,
    and the blob stops never exceed the nebula colours: 55% violet-700 over
-   #050714 = #3e1980 (L .033), purple-700 at 62% = #4d177d (L .029). */
+   #050714 = #3e1980 (L .033); purple-700 at 50% over the lavender stop =   `n   #3f1c85 (L .035). Both are at or below the brightest sample in the audit. */
 body {
   margin: 0 !important;
   min-height: 100vh !important;
@@ -74,27 +79,35 @@ body {
   color: #f1f1f4 !important;
   background-color: #050714 !important;
   background-image:
-    radial-gradient(ellipse 85% 55% at 10% -8%, rgba(109, 40, 217, .55) 0%, rgba(109, 40, 217, 0) 68%),
-    radial-gradient(ellipse 70% 46% at 96% 2%, rgba(126, 34, 206, .62) 0%, rgba(126, 34, 206, 0) 72%),
-    radial-gradient(ellipse 34% 26% at 88% 58%, rgba(109, 40, 217, .30) 0%, rgba(109, 40, 217, 0) 70%),
-    radial-gradient(ellipse 58% 42% at 82% 94%, rgba(30, 27, 75, .80) 0%, rgba(30, 27, 75, 0) 74%),
-    radial-gradient(ellipse 46% 34% at 14% 86%, rgba(225, 29, 72, .34) 0%, rgba(225, 29, 72, 0) 72%),
-    radial-gradient(ellipse 80% 50% at 50% 125%, rgba(30, 27, 75, .85) 0%, rgba(30, 27, 75, 0) 76%),
-    linear-gradient(180deg, #100a29 0%, #050714 42%, #080a24 100%) !important;
+    radial-gradient(ellipse 70% 45% at 8% -6%, rgba(109, 40, 217, .48) 0%, rgba(109, 40, 217, .10) 45%, rgba(109, 40, 217, 0) 75%),
+    radial-gradient(ellipse 55% 35% at 97% 3%, rgba(126, 34, 206, .50) 0%, rgba(126, 34, 206, .08) 50%, rgba(126, 34, 206, 0) 78%),
+    radial-gradient(ellipse 30% 22% at 90% 60%, rgba(109, 40, 217, .26) 0%, rgba(109, 40, 217, 0) 72%),
+    radial-gradient(ellipse 46% 34% at 84% 96%, rgba(30, 27, 75, .75) 0%, rgba(30, 27, 75, 0) 76%),
+    radial-gradient(ellipse 36% 26% at 14% 88%, rgba(225, 29, 72, .28) 0%, rgba(225, 29, 72, 0) 74%),
+    radial-gradient(ellipse 70% 40% at 50% 130%, rgba(30, 27, 75, .80) 0%, rgba(30, 27, 75, 0) 78%),
+    linear-gradient(180deg, #0b0722 0%, #050714 50%, #06081c 100%) !important;
   background-attachment: fixed !important;
   background-size: cover !important;
   background-repeat: no-repeat !important;
 }
 
+/* Same nebula for engines that keep a propagated body background on <html>:
+   the base colour stays dark, so panels and text never sit on white. */
+html:has(> body) { background: #050714 !important; }
+
+/* ---- Starfield -------------------------------------------------------- */
+
+/* A fixed layer reachable through body, decorative (aria-hidden in HTML). */
 .starfield {
   position: fixed !important;
   left: 0 !important;
   right: 0 !important;
   top: 0 !important;
   bottom: 0 !important;
-  z-index: -1 !important;
+  z-index: 0 !important;
+  overflow: hidden !important;
   pointer-events: none !important;
-  opacity: .62 !important;
+  opacity: 1 !important;
   background-image:
     radial-gradient(1px 1px at 20px 30px, #ffffff, rgba(255, 255, 255, 0)),
     radial-gradient(1px 1px at 90px 140px, rgba(255, 255, 255, .7), rgba(255, 255, 255, 0)),
@@ -108,6 +121,54 @@ body {
   background-size: 340px 340px !important;
   background-repeat: repeat !important;
 }
+
+/* Box-shadow dots: one 1px element repeated. Every dot is an offset shadow,
+   so the layer reads as a starfield in engines that drop a tile's
+   background-image for any reason. Colours are alpha-faded white, violet,
+   blue and pink, matching the palette above. */
+.starfield::before {
+  content: "" !important;
+  display: block !important;
+  position: absolute !important;
+  left: 0 !important;
+  top: 0 !important;
+  width: 1px !important;
+  height: 1px !important;
+  border-radius: 50% !important;
+  background: rgba(255, 255, 255, 0) !important;
+  box-shadow:
+    12px 22px 0 rgba(255, 255, 255, .85), 68px 94px 0 rgba(255, 255, 255, .55),
+    121px 41px 0 rgba(196, 181, 253, .80), 172px 133px 0 rgba(255, 255, 255, .70),
+    214px 63px 0 rgba(96, 165, 250, .65), 37px 168px 0 rgba(255, 255, 255, .45),
+    99px 206px 0 rgba(244, 114, 182, .55), 158px 234px 0 rgba(255, 255, 255, .75),
+    246px 119px 0 rgba(255, 255, 255, .50), 281px 188px 0 rgba(196, 181, 253, .60),
+    255px 271px 0 rgba(255, 255, 255, .65), 8px 259px 0 rgba(96, 165, 250, .55),
+    196px 27px 0 rgba(255, 255, 255, .60), 304px 233px 0 rgba(255, 255, 255, .45),
+    143px 302px 0 rgba(244, 114, 182, .40), 52px 312px 0 rgba(255, 255, 255, .55),
+    302px 9px 0 rgba(255, 255, 255, .80), 187px 155px 0 rgba(255, 255, 255, .40),
+    77px 13px 0 rgba(196, 181, 253, .45), 229px 218px 0 rgba(255, 255, 255, .35) !important;
+}
+
+.starfield::after {
+  content: "" !important;
+  display: block !important;
+  position: absolute !important;
+  left: 0 !important;
+  top: 0 !important;
+  width: 1px !important;
+  height: 1px !important;
+  border-radius: 50% !important;
+  background: rgba(255, 255, 255, 0) !important;
+  opacity: .45 !important;
+  box-shadow:
+    33px 51px 0 rgba(255, 255, 255, .9), 151px 27px 0 rgba(196, 181, 253, .9),
+    87px 118px 0 rgba(255, 255, 255, .8), 219px 97px 0 rgba(96, 165, 250, .8),
+    262px 164px 0 rgba(255, 255, 255, .7), 119px 187px 0 rgba(244, 114, 182, .7),
+    9px 142px 0 rgba(255, 255, 255, .6), 181px 243px 0 rgba(255, 255, 255, .6),
+    64px 271px 0 rgba(196, 181, 253, .7), 243px 301px 0 rgba(255, 255, 255, .5) !important;
+}
+
+/* ---- Skip link -------------------------------------------------------- */
 
 .skip { position: absolute !important; left: -999px !important; top: 0 !important; z-index: 10 !important; padding: .6rem 1rem !important; border-radius: 0 0 .75rem 0 !important; background: #1b1b2f !important; color: #ffffff !important; border: 1px solid rgba(255, 255, 255, .12) !important; }
 .skip:focus { left: 0 !important; }
@@ -227,12 +288,14 @@ footer { margin-top: 3.5rem !important; padding-top: 1.25rem !important; border-
   .nameplate h1 { font-size: 3.75rem !important; }
 }
 
+/* Motion (opt-in only): the dot layers drift slowly across the sky. */
 @media (prefers-reduced-motion: no-preference) {
-  .starfield { animation: drift 180s linear infinite !important; }
+  .starfield::before { animation: star-drift 240s linear infinite !important; }
+  .starfield::after { animation: star-drift 420s linear infinite !important; }
   .dot { animation: pulse 2.4s ease infinite !important; }
 }
 
-@keyframes drift {
+@keyframes star-drift {
   from { transform: translate3d(0, 0, 0); }
   to   { transform: translate3d(-340px, 170px, 0); }
 }
@@ -246,6 +309,7 @@ footer { margin-top: 3.5rem !important; padding-top: 1.25rem !important; border-
   .btn { transition: none !important; }
   .btn:hover,
   .btn:focus-visible { transform: none !important; }
-  .starfield { animation: none !important; }
+  .starfield::before { animation: none !important; }
+  .starfield::after { animation: none !important; }
   .dot { animation: none !important; }
 }
