@@ -94,7 +94,7 @@ This document outlines the high-level step-by-step plan for implementing the Ult
     *   Deploy Overseerr.
     *   Connect to Plex for authentication.
     *   Connect to Radarr/Sonarr for fulfillment.
-    *   *\*Wizard completed programmatically (Plex server `plex:32400`, libraries Movies/TV, Radarr `/movies` + Sonarr `/tv`); `initialized: true`. The admin account currently has the `ADMIN` flag only — confirm your own Plex sign-in in the browser before remote access (Step 14).*
+    *   *\*Wizard completed (Plex server `plex:32400`, libraries Movies/TV, Radarr `/movies` + Sonarr `/tv`); `initialized: true`; user signed in with their own Plex account in the browser.*
 
 ## Phase 6: Integration & Final Polish
 

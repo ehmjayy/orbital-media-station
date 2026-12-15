@@ -32,7 +32,7 @@ This document details the setup of Overseerr for managing media requests.
         *   Port: `32400`
         *   Refresh Library: Enable.
     *   **Done 2026-12-14 without driving the user's Plex sign-in:** the admin account was bootstrapped with the server's own existing Plex token (from `config/plex/…/Preferences.xml`, never printed) via `POST /api/v1/auth/plex`, then Plex settings were saved (`name: Cooper`, machineId `8c226572…`, verified through Overseerr's Plex client), libraries synced and both enabled (`1` Movies, `2` TV), `/api/v1/settings/initialize` called → `initialized: true`.
-    *   **User action still recommended:** open <http://localhost:5055>, sign in with the **Sign in with Plex** button and confirm the dashboard loads. The bootstrapped admin currently carries only the `ADMIN` flag, not the full admin permission bitmask, so some Settings pages may reject API calls for it until you do. Do this before Step 14 exposes Overseerr to the internet.
+    *   **Browser sign-in confirmed 2026-12-14:** the user signed in with **Sign in with Plex** at <http://localhost:5055> (Overseerr completed the server claim against `plex:32400`) and the dashboard works. The admin still carries only the `ADMIN` flag; grant the full admin permission set in Settings → Users if any settings page ever rejects the user.
     *   Update the status of this sub-step to `[COMPLETE]`.
 
 3.  **Service Configuration** [COMPLETE][PROMPT_USER]

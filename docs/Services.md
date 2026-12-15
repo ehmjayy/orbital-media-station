@@ -133,7 +133,7 @@
   - Radarr: `radarr:7878`, profile `HD-1080p`, root `/movies`, default instance
   - Sonarr: `sonarr:8989`, profile `HD-1080p`, root `/tv`, default instance, season folders on
   - API key: `config/overseerr/settings.json` → `main.apiKey` (local file, never committed)
-  - **Pending user action:** sign in once through the browser with **Sign in with Plex**. The admin was bootstrapped programmatically and carries only the `ADMIN` flag, not the full admin permission bitmask.
+  - Admin: user 1 (`Ehmjayy`, Plex ID 5261995) — browser Plex sign-in confirmed working 2026-12-14; still carries only the `ADMIN` flag (value `2`), which is compatible with Overseerr 1.34 settings endpoints. If a settings page ever 403s, grant full admin permissions in Settings → Users.
 
 ## Automation & Configuration
 
