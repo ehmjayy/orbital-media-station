@@ -43,7 +43,8 @@ Static, dependency-free, responsive, no build step for content. Built into a sma
 - `site/index.html` — public page: nameplate, one status line ("All systems nominal" / *Captain's note* block, hidden by default), **Watch on Plex** and **Request something** buttons, onboarding steps. No personal names (invitation-only circle), no announcement log.
 - `site/admin.html` — admin page: same look; buttons for Radarr, Sonarr, Prowlarr, Bazarr, qBittorrent, Overseerr, NPM pointing at **tailnet/LAN names** (container names today; replace with `https://<host>.<tailnet>.ts.net` after Tailscale HTTPS is enabled).
 - `site/nginx.conf` — picks the vhost by `Host` header:
-  - `cooperstation.stream` **and `www.cooperstation.stream`**: `index.html` (cache 5 min), assets (1 h). `/admin` and `/admin.html` are **404**. (`www` is its own DNS record pointing at the tunnel, not a redirect, so both must be listed here.)
+  - `cooperstation.stream`: `index.html` (cache 5 min), assets (1 h). `/admin` and `/admin.html` are **404**.
+  - `www.cooperstation.stream`: **301 → `https://cooperstation.stream$request_uri`** (keeps path and query). `www` has its own DNS record *and its own tunnel route* (`Host: www…`), so it never reaches the apex vhost; the redirect lives here rather than in a Cloudflare edge rule.
   - `admin.cooperstation.stream`: `admin.html`; every response carries `Cache-Control: no-store, no-cache, must-revalidate, private` and `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet` — including assets, since asset paths are shared with the public page.
   - any other `Host`: connection refused (`444`).
 - **Edit → publish**: change files in `site/`, then `make site-build` (rebuild + recreate). `make site-check` asserts public 200, admin `no-store`, `/admin.html` 404 on the public host.
