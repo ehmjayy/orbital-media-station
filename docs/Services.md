@@ -89,7 +89,7 @@
   - `PUID` - User ID for file permissions
   - `PGID` - Group ID for file permissions
   - `TZ` - Timezone
-- **Configuration** (no Buildarr plugin → applied from env with `make bazarr-apply`, see `bazarr-config.sh`):
+- **Configuration** (no Buildarr plugin → applied from env with `make bazarr-apply` / `.\scripts\bazarr-apply.ps1`, see `bazarr-config.sh`):
   - Sonarr `sonarr:8989` and Radarr `radarr:7878`, API keys from `.env.secrets`; SignalR feeds `LIVE`
   - Language profile **English** (non-forced), default for both series and movies
   - Providers: **Embedded Subtitles** + **OpenSubtitles.com** (enabled when `OPENSUBTITLES_USERNAME`/`OPENSUBTITLES_PASSWORD` are in `.env.secrets`; free tier = 5 downloads/day)

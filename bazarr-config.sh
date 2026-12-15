@@ -8,6 +8,8 @@
 # control / env files rather than only in config/bazarr/config/config.yaml.
 #
 # Run from the host:  make bazarr-apply
+# Windows (no POSIX shell / Docker TCP API):  .\scripts\bazarr-apply.ps1
+# Set the provider credentials without exposing them: .\scripts\set-opensubtitles-secret.ps1
 # Safe to re-run: every field is overwritten with the env value on each run
 # (the language profile is only re-created when its name is missing).
 #

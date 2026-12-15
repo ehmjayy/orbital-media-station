@@ -1,0 +1,180 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+  Pushes .env.secrets values into the running Bazarr (Windows-native equivalent
+  of `make bazarr-apply`, which needs a POSIX shell and a TCP-exposed Docker).
+
+.DESCRIPTION
+  Reads BAZARR_API_KEY, RADARR_API_KEY, SONARR_API_KEY and (optionally)
+  OPENSUBTITLES_USERNAME / OPENSUBTITLES_PASSWORD from .env.secrets and POSTs
+  them to Bazarr's settings API. Values are never printed: only a
+  present/missing marker is shown.
+
+  The language profile is only created when its name is missing. Re-saving it
+  after all of its languages are enabled trips a UNIQUE constraint in Bazarr
+  1.5.3, so the applier never rewrites existing profiles.
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File .\scripts\bazarr-apply.ps1
+#>
+[CmdletBinding()]
+param(
+  [string]$EnvFile = (Join-Path (Split-Path -Parent $PSScriptRoot) '.env.secrets'),
+  [string]$BazarrUrl = 'http://localhost:6767',
+  [string]$Profile = 'English',
+  [string]$Langs = 'en'
+)
+
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+if (-not (Test-Path -LiteralPath $EnvFile)) {
+  Write-Error ".env.secrets not found at $EnvFile"
+  exit 1
+}
+
+# Minimal KEY=VALUE reader; ignores comments/blank lines, strips one layer of quotes.
+$envMap = @{}
+foreach ($line in [IO.File]::ReadAllLines($EnvFile)) {
+  if ($line -match '^\s*#') { continue }
+  if ($line -match '^\s*([A-Za-z0-9_]+)\s*=(.*)$') {
+    $value = $Matches[2].Trim()
+    if ($value.Length -ge 2 -and (($value[0] -eq '"' -and $value[-1] -eq '"') -or ($value[0] -eq "'" -and $value[-1] -eq "'"))) {
+      $value = $value.Substring(1, $value.Length - 2)
+    }
+    $envMap[$Matches[1]] = $value
+  }
+}
+
+foreach ($required in 'BAZARR_API_KEY', 'RADARR_API_KEY', 'SONARR_API_KEY') {
+  if ([string]::IsNullOrWhiteSpace($envMap[$required])) {
+    Write-Error "$required is missing from $EnvFile"
+    exit 1
+  }
+}
+
+$api = "$BazarrUrl/api"
+$headers = @{ 'X-API-KEY' = $envMap['BAZARR_API_KEY'] }
+$hasOscom = -not [string]::IsNullOrWhiteSpace($envMap['OPENSUBTITLES_USERNAME']) -and
+            -not [string]::IsNullOrWhiteSpace($envMap['OPENSUBTITLES_PASSWORD'])
+
+Write-Host "==> Bazarr config applier -> $BazarrUrl (profile: $Profile, languages: $Langs)"
+Write-Host '    Bazarr API key:    present'
+Write-Host '    Radarr API key:    present'
+Write-Host '    Sonarr API key:    present'
+Write-Host ('    OpenSubtitles.com: ' + $(if ($hasOscom) { 'present' } else { 'missing (provider left unchanged)' }))
+
+function Send-Settings([System.Collections.Specialized.OrderedDictionary]$Fields) {
+  try {
+    $builder = New-Object System.Collections.Generic.List[string]
+    foreach ($key in $Fields.Keys) {
+      $builder.Add([uri]::EscapeDataString($key) + '=' + [uri]::EscapeDataString([string]$Fields[$key]))
+    }
+    $body = $builder -join '&'
+    Invoke-RestMethod -Method Post -Uri "$api/system/settings" -Headers $headers `
+      -ContentType 'application/x-www-form-urlencoded' -Body ([Text.Encoding]::UTF8.GetBytes($body)) `
+      -TimeoutSec 30 | Out-Null
+    return $true
+  }
+  catch {
+    Write-Host "    ERROR: Bazarr rejected settings: $($_.Exception.Message)" -ForegroundColor Red
+    return $false
+  }
+}
+
+Write-Host '==> Applying application links and API keys'
+$links = [ordered]@{
+  'settings-general-use_radarr'            = 'true'
+  'settings-general-use_sonarr'            = 'true'
+  'settings-radarr-use_radarr'             = 'true'
+  'settings-radarr-ip'                     = 'radarr'
+  'settings-radarr-port'                   = '7878'
+  'settings-radarr-base_url'               = '/'
+  'settings-radarr-apikey'                 = $envMap['RADARR_API_KEY']
+  'settings-sonarr-use_sonarr'             = 'true'
+  'settings-sonarr-ip'                     = 'sonarr'
+  'settings-sonarr-port'                   = '8989'
+  'settings-sonarr-base_url'               = '/'
+  'settings-sonarr-apikey'                 = $envMap['SONARR_API_KEY']
+  'settings-general-movie_default_enabled' = 'true'
+  'settings-general-serie_default_enabled' = 'true'
+  'settings-general-movie_default_profile' = $Profile
+  'settings-general-serie_default_profile' = $Profile
+  'settings-general-enabled_integrations'  = '["radarr","sonarr"]'
+}
+if (-not (Send-Settings $links)) { exit 1 }
+Write-Host '    OK'
+
+if ($hasOscom) {
+  Write-Host '==> Applying OpenSubtitles.com account'
+  $oscom = [ordered]@{
+    'settings-opensubtitlescom-username' = $envMap['OPENSUBTITLES_USERNAME']
+    'settings-opensubtitlescom-password' = $envMap['OPENSUBTITLES_PASSWORD']
+    'settings-general-enabled_providers' = '["embedsubtitles","opensubtitlescom"]'
+  }
+  if (-not (Send-Settings $oscom)) { exit 1 }
+  Write-Host '    OK'
+}
+
+Write-Host '==> Applying language profile'
+$langList = @($Langs -split '\s*,\s*' | Where-Object { $_ })
+try {
+  $profiles = Invoke-RestMethod -Uri "$api/system/languages/profiles" -Headers $headers -TimeoutSec 30
+  $exists = @($profiles | Where-Object { $_.name -eq $Profile }).Count -gt 0
+}
+catch {
+  $exists = $false
+}
+
+if ($exists) {
+  Write-Host "    OK (profile `"$Profile`" already exists)"
+}
+else {
+  $items = @()
+  $id = 0
+  foreach ($code2 in $langList) {
+    $id++
+    $items += [ordered]@{
+      id              = $id
+      language        = $code2
+      audio_exclude   = 'False'
+      audio_include   = ''
+      forced          = 'False'
+      hi              = 'False'
+      audio_only_include = 'false'
+    }
+  }
+  $profileJson = ConvertTo-Json -Compress -Depth 6 -InputObject @(@{
+    profileId     = '1'
+    name          = $Profile
+    cutoff        = $null
+    items         = $items
+    mustContain   = ''
+    mustNotContain = ''
+    originalFormat = $null
+    tag           = $null
+  })
+
+  # 'languages-enabled' repeats, so it cannot live in an ordered dictionary.
+  $body = 'languages-profiles=' + [uri]::EscapeDataString($profileJson)
+  foreach ($code2 in $langList) {
+    $body += '&languages-enabled=' + [uri]::EscapeDataString($code2)
+  }
+  try {
+    Invoke-RestMethod -Method Post -Uri "$api/system/settings" -Headers $headers `
+      -ContentType 'application/x-www-form-urlencoded' -Body ([Text.Encoding]::UTF8.GetBytes($body)) `
+      -TimeoutSec 30 | Out-Null
+    Write-Host "    OK (created profile `"$Profile`" with: $Langs)"
+  }
+  catch {
+    Write-Host "    ERROR: Bazarr rejected the language profile: $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
+  }
+}
+
+Write-Host '==> Verifying'
+$badges = Invoke-RestMethod -Uri "$api/badges" -Headers $headers -TimeoutSec 30
+$profiles = Invoke-RestMethod -Uri "$api/system/languages/profiles" -Headers $headers -TimeoutSec 30
+Write-Host ("    signalr: sonarr={0} radarr={1}" -f $badges.sonarr_signalr, $badges.radarr_signalr)
+Write-Host ("    language profiles: " + ((@($profiles | ForEach-Object { $_.name }) -join ', ')))
+Write-Host '==> Bazarr configuration applied' -ForegroundColor Green
