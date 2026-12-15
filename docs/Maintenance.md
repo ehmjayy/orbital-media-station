@@ -23,6 +23,8 @@
 - **VPN Kill Switch**: Torrent/usenet clients intentionally stop working when VPN disconnects (this is correct behavior)
 - **Stop Services**: `make down`
 - **Restart Services**: `make restart`
+- **Site / tunnel**: `docker logs site`, `docker logs cloudflared`, `make site-check` (public 200, admin `no-store`, admin page 404 on the public host). After editing files in `site/`, run `make site-build`.
+- **Landing page unreachable from the internet but fine on LAN**: the tunnel is down — check that the Cloudflare dashboard shows it *Healthy* and that `CLOUDFLARE_TUNNEL_TOKEN` is set (`make check` says which file holds it). Plex is unaffected.
 
 ## End-to-End Verification
 

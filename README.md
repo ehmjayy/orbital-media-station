@@ -54,7 +54,7 @@ Currently you can choose from the **Basic** or the **Advanced** compose
 2. Rename the advanced-compose or basic-compose to docker-compose.yml
 3. Fill in the required environment variables
 5. Then enter the command ``` docker compose up -d ```
-6. OPTIONAL: Setup a reverse proxy so you can use radarr.my-domain.com instead of 192.168..... to access each of your apps
+6. OPTIONAL: Publish a landing page (`site/`) and user-facing services through a Cloudflare Tunnel instead of opening router ports; keep admin apps on Tailscale. See `plans/setup/14-reverse-proxy-routing.md`.
 
 ## Example of Environment variables in Portainer
 Keep in mind some variable names have changed since this screenshot was taken

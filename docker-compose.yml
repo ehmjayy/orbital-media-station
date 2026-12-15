@@ -207,7 +207,10 @@ services:
   # REVERSE PROXY - Direct connection (NO VPN)
   # ================================================================================
   
-  # Nginx Proxy Manager
+  # Nginx Proxy Manager - kept for LAN/Tailscale TLS, NOT the public entry point.
+  # The public surface is the `cloudflared` tunnel (see site/tunnel/config.yml).
+  # Host ports 80/443 may also be taken by Windows or another service; that no
+  # longer matters for users because nothing is port-forwarded.
   npm:
     image: jc21/nginx-proxy-manager:latest
     container_name: npm
@@ -225,6 +228,61 @@ services:
       - "443:443"
       - "81:81"
     restart: unless-stopped
+
+  # ================================================================================
+  # PUBLIC EDGE - Cloudflare Tunnel (no inbound router ports)
+  # ================================================================================
+  # Outbound-only tunnel to Cloudflare's edge. Nothing is forwarded on the
+  # router: `npm` keeps 80/443 on the host for LAN/Tailscale use, but the
+  # public entry point is this container. Ingress rules live in
+  # site/tunnel/config.yml; the public faces are:
+  #   cooperstation.stream            -> `site` (landing page)
+  #   admin.cooperstation.stream      -> `site` (admin page, Cloudflare Access)
+  #   overseerr.cooperstation.stream  -> `overseerr`
+  # Plex is intentionally absent (it keeps its own remote access).
+  # The token comes from CLOUDFLARE_TUNNEL_TOKEN in .env.config (gitignored);
+  # if that is empty, set it in .env.secrets instead - never commit it.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflared
+    profiles:
+      - advanced            # enable after the tunnel exists in the Cloudflare dashboard
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:-}
+      - TZ=${TZ}
+    # `tunnel run` with a token uses the tunnel's REMOTELY managed routes
+    # (Zero Trust -> Networks -> Tunnels -> Public Hostnames), so no local
+    # config is mounted. site/tunnel/config.yml documents/replicates those
+    # routes for a locally-managed tunnel.
+    depends_on:
+      - site
+      - overseerr
+    networks:
+      - proxy
+    restart: unless-stopped
+
+  # Static landing + admin pages served to the tunnel (see site/).
+  # Not published on the host: only reachable on the `proxy` network.
+  # Built from site/ (Dockerfile); no host volumes, so Windows bind-mount
+  # permission quirks can't break it. Rebuild after editing: `make site-build`.
+  site:
+    build:
+      context: ./site
+    image: cooper-station-site:latest
+    container_name: site
+    profiles:
+      - advanced
+    environment:
+      - TZ=${TZ}
+    networks:
+      - proxy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --header 'Host: cooperstation.stream' http://127.0.0.1:8080/ >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   # ================================================================================
   # MEDIA PROCESSING - Direct connection (NO VPN)

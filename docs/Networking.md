@@ -5,30 +5,63 @@
 - **Service Discovery**: Container names for inter-service communication
 - **Port Exposure**: Only expose necessary ports to host
 
-## External Access and Port Forwarding
+## External Access
+
+**No router ports are forwarded.** Public access is an outbound-only Cloudflare Tunnel; remote admin access is a Tailscale tailnet. Plex uses its own remote access. See [Step 14](../plans/setup/14-reverse-proxy-routing.md) for the full procedure.
 
 ### Domain Name Strategy
 - **Selected Domain**: `cooperstation.stream`
-- **DNS Strategy**: Cloudflare recommended for easier management and dynamic updates.
-- **DNS Records to Plan**:
-    - `plex.cooperstation.stream` -> Public Home IP
-    - `overseerr.cooperstation.stream` -> Public Home IP
-    - `radarr.cooperstation.stream` -> Public Home IP
-    - `sonarr.cooperstation.stream` -> Public Home IP
-    - `*.cooperstation.stream` -> Public Home IP (Wildcard CNAME recommended if supported).
+- **DNS**: Cloudflare (authoritative), proxy enabled on the tunnel hostnames only.
+
+| Hostname | Reached via | Auth | Notes |
+|---|---|---|---|
+| `cooperstation.stream` (+ `www`) | Cloudflare Tunnel → `site:8080` | none (public) | Landing page + setup guide. Links to Plex and Overseerr only. |
+| `overseerr.cooperstation.stream` | Cloudflare Tunnel → `overseerr:5055` | Overseerr / Plex sign-in | User requests. |
+| `admin.cooperstation.stream` | Cloudflare Tunnel → `site:8080` | **Cloudflare Access (Google)** | Admin buttons → tailnet URLs. `Cache-Control: no-store`, `X-Robots-Tag: noindex`. |
+| Plex (`app.plex.tv` → server) | **Plex native remote access** | Plex account | Not proxied by Cloudflare (streaming is against their terms) and not by NPM. |
+| `radarr.`, `sonarr.`, `prowlarr.`, `bazarr.`, `qbittorrent.`, `npm.` | **Tailscale only** | per-service | No public DNS records. |
 
 ### DHCP Reservation
-- **Objective**: Ensure this system always receives the same local IP address (`192.168.1.124`) for consistent port forwarding.
+- **Objective**: This system always receives the same LAN address, for LAN/Tailscale use (not for port forwarding).
 - **Device MAC Address (Wi-Fi)**: `28-CD-C4-AB-7E-FD`
 - **Reserved IP**: `192.168.1.124`
 
-### Port Forwarding Rules (Netgear Orbi RBRE960)
-- **Objective**: Forward external ports to your host machine's local IP (`192.168.1.124`).
-- **Rules**:
-    - **Rule 1 (HTTP)**: External Port `80` -> Internal Port `80` -> Internal IP `192.168.1.124` (TCP)
-    - **Rule 2 (HTTPS)**: External Port `443` -> Internal Port `443` -> Internal IP `192.168.1.124` (TCP)
-    - **Rule 3 (Plex Direct - Optional)**: External Port `32400` -> Internal Port `32400` -> Internal IP `192.168.1.124` (TCP)
-- **Important**: Do NOT forward ports for Radarr (7878), Sonarr (8989), etc., directly. These will be accessed securely via `cooperstation.stream` through port 443.
+### Cloudflare Tunnel
+
+**Container:** `cloudflared` (`cloudflare/cloudflared:latest`, `advanced` profile, `proxy` network). Outbound-only connection to Cloudflare's edge, so there is nothing to scan from outside.
+
+- **Token**: `CLOUDFLARE_TUNNEL_TOKEN` — treated as a secret. Store it with `scripts\set-cloudflare-tunnel-token.ps1` (hidden input; writes `.env.config`, or `.env.secrets` with `-Target secret`). `make check` prints *which file* holds it, never the value. `make tunnel-up` refuses to start without it.
+- **Routes**: the tunnel created in the dashboard is **remotely managed** — routes live in *Zero Trust → Networks → Tunnels → Public Hostnames*. [`site/tunnel/config.yml`](../site/tunnel/config.yml) is the reference copy of the same routes for a locally-managed tunnel.
+- **Origins are container names** on the `proxy` network (`site:8080`, `overseerr:5055`); nothing is published on the host.
+- **Status checks**: tunnel *Healthy* in the dashboard; `docker logs cloudflared`; `https://cooperstation.stream` from a private window.
+- **If the tunnel is down**: the landing page, Overseerr and the admin page are unreachable from the internet; Plex, LAN and Tailscale are unaffected.
+
+### Landing Page & Admin Page (`site/`)
+
+Static, dependency-free, responsive, no build step for content. Built into a small nginx image (`site/Dockerfile`, `cooperstation-site:latest`) so it does not depend on Windows bind-mount permissions.
+
+- `site/index.html` — public page: nameplate, one status line ("All systems nominal" / *Captain's note* block, hidden by default), **Watch on Plex** and **Request something** buttons, onboarding steps. No personal names (invitation-only circle), no announcement log.
+- `site/admin.html` — admin page: same look; buttons for Radarr, Sonarr, Prowlarr, Bazarr, qBittorrent, Overseerr, NPM pointing at **tailnet/LAN names** (container names today; replace with `https://<host>.<tailnet>.ts.net` after Tailscale HTTPS is enabled).
+- `site/nginx.conf` — picks the vhost by `Host` header:
+  - `cooperstation.stream`: `index.html` (cache 5 min), assets (1 h). `/admin` and `/admin.html` are **404**.
+  - `admin.cooperstation.stream`: `admin.html`; every response carries `Cache-Control: no-store, no-cache, must-revalidate, private` and `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet` — including assets, since asset paths are shared with the public page.
+  - any other `Host`: connection refused (`444`).
+- **Edit → publish**: change files in `site/`, then `make site-build` (rebuild + recreate). `make site-check` asserts public 200, admin `no-store`, `/admin.html` 404 on the public host.
+
+**Security rule for the public page:** never add LAN IPs, ports, API keys or admin hostnames to `index.html`. The only public destinations are `https://app.plex.tv/desktop` and `https://overseerr.cooperstation.stream`.
+
+### Admin Access (Tailscale)
+
+Admin tools are not published publicly at all:
+
+1. Tailscale on the host + the admin phone/laptop (personal tailnet, free plan).
+2. Enable HTTPS in the Tailscale admin console, then `tailscale serve --bg <port>` per service (e.g. `--bg 7878` → `https://<host>.<tailnet>.ts.net`), or reach `http://<host>.<tailnet>.ts.net:7878` on plain HTTP inside the tailnet.
+3. Update the `site/admin.html` link targets to the `*.ts.net` URLs once they exist.
+4. Optional second layer: turn on the services' own auth (`PROWLARR_AUTH_*` is already applied; qBittorrent and NPM have logins).
+
+### Nginx Proxy Manager (kept, no longer the public entry point)
+
+`npm` remains in the core stack for LAN/Tailscale TLS termination, but **Cloudflare Tunnel + Cloudflare Access replace it as the internet-facing edge**. No proxy hosts should be created for the tunnel routes; the tunnel talks to container names directly. See *Reverse Proxy (NPM)* below for its remaining role.
 
 ## VPN Integration
 
@@ -61,7 +94,9 @@
 - **Bazarr** - Direct connection for subtitle providers
 - **Tdarr** - Direct connection (no external traffic typically)
 - **Overseerr** - Direct connection for user requests
-- **Nginx Proxy Manager** - Direct connection for reverse proxy
+- **Nginx Proxy Manager** - Direct connection for LAN reverse proxy
+- **cloudflared** - Outbound tunnel to Cloudflare's edge (public entry point)
+- **site** - Static landing/admin pages, reached only by `cloudflared` on `proxy`
 
 ### Kill Switch Implementation
 
@@ -108,7 +143,7 @@ Each service in the stack requires individual authentication configuration. The 
 **User Access Patterns:**
 - **End Users**: Primarily access Plex (streaming) and Overseerr (content requests)
 - **Administrators**: Access all management services (Radarr, Sonarr, Bazarr, Tdarr, Prowlarr)
-- **Services without native authentication** are secured through reverse proxy authentication
+- **Services without native authentication** are kept off the public internet (Tailscale only)
 
 ### Service Authentication Details
 
@@ -125,10 +160,10 @@ Each service in the stack requires individual authentication configuration. The 
 - **Integration**: Seamlessly integrates with Plex user management
 
 **Management Services (Radarr, Sonarr, Bazarr, Prowlarr)**
-- **Authentication**: Reverse proxy required (no native auth)
-- **Default State**: No authentication (must be secured via proxy)
-- **Setup**: Configure authentication in Nginx Proxy Manager
-- **Access**: Admin-only via secured subdomains
+- **Authentication**: Network isolation (no native auth for Radarr/Sonarr)
+- **Default State**: Reachable on the tailnet only; not published publicly
+- **Prowlarr**: built-in auth enabled (`PROWLARR_AUTH_*` from `.env.secrets`, applied via Buildarr)
+- **Access**: Tailscale tailnet, or the `admin.cooperstation.stream` page (behind Cloudflare Access)
 
 **Tdarr**
 - **Authentication**: Optional native auth available
@@ -158,40 +193,24 @@ Each service in the stack requires individual authentication configuration. The 
 - **Regular Updates**: Change default passwords immediately after setup
 - **VPN Protection**: Torrent and usenet clients are automatically protected via VPN gateway
 
-### Reverse Proxy Authentication for Admin Services
-For services without native authentication (Radarr, Sonarr, Bazarr, Tdarr, Prowlarr), secure access through Nginx Proxy Manager:
+### Admin Access Model
 
-**Setup Options:**
-1. **Basic Authentication**: Username/password protection at proxy level
-2. **IP Restrictions**: Limit access to specific IP addresses/networks
-3. **Local Network Only**: Restrict admin services to LAN access only
-4. **OAuth Integration**: Use external authentication providers
+Admin services are **not** given public hostnames. Access is by network, not by proxy auth:
 
-**Recommended Configuration:**
-- Create separate subdomains (e.g., `radarr.cooperstation.stream`, `sonarr.cooperstation.stream`)
-- Enable SSL certificates for each subdomain
-- Configure basic auth or IP restrictions for admin-only services
-- Keep Plex and Overseerr publicly accessible (with their native auth)
+1. **Tailscale** (primary): the host and the admin's devices are on one tailnet; services are reached by `*.ts.net` names (or LAN IPs at home).
+2. **Cloudflare Access** (bookmarks): `admin.cooperstation.stream` is a single page listing the admin services, protected by Google sign-in, served with `no-store`/`noindex`. The buttons themselves are tailnet/LAN URLs, so they only work for someone already on the tailnet.
+3. **NPM** is kept for LAN-side TLS if wanted (e.g. `radarr.home.arpa` → `radarr:7878` with a local certificate). It is **not** exposed to the internet.
 
-**Example Nginx Proxy Manager Setup:**
-```
-Proxy Host: radarr.cooperstation.stream
-- Forward to: http://radarr:7878
-- SSL: Enable with Let's Encrypt
-- Access List: Admin-only (basic auth or IP restriction)
-```
+## Reverse Proxy (NPM) — LAN/Tailscale only
 
-## Reverse Proxy Deployment
-
-### Nginx Proxy Manager (NPM)
-The reverse proxy handles external access, SSL termination, and secure routing to internal services.
+**NPM is no longer the public entry point.** The internet-facing edge is the Cloudflare Tunnel; NPM remains available for local TLS and routing.
 
 **Deployment Details:**
 - **Container**: `jc21/nginx-proxy-manager:latest`
 - **Service Name**: `npm`
 - **Status**: ✅ Deployed and running
 - **Admin Interface**: `http://localhost:81` (local access only)
-- **External Ports**: 80 (HTTP), 443 (HTTPS)
+- **Host Ports**: 80 (HTTP), 443 (HTTPS) — bound to the host, **not forwarded on the router**
 
 **Configuration:**
 - **Data Directory**: `./config/npm/data` - Stores configuration, SSL certificates, and proxy hosts
@@ -200,24 +219,17 @@ The reverse proxy handles external access, SSL termination, and secure routing t
 - **Environment Variables**: Standard PUID/PGID and timezone configuration
 
 **Security Features:**
-- **SSL Termination**: Automatic SSL certificate management via Let's Encrypt
-- **HTTP to HTTPS Redirect**: Automatic redirection for secure connections
+- **SSL Termination**: Automatic SSL certificate management via Let's Encrypt (needs a public DNS challenge or local CA)
 - **Access Control**: Per-proxy-host authentication and IP restrictions
 - **Rate Limiting**: Built-in protection against abuse
-- **Fail2Ban Integration**: Optional brute force protection
 
-**Current Deployment Status:**
-- ✅ Container running and healthy
-- ✅ Ports 80, 443, and 81 properly exposed
-- ✅ Data persistence configured
-- ⏳ SSL certificates pending domain configuration
-- ⏳ Proxy hosts pending service routing setup
+**Do not:**
+- Create proxy hosts for `plex.`, `overseerr.`, `admin.` or `cooperstation.stream` — the tunnel routes those directly to containers.
+- Forward ports 80/443 on the router.
 
-**Next Steps:**
-- Configure DNS records for subdomains (`plex.cooperstation.stream`, `radarr.cooperstation.stream`, etc.)
-- Set up SSL certificates via Let's Encrypt
-- Create proxy hosts for each service with appropriate authentication
-- Implement access lists for admin services
+**Optional next steps (LAN only):**
+- Local DNS names (e.g. Pi-hole / router DNS) for `radarr.home.arpa` etc.
+- A local CA certificate in NPM for HTTPS on the LAN
 
 ### Multi-User Considerations
 - **Plex Accounts**: Primary user management system

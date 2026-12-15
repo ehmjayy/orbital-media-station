@@ -103,9 +103,13 @@ This document outlines the high-level step-by-step plan for implementing the Ult
     *   Configure download paths and categories (mappings).
     *   Notifications deferred to a follow-up issue (user choice).
 
-14. **Reverse Proxy Routing** [PLANNED] ([Detail](steps/14-reverse-proxy-routing.md))
-    *   Set up subdomains/hosts in Nginx Proxy Manager for Plex and Overseerr.
-    *   Enable SSL for all external-facing endpoints.
+14. **Public Access, Landing Page & Admin Access** [PARTIAL] ([Detail](steps/14-reverse-proxy-routing.md))
+    *   **No router port-forwarding.** Expose only `cooperstation.stream` (landing page) and `overseerr.cooperstation.stream` through a Cloudflare Tunnel (`cloudflared`, outbound-only).
+    *   Plex keeps its **native remote access** and is never proxied through Cloudflare or NPM.
+    *   Landing page + setup guide live in `site/` (static, dependency-free); admin page at `admin.cooperstation.stream` behind **Cloudflare Access (Google)** with `no-store`/`noindex`.
+    *   Admin services (Radarr/Sonarr/Prowlarr/Bazarr/qBittorrent/NPM) stay **Tailscale-only**.
+    *   *\*Site image built and smoke-tested; tunnel creation, Cloudflare DNS, Access and Tailscale await the user's Cloudflare account.*
+    *   NPM stays deployable for LAN TLS but is no longer the public entry point.
 
 15. **System Verification** [PARTIAL] ([Detail](steps/15-system-verification.md))
     *   End-to-end test: Request -> Download -> Process -> Stream.

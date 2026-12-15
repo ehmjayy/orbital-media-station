@@ -1,0 +1,51 @@
+# ------------------------------------------------------------------------------
+# cloudflared ingress for Cooper Station - REFERENCE ONLY.
+#
+# The tunnel is created in the Cloudflare dashboard and therefore *remotely
+# managed*: `cloudflared` ignores a local config file in that mode and uses the
+# dashboard's Public Hostname routes instead. Keep this file as the single
+# place that documents the intended routes, and copy the hostname -> service
+# mappings into Zero Trust -> Networks -> Tunnels -> <tunnel> -> Public Hostnames.
+# The same rules apply if the tunnel is ever switched to a locally-managed
+# config (`make tunnel-up` would then need `--config /etc/cloudflared/config.yml`).
+#
+# Evaluated top-to-bottom, first match wins; the last rule must be a catch-all.
+#
+# Public surface is deliberately tiny:
+#   cooperstation.stream          -> landing page (site/nginx.conf)
+#   admin.cooperstation.stream    -> admin page  (Cloudflare Access, Google)
+#   overseerr.cooperstation.stream-> Overseerr
+#
+# Plex is NOT here: it keeps its own remote access and must not be proxied
+# through Cloudflare (media streaming violates their terms).
+# Radarr/Sonarr/Prowlarr/Bazarr/qBittorrent/NPM are NOT here either: they are
+# reached over Tailscale (docs/Networking.md -> Admin access).
+# ------------------------------------------------------------------------------
+
+ingress:
+  # --- Landing page ----------------------------------------------------------
+  # Served straight from the site container. Static, cheap, cacheable.
+  - hostname: cooperstation.stream
+    service: http://site:8080
+    originRequest:
+      disableChunkedEncoding: false
+
+  # --- Admin page ------------------------------------------------------------
+  # The whole host maps to the admin root; nginx serves only /, /admin and the
+  # shared assets there and 404s everything else. Admin pages must never be
+  # stored by the edge - the no-store headers come from the container, and
+  # Cloudflare's cache is kept out of the way here.
+  - hostname: admin.cooperstation.stream
+    service: http://site:8080
+    originRequest:
+      cacheEverything: false
+
+  # --- Overseerr -------------------------------------------------------------
+  - hostname: overseerr.cooperstation.stream
+    service: http://overseerr:5055
+    originRequest:
+      # Overseerr is a SPA with websocket-ish refresh; don't buffer.
+      disableChunkedEncoding: false
+
+  # --- Everything else -------------------------------------------------------
+  - service: http_status:404

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cooper Station</title>
+  <meta name="description" content="A private media station. Watch, or ask for something new.">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#0b0c10">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <div class="orbit" aria-hidden="true"></div>
+
+  <main id="main" class="stage">
+    <header class="nameplate">
+      <p class="eyebrow">Station log</p>
+      <h1>Cooper&nbsp;Station</h1>
+      <p class="status">
+        <span class="dot" role="img" aria-label="Online"></span>
+        All systems nominal
+      </p>
+    </header>
+
+    <section class="links" aria-labelledby="links-heading">
+      <h2 id="links-heading" class="visually-hidden">Where to go</h2>
+      <a class="btn btn-primary" href="https://app.plex.tv/desktop">
+        <span class="btn-label">Watch on Plex</span>
+        <span class="btn-hint">Open the library</span>
+      </a>
+      <a class="btn" href="https://overseerr.cooperstation.stream">
+        <span class="btn-label">Request something</span>
+        <span class="btn-hint">Ask for a movie or show</span>
+      </a>
+    </section>
+
+    <section class="note" id="note" hidden>
+      <h2>Captain's note</h2>
+      <p></p>
+    </section>
+
+    <section class="guide">
+      <h2>First time aboard?</h2>
+      <ol class="steps">
+        <li>
+          <h3>Open Plex</h3>
+          <p>Use the <em>Watch on Plex</em> button. If it asks you to sign in, use the Plex account you were invited with &mdash; the server should appear under <em>More&nbsp;&rarr;&nbsp;Cooper&nbsp;Station</em> once the invitation is accepted.</p>
+        </li>
+        <li>
+          <h3>Use the right device</h3>
+          <p>There are apps for phones, smart TVs and consoles. On a computer the web player is enough; for 4K or subtitles the app is usually smoother.</p>
+        </li>
+        <li>
+          <h3>Ask for anything missing</h3>
+          <p>The <em>Request something</em> button opens Overseerr. Search for a title, pick the right one, and send the request. It shows up as <em>Processing</em> until it lands in the library &mdash; usually within the day, sometimes sooner.</p>
+        </li>
+        <li>
+          <h3>Streaming tips</h3>
+          <p>Pick the quality the server has rather than forcing "Original" on a slow connection &mdash; it will transcode and buffer less. Captions are available on most titles; if one is missing, it can usually be fetched.</p>
+        </li>
+      </ol>
+    </section>
+
+    <footer>
+      <p>Private station &middot; access by invitation only</p>
+    </footer>
+  </main>
+</body>
+</html>

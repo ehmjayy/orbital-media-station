@@ -1,0 +1,4 @@
+# Cooper Station is a private, invitation-only station.
+User-agent: *
+Disallow: /admin
+Disallow: /admin.html

@@ -1,71 +1,103 @@
 **Navigation:** [← Previous: Step 13 – Service Interlinking](13-service-interlinking.md) | [Next: Step 15 – System Verification →](15-system-verification.md)
 
-# Step 14: Reverse Proxy Routing
+# Step 14: Public Access (Cloudflare Tunnel), Landing Page & Admin Access
 
-**Status:** `PLANNED`
+**Status:** `[PARTIAL]` — site built and verified; tunnel creation, DNS, Cloudflare Access and Tailscale are waiting on the user's Cloudflare account (see *Work the user must do*).
 
-This document details the configuration of Nginx Proxy Manager to expose services securely.
+## Design decisions (settled with the user, 2026-12-15)
 
-**Design Decision:** Only **Plex** and **Overseerr** are intended to be accessible from the public internet, and both already require authentication. All other services (Radarr, Sonarr, Prowlarr, qBittorrent, NZBGet, Tdarr, NPM admin, etc.) remain **LAN-only** and are not proxied externally.
+| Surface | How it is reached | Notes |
+|---|---|---|
+| **Plex** | Plex's native remote access (`PublishServerOnPlexOnlineKey=1`) | **Never** proxied through Cloudflare (streaming media violates their terms) and NPM is not in its path. |
+| **Landing page** `cooperstation.stream` | Cloudflare Tunnel → `site` container | Public, static, no secrets. Links to Plex + Overseerr only. |
+| **Requests** `overseerr.cooperstation.stream` | Cloudflare Tunnel → `overseerr:5055` | Overseerr keeps its own Plex sign-in. |
+| **Admin page** `admin.cooperstation.stream` | Cloudflare Tunnel → `site` container, behind **Cloudflare Access (Google)** | `no-store` + `noindex`; links point at **Tailscale/LAN** hosts and never resolve for the public. |
+| **Admin services** (Radarr, Sonarr, Prowlarr, Bazarr, qBittorrent, NPM, Overseerr settings) | **Tailscale** (tailnet-only hostnames) | Phase 2 of this step. No public hostnames. |
 
-**Agent Instructions:** Use the domain from Step 3 (`cooperstation.stream`). Do not expose admin/automation services publicly. If the user later insists on remote admin access, treat that as an advanced, opt-in change with strict access controls.
+**Rejected:** router port-forwarding to NPM (the previous version of this step). Nothing is forwarded on the router; the tunnel is outbound-only, so no public "open port" is scanned.
 
-## Objectives
-- Configure Proxy Hosts for all services.
-- Issue SSL certificates.
+**Hard rule:** the public page never contains LAN IPs, ports, API keys or admin hostnames. The only public links are `https://app.plex.tv/desktop` and `https://overseerr.cooperstation.stream`.
 
-## Detailed Implementation Steps
+**Do not touch in this step:** the VPN provider (gluetun / qBittorrent). An IVPN switch is planned separately.
 
-1.  **Create Proxy Hosts** [PLANNED]
-    *   Login to NPM (`localhost:81`).
-    *   **Add Proxy Host – Plex (Public, Auth via Plex):**
-        *   **Domain Names:** `plex.cooperstation.stream`
-        *   **Forward Hostname/IP:** `plex` (Docker container name on `proxy` network).
-        *   **Forward Port:** `32400`.
-        *   **Scheme:** `http`.
-        *   **SSL:** Request a new Let's Encrypt certificate.
-            *   Enable "Force SSL".
-            *   Enable "HTTP/2 Support".
-    *   **Add Proxy Host – Overseerr (Public, Auth via Plex/Overseerr):**
-        *   **Domain Names:** `overseerr.cooperstation.stream`
-        *   **Forward Hostname/IP:** `overseerr`
-        *   **Forward Port:** `5055`.
-        *   **Scheme:** `http`.
-        *   **SSL:** Request a new Let's Encrypt certificate.
-            *   Enable "Force SSL".
-            *   Enable "HTTP/2 Support".
-    *   **Do NOT create public proxy hosts** for Radarr/Sonarr/Prowlarr/qBittorrent/NZBGet/Tdarr/NPM admin. These remain accessible only on the LAN (e.g., `http://localhost:7878`).
-    *   Update the status of this sub-step to `[COMPLETE]`.
+## What is already in the repo (built and verified)
 
-2.  **Security Hardening** [PLANNED]
-    *   **NPM Admin UI (`localhost:81`):**
-        *   Ensure the admin interface is **not** proxied publicly.
-        *   Access it only via LAN (host browser or VPN into home network).
-    *   **Plex & Overseerr Hosts:**
-        *   Rely on Plex and Overseerr’s own authentication for user login.
-        *   Optionally enable NPM rate limiting or IP allow‑lists if desired, but not required for baseline.
-    *   **If, in the future, admin services must be remote:**
-        *   Treat as an advanced change:
-            *   Create proxy hosts only for required tools.
-            *   Protect them with NPM Access Lists (Basic Auth + IP allow‑lists or VPN-only).
-        *   Document these changes clearly when they are made.
-    *   Update the status of this sub-step to `[COMPLETE]`.
+- **`site/`** — dependency-free static site, no build step for content:
+  - `index.html` — landing page (nameplate, single status line, *Watch on Plex* / *Request something* buttons, onboarding guide). No names or contact details: the station is for family and close friends who already know who to ask. No announcement log (user choice).
+  - `admin.html` — admin page with the same visual language; buttons point at the **tailnet** names below. Header says admin links only work on Tailscale/LAN.
+  - `assets/style.css`, `favicon.svg`, `robots.txt` (`Disallow: /admin`).
+  - `nginx.conf` — three server blocks selected by `Host`: `cooperstation.stream` (public root, cacheable 5 min), `admin.cooperstation.stream` (admin root, `Cache-Control: no-store` + `X-Robots-Tag: noindex` on **every** response, incl. assets), default → `444` (refuse).
+  - `Dockerfile` + `init.sh` — image built from `site/`; the entrypoint splits files into `/srv/public` (no admin page) and `/srv/admin` (admin page as index). No host volumes, so Windows bind-mount permission quirks can't break it. Edit files in `site/` → `make site-build`.
+  - `tunnel/config.yml` — reference ingress for a locally-managed tunnel: root → `site:8080`, `admin.` → `site:8080`, `overseerr.` → `overseerr:5055`, everything else → 404. The dashboard-created tunnel is remotely managed, so the dashboard routes below are authoritative.
+- **`docker-compose.yml`** (`advanced` profile): `site` (build from `site/`) and `cloudflared` (image `cloudflare/cloudflared`, `TUNNEL_TOKEN` from `CLOUDFLARE_TUNNEL_TOKEN`, remotely managed — dashboard `Public Hostnames` define the routes). Nothing is published on the host; only `cloudflared` on the `proxy` network can reach the site. `npm` stays deployable for LAN/Tailscale TLS but is **no longer the public entry point**.
+- **If a route 502s / returns 444:** remote tunnels send `Host: localhost` to origin servers, and the site container refuses unknown hosts. Set **HTTP Host Header** on the two `site` routes (step 2 below). Overseerr does not check the Host header.
+- **Token handling:** `scripts/set-cloudflare-tunnel-token.ps1` (hidden input → `.env.config`, or `-Target secret` → `.env.secrets`; prints only a character count). `make check` reports *which file* holds the token, never the value. `.env.secrets.example` carries a placeholder.
+- **Commands:** `make site-build` (rebuild+restart), `make site-check` (smoke test: public 200, admin `no-store`, `/admin.html` 404 on the public host), `make tunnel-up` (starts `site` + `cloudflared`, refuses if the token is empty).
+- **Verified 2026-12-15:** `docker compose config` OK; smoke test pass:
 
-3.  **DNS Verification** [PLANNED][PROMPT_USER]
-    *   Ensure public DNS records point `*.mydomain.com` (or specific subdomains) to your home IP.
-    *   Update the status of this sub-step to `[COMPLETE]`.
+  ```
+  public /            -> 200  cache-control: public, max-age=300
+  public /admin.html  -> 404
+  admin  /            -> 200  cache-control: no-store...  x-robots-tag: noindex...
+  admin  /admin       -> 404  (headers still no-store)
+  ```
 
-4.  **Update Documentation** [PLANNED]
-    *   Once all preceding steps in this document are `[COMPLETE]`:
-    *   Update `docs/Networking.md` with the full list of exposed services and subdomains.
-    *   Update the status of this sub-step to `[COMPLETE]`.
+## Work the user must do (needs the Cloudflare account)
 
-5.  **Mark Step as Complete** [PLANNED]
-    *   Once all preceding steps in this document are `[COMPLETE]`:
-    *   Update the status at the top of this file to `COMPLETE`.
-    *   Update `setup/SETUP.md` to mark Step 14 as `[COMPLETE]`.
-    *   Update the status of this sub-step to `[COMPLETE]`.
+### 1. Create the tunnel [PROMPT_USER]
+1. Cloudflare dashboard → **Zero Trust** → **Networks → Tunnels** → **Create a tunnel** → **Cloudflared**.
+2. Name it `cooper-station`. Choose **Token** as the install method (no JSON file to copy).
+3. Copy the token from the Docker snippet on the install page. It is long and starts with `eyJ`.
+4. Store it without pasting it into chat: run `.\scripts\set-cloudflare-tunnel-token.ps1` (or let an agent collect it with a secret prompt). Then `make tunnel-up`.
+5. Tunnel list should show *Healthy* within ~30 s. If it doesn't, `docker logs cloudflared`.
 
+### 2. Public hostnames + DNS (created automatically by the tunnel) [PROMPT_USER]
+The tunnel is **remotely managed**: dashboard routes decide which hostname reaches which service (the CNAME records are created for you). [`site/tunnel/config.yml`](../site/tunnel/config.yml) is the reference copy of the same rules for a locally-managed tunnel. In **Zero Trust → Networks → Tunnels → cooper-station → Public Hostname → Add**:
 
+| Subdomain | Domain | Path | Service | Extra setting |
+|---|---|---|---|---|
+| *(none)* | `cooperstation.stream` | — | `http://site:8080` | **HTTP Host Header** = `cooperstation.stream` |
+| `www` | `cooperstation.stream` | — | `http://site:8080` | Host Header = `cooperstation.stream` |
+| `overseerr` | `cooperstation.stream` | — | `http://overseerr:5055` | none |
+| `admin` | `cooperstation.stream` | — | `http://site:8080` | **HTTP Host Header** = `admin.cooperstation.stream` |
 
+- **Host header is required** on the two `site` routes: the container refuses unknown `Host`s (returns `444`), so without it the page never loads through the tunnel.
+- `www` may instead be a Redirect Rule to the apex; if a redirect is too much setup, skip `www`.
+- The `site` container serves `/admin` and `/admin.html` as **404** on the public host and sends `no-store` on the admin host, so a stray CNAME cannot leak the admin page.
+- **Do NOT** add routes or DNS for `plex.`, `radarr.`, `sonarr.`, `prowlarr.`, `bazarr.`, `qbittorrent.` or `npm.` They stay tailnet-only.
+- Open `https://cooperstation.stream` in a private window. If it returns `502`/`444`, re-check the Host Header above; `docker logs site` shows the request.
 
+### 3. Cloudflare Access for the admin page [PROMPT_USER]
+User chose **Google sign-in**.
+1. **Zero Trust → Settings → Authentication → Login methods → Add new → Google**. Cloudflare's page walks through creating a Google Cloud OAuth client (OAuth consent screen: *External*, add your Google account as a test user; create an *OAuth client ID* of type *Web application* with redirect URI `https://<your-team-name>.cloudflareaccess.com/cdn-cgi/access/callback`); paste the client ID/secret into Cloudflare. Set an appropriate **session duration** (e.g. 24 h).
+2. **Access → Applications → Add an application → Self-hosted**:
+   - Application name: `Cooper Station – Admin`
+   - Public hostname: `admin.cooperstation.stream`
+   - Add an **Allow** policy: *Emails* → your Google address (and any other admin address).
+   - Disable "Bypass" for any other identity provider.
+3. Verify from a private window: `https://admin.cooperstation.stream` shows the Cloudflare login page and, after sign-in, the admin buttons. View Response Headers in DevTools and confirm `Cache-Control: no-store`.
+4. **Check the admin host is not indexed:** `https://admin.cooperstation.stream` must return `X-Robots-Tag: noindex` (Cloudflare Access may itself answer the unauthenticated request; the container headers are what matter behind the Access cookie).
+
+### 4. Plex remote access — leave it alone, just verify
+Plex → Settings → Remote Access: *Fully accessible outside your network*. This uses Plex's own relay/punch-through and `PublishServerOnPlexOnlineKey=1`. Do **not** point Plex at the tunnel and do **not** port-forward 32400.
+
+### 5. Tailscale for admin (later step, documented here for completeness)
+1. Install Tailscale on the host and the admin phone/laptop; create a tailnet (personal plan is free).
+2. Give the host an **HTTPS certificate** (Tailscale admin → DNS → *Enable HTTPS*) and expose the admin services through `tailscale serve` (e.g. `tailscale serve --bg 7878` → `https://<host>.<tailnet>.ts.net`), or simply use `http://<host>.<tailnet>.ts.net:7878` for LAN-only ports if you accept plain HTTP on-cluster.
+3. Update `site/admin.html` button URLs to those `https://…ts.net` names once they exist (today they point at container names, which resolve only on the home LAN).
+4. Nothing in the compose file depends on Tailscale; it is a host-level install.
+
+## Security hardening summary [PLANNED]
+- **Public hostnames:** only `cooperstation.stream`, `www` and `overseerr.cooperstation.stream`. All require Cloudflare proxy; no direct-origin bypass (no port-forward).
+- **Admin page:** Cloudflare Access (Google), one Allow policy, `no-store` + `noindex` everywhere.
+- **Admin services:** tailnet only. `npm` (81/80/443) remains host-bound for LAN use; if the host is ever reachable from the WAN, keep the Windows firewall closed.
+- **Overseerr:** rely on its own Plex sign-in; optionally enable its "prevent search on unauthenticated" settings.
+- **Rate limiting:** Cloudflare dashboard → Security → WAF rate-limit rule on `overseerr.cooperstation.stream` (optional, after the basics work).
+- No LAN IPs, ports, API keys or admin hostnames on the public page.
+
+## Update Documentation [PLANNED]
+- `docs/Networking.md` — tunnel/landing/Tailscale sections, port-forward section removed.
+- `plans/setup/00-SETUP.md` step 14 — retitled and linked here.
+
+## Mark Step as Complete [PENDING USER]
+Once all of the above are `[COMPLETE]`: set the status at the top of this file to `COMPLETE` and mark Step 14 `[COMPLETE]` in `00-SETUP.md`.
