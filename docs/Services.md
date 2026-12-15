@@ -32,44 +32,68 @@
 
 ### Radarr (Movie Automation)
 - **Purpose**: Automated movie downloading and management
-- **Image**: `linuxserver/radarr:latest`
-- **Network**: Direct internet connection (NOT via VPN)
+- **Image**: `lscr.io/linuxserver/radarr:latest` (running v6.0.4)
+- **Status**: ✅ **DEPLOYED AND CONFIGURED (Buildarr)**
+- **Access**: http://localhost:7878
+- **Network**: Direct internet connection (NOT via VPN); attached to the `proxy` network
 - **Ports**: `7878/tcp`
 - **Volumes**:
-  - `/config` - Radarr configuration
-  - `/downloads/movies` - Downloaded movie files
-  - `/media/movies` - Final movie library
+  - `/config` - Radarr configuration (`CONFIG_ROOT/radarr`)
+  - `/downloads` - qBittorrent's download tree, **same path as qBittorrent and Sonarr** (`DOWNLOAD_ROOT`)
+  - `/movies` - Final movie library (`MEDIA_ROOT/movies`)
 - **Environment Variables**:
   - `PUID` - User ID for file permissions
   - `PGID` - Group ID for file permissions
   - `TZ` - Timezone
+- **Configuration** (source of truth = `buildarr.yml`):
+  - Root folder `/movies`; quality profiles `HD-1080p`, `Ultra-HD`
+  - Download client: qBittorrent at `vpn:8080`, category `movies`
+  - Indexers: synced from Prowlarr (`fullSync`) — The Pirate Bay, LimeTorrents, YTS
+  - Naming: `{Movie Title} ({Release Year}) {Quality Full}`
+  - API key: `.env.secrets` `RADARR_API_KEY`
 
 ### Sonarr (TV Show Automation)
 - **Purpose**: Automated TV show downloading and management
-- **Image**: `linuxserver/sonarr:latest`
-- **Network**: Direct internet connection (NOT via VPN)
+- **Image**: `lscr.io/linuxserver/sonarr:latest` (running v4.0.16)
+- **Status**: ✅ **DEPLOYED AND CONFIGURED (Buildarr)**
+- **Access**: http://localhost:8989
+- **Network**: Direct internet connection (NOT via VPN); attached to the `proxy` network
 - **Ports**: `8989/tcp`
 - **Volumes**:
-  - `/config` - Sonarr configuration
-  - `/downloads/tv` - Downloaded TV files
-  - `/media/tv` - Final TV library
+  - `/config` - Sonarr configuration (`CONFIG_ROOT/sonarr`)
+  - `/downloads` - qBittorrent's download tree, **same path as qBittorrent and Radarr**
+  - `/tv` - Final TV library (`MEDIA_ROOT/tv`)
 - **Environment Variables**:
   - `PUID` - User ID for file permissions
   - `PGID` - Group ID for file permissions
   - `TZ` - Timezone
+- **Configuration** (source of truth = `buildarr.yml`):
+  - Root folder `/tv`; quality profile `HD-1080p`
+  - Download client: qBittorrent at `vpn:8080`, category `tv`
+  - Indexers: synced from Prowlarr (`fullSync`)
+  - Naming: `{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}`, folders `Season {season}`
+  - API key: `.env.secrets` `SONARR_API_KEY`
 
 ### Bazarr (Subtitle Management)
 - **Purpose**: Automated subtitle downloading and management
-- **Image**: `linuxserver/bazarr:latest`
+- **Image**: `lscr.io/linuxserver/bazarr:latest` (running v1.5.3)
+- **Status**: ✅ **DEPLOYED; LINKED TO RADARR/SONARR** (no external subtitle provider yet)
+- **Access**: http://localhost:6767
+- **Network**: `proxy` (direct internet, NOT via VPN)
 - **Ports**: `6767/tcp`
 - **Volumes**:
-  - `/config` - Bazarr configuration
-  - `/media/movies` - Movie library for subtitle scanning
-  - `/media/tv` - TV library for subtitle scanning
+  - `/config` - Bazarr configuration (`CONFIG_ROOT/bazarr`)
+  - `/movies` - Movie library (`MEDIA_ROOT/movies`) — same internal path as Radarr
+  - `/tv` - TV library (`MEDIA_ROOT/tv`) — same internal path as Sonarr
 - **Environment Variables**:
   - `PUID` - User ID for file permissions
   - `PGID` - Group ID for file permissions
   - `TZ` - Timezone
+- **Configuration** (no Buildarr plugin → managed in its own UI/API, documented in `plans/setup/11-media-management.md` step 6):
+  - Sonarr `sonarr:8989` and Radarr `radarr:7878`, API keys from `.env.secrets`; SignalR feeds `LIVE`
+  - Language profile **English** (non-forced), default for both series and movies
+  - Provider: **Embedded Subtitles** only — external providers (e.g. OpenSubtitles.com) require an account and are not configured
+  - No path mappings (library paths already match the Arrs)
 
 ### Prowlarr (Indexer Manager)
 - **Purpose**: Centralized indexer management for Radarr/Sonarr
@@ -93,14 +117,23 @@
 
 ### Overseerr (Request Management)
 - **Purpose**: User request management and media discovery
-- **Image**: `linuxserver/overseerr:latest`
+- **Image**: `lscr.io/linuxserver/overseerr:latest` (running v1.34.0)
+- **Status**: ✅ **DEPLOYED AND INITIALIZED** (`initialized: true`)
+- **Access**: http://localhost:5055 (later exposed externally as `overseerr.cooperstation.stream` in Step 14 — the only non-Plex service meant for remote users)
+- **Network**: `proxy` (direct internet, NOT via VPN)
 - **Ports**: `5055/tcp`
 - **Volumes**:
-  - `/config` - Overseerr configuration
+  - `/config` - Overseerr configuration + SQLite DB (`CONFIG_ROOT/overseerr`)
 - **Environment Variables**:
   - `PUID` - User ID for file permissions
   - `PGID` - Group ID for file permissions
   - `TZ` - Timezone
+- **Configuration**:
+  - Plex server: `plex:32400` (`Cooper`, machineId `8c226572…`), libraries `Movies` and `TV` both enabled
+  - Radarr: `radarr:7878`, profile `HD-1080p`, root `/movies`, default instance
+  - Sonarr: `sonarr:8989`, profile `HD-1080p`, root `/tv`, default instance, season folders on
+  - API key: `config/overseerr/settings.json` → `main.apiKey` (local file, never committed)
+  - **Pending user action:** sign in once through the browser with **Sign in with Plex**. The admin was bootstrapped programmatically and carries only the `ADMIN` flag, not the full admin permission bitmask.
 
 ## Automation & Configuration
 
@@ -165,9 +198,9 @@
 - **Configuration Note**: VPN protection is enforced via Docker networking - **no VPN configuration needed in qBittorrent settings**
 - **Password Configuration**: Static password set via PBKDF2 hash in `qBittorrent.conf` (not environment variable)
 - **Download Paths**:
-  - Default Save Path: `/downloads/complete/`
-  - Incomplete Save Path: `/downloads/incomplete/`
-- **Network**: Routes through NordVPN WireGuard (Switzerland)
+  - Default Save Path: `/downloads`
+  - Categories: `movies` → `/downloads/movies`, `tv` → `/downloads/tv` (used by Radarr/Sonarr)
+- **Network**: Routes through the `vpn` container (NordVPN OpenVPN). Verified egress IP `187.14.103.2`
 
 ### Usenet Client (NZBGet)
 - **Purpose**: Usenet downloading

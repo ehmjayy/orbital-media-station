@@ -24,3 +24,21 @@
 - **Stop Services**: `make down`
 - **Restart Services**: `make restart`
 
+## End-to-End Verification
+
+Run this when diagnosing "a request never showed up" or after VPN/Arr/Compose changes. Every check is read-only.
+
+1. **VPN egress** — `docker exec vpn wget -qO- https://ipinfo.io/ip` must return the NordVPN exit IP, never the home WAN IP. If it fails, qBittorrent has no internet (kill switch working as designed).
+2. **Download client** — Radarr/Sonarr → Settings → Download Clients → Test, or `GET /api/v3/downloadclient` shows host `vpn`, port `8080`, category `movies`/`tv`. qBittorrent UI: <http://localhost:8080>.
+3. **Indexers** — `GET http://localhost:9696/api/v1/applications` (Prowlarr) shows Radarr/Sonarr as `fullSync`; `GET http://localhost:7878/api/v3/indexer` lists all three indexers with RSS + auto + interactive search enabled.
+4. **Search** — Radarr movie page → *Manual Search*. An empty list usually means profile rejection, not indexer failure: `GET http://localhost:7878/api/v3/release?movieId=<id>` and read `rejections` (e.g. "Quality for release in queue already meets cutoff", custom-format score, size).
+5. **Grab → download** — Radarr → Activity → Queue shows the item with a progress bar; qBittorrent (`/api/v2/torrents/info`) shows the same hash in the `movies` category.
+6. **Import** — on completion Radarr logs `ImportDecision` → "Moved 1 file"; History shows *Moved* — `Get-ChildItem media/movies`. `/downloads` is mounted identically (`DOWNLOAD_ROOT:/downloads`) in qBittorrent, Radarr and Sonarr, so no remote path mapping exists or should be needed.
+7. **Plex** — Plex *Movies* library picks the file up on its periodic scan (or ↻ *Scan Library Files*); Overseerr's "Plex Recently Added Scan" then flips the request to Available.
+
+### Known quirks
+
+- **Bazarr API** — the UI saves through the same `POST /api/system/settings` endpoint. Send settings as **form fields named `settings-<section>-<key>`** (e.g. `settings-radarr-use_radarr=true`); the key for "use Radarr/Sonarr" is `settings-general-use_radarr`, not `settings-radarr-use_radarr`. JSON bodies are silently ignored.
+- **Overseerr first admin** — if the wizard is driven through the API (`POST /api/v1/auth/plex` with your Plex token), the first user is created with the `ADMIN` flag **only** (value `2`), not the full admin bitmask (`2 | 8 | 16`, …), so most `/api/v1/settings*` endpoints return 403 until you sign in through the browser wizard (or the user is granted full admin permissions).
+- **Bazarr settings caching** — Bazarr's add-ons (Radarr/Sonarr endpoint or API-key fields) are ignored by an API `POST /api/system/settings` unless the matching `settings-general-use_radarr` / `settings-general-use_sonarr` field is included in the same request; after changing them, restart Bazarr once.
+

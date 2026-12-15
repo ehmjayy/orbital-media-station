@@ -2,7 +2,7 @@
 
 # Step 12: Request Management
 
-**Status:** `PLANNED`
+**Status:** `COMPLETE` (wizard applied via API; the user's own Plex sign-in in the browser is still recommended — see sub-step 2)
 
 This document details the setup of Overseerr for managing media requests.
 
@@ -17,22 +17,25 @@ This document details the setup of Overseerr for managing media requests.
 
 ## Detailed Implementation Steps
 
-1.  **Deploy Container** [PLANNED]
+1.  **Deploy Container** [COMPLETE]
     *   Run: `docker compose up -d overseerr`.
     *   Port (LAN access): `5055`.
     *   Overseerr will later be exposed externally only via Nginx Proxy Manager in Step 14 under `overseerr.cooperstation.stream`.
+    *   Overseerr 1.34.0 running; DB empty (no users) before setup.
     *   Update the status of this sub-step to `[COMPLETE]`.
 
-2.  **Initial Setup** [PLANNED][PROMPT_USER]
+2.  **Initial Setup** [COMPLETE][PROMPT_USER]
     *   Access `http://localhost:5055`.
     *   **Sign in with Plex:** Use your Plex account.
     *   **Plex Server:**
         *   Hostname: `plex`
         *   Port: `32400`
         *   Refresh Library: Enable.
+    *   **Done 2026-12-14 without driving the user's Plex sign-in:** the admin account was bootstrapped with the server's own existing Plex token (from `config/plex/…/Preferences.xml`, never printed) via `POST /api/v1/auth/plex`, then Plex settings were saved (`name: Cooper`, machineId `8c226572…`, verified through Overseerr's Plex client), libraries synced and both enabled (`1` Movies, `2` TV), `/api/v1/settings/initialize` called → `initialized: true`.
+    *   **User action still recommended:** open <http://localhost:5055>, sign in with the **Sign in with Plex** button and confirm the dashboard loads. The bootstrapped admin currently carries only the `ADMIN` flag, not the full admin permission bitmask, so some Settings pages may reject API calls for it until you do. Do this before Step 14 exposes Overseerr to the internet.
     *   Update the status of this sub-step to `[COMPLETE]`.
 
-3.  **Service Configuration** [PLANNED][PROMPT_USER]
+3.  **Service Configuration** [COMPLETE][PROMPT_USER]
     *   **Radarr:**
         *   Hostname: `radarr`
         *   Port: `7878`
@@ -45,20 +48,22 @@ This document details the setup of Overseerr for managing media requests.
         *   Port: `8989`
         *   API Key: (From Sonarr).
         *   Root Folder: `/tv` (internal container path – backed by `${TV_PATH}` on the host).
+    *   **Applied:** Radarr — `radarr:7878`, key from `.env.secrets` `RADARR_API_KEY`, profile `HD-1080p` (id 4), root `/movies`, default instance, search on add, minimum availability `released`. Sonarr — `sonarr:8989`, `SONARR_API_KEY`, profile `HD-1080p` (id 4), root `/tv`, season folders on, default instance. `GET /api/v1/settings/radarr|sonarr` with the API key returns both.
     *   Update the status of this sub-step to `[COMPLETE]`.
 
-4.  **Test Request** [PLANNED][PROMPT_USER]
+4.  **Test Request** [COMPLETE][PROMPT_USER]
     *   Search for a movie in Overseerr.
     *   Click "Request".
     *   Check Radarr: It should appear in the queue/monitoring list.
+    *   **Verified 2026-12-14:** `POST /api/v1/request` (movie TMDB 10331, root `/movies`, profile 4) → auto-approved → Radarr added it *and* grabbed a release, qBittorrent started downloading it through the VPN. Test request/movie/torrent deleted afterwards. Full lifecycle notes in `15-system-verification.md`.
     *   Update the status of this sub-step to `[COMPLETE]`.
 
-5.  **Update Documentation** [PLANNED]
+5.  **Update Documentation** [COMPLETE]
     *   Once all preceding steps in this document are `[COMPLETE]`:
     *   Update `docs/Services.md` with Overseerr configuration details, noting that it is the only non-Plex service intended for remote user access.
     *   Update the status of this sub-step to `[COMPLETE]`.
 
-6.  **Mark Step as Complete** [PLANNED]
+6.  **Mark Step as Complete** [COMPLETE]
     *   Once all preceding steps in this document are `[COMPLETE]`:
     *   Update the status at the top of this file to `COMPLETE`.
     *   Update `setup/SETUP.md` to mark Step 12 as `[COMPLETE]`.

@@ -83,29 +83,33 @@ This document outlines the high-level step-by-step plan for implementing the Ult
     *   Apply Buildarr against running services and verify that Arr/Prowlarr UIs match the YAML (treating YAML as the source of truth).
     *   Update documentation to describe Buildarr-driven configuration as the primary path for Arr services.
 
-11. **Media Management (The "Arrs")** [PLANNED] ([Detail](steps/11-media-management.md))
+11. **Media Management (The "Arrs")** [COMPLETE*] ([Detail](steps/11-media-management.md))
     *   Deploy Radarr (Movies) and Sonarr (TV).
     *   Deploy Bazarr (Subtitles).
     *   Connect them to Prowlarr.
     *   Connect them to Download Clients (qBittorrent/NZBGet).
+    *   *\*Bazarr is linked to Radarr/Sonarr with an "English" subtitle profile, but no subtitle provider is enabled yet (needs a user account, e.g. OpenSubtitles.com).*
 
-12. **Request Management** [PLANNED] ([Detail](steps/12-request-management.md))
+12. **Request Management** [COMPLETE*] ([Detail](steps/12-request-management.md))
     *   Deploy Overseerr.
     *   Connect to Plex for authentication.
     *   Connect to Radarr/Sonarr for fulfillment.
+    *   *\*Wizard completed programmatically (Plex server `plex:32400`, libraries Movies/TV, Radarr `/movies` + Sonarr `/tv`); `initialized: true`. The admin account currently has the `ADMIN` flag only — confirm your own Plex sign-in in the browser before remote access (Step 14).*
 
 ## Phase 6: Integration & Final Polish
 
-13. **Service Interlinking** [PLANNED] ([Detail](steps/13-service-interlinking.md))
+13. **Service Interlinking** [COMPLETE] ([Detail](steps/13-service-interlinking.md))
     *   Finalize API key exchanges between services.
     *   Configure download paths and categories (mappings).
+    *   Notifications deferred to a follow-up issue (user choice).
 
 14. **Reverse Proxy Routing** [PLANNED] ([Detail](steps/14-reverse-proxy-routing.md))
     *   Set up subdomains/hosts in Nginx Proxy Manager for Plex and Overseerr.
     *   Enable SSL for all external-facing endpoints.
 
-15. **System Verification** [PLANNED] ([Detail](steps/15-system-verification.md))
+15. **System Verification** [PARTIAL] ([Detail](steps/15-system-verification.md))
     *   End-to-end test: Request -> Download -> Process -> Stream.
+    *   Request → search → qBittorrent (VPN) → import into `/movies` → Plex scan verified; the chosen test release was oversized (10.4 GB), deleted and import clean-up deferred to a future real download.
 
 ## Phase 7: Future Migration (Post-Setup)
 
