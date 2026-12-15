@@ -247,6 +247,7 @@ services:
     container_name: cloudflared
     profiles:
       - advanced            # enable after the tunnel exists in the Cloudflare dashboard
+    command: tunnel --no-autoupdate run
     environment:
       - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:-}
       - TZ=${TZ}
