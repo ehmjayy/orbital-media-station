@@ -10,8 +10,10 @@
   and this script never prints them. The file is rewritten atomically, keeping
   its line endings and BOM state.
 
-  Run it yourself from this repository, then apply the values:
-    .\scripts\bazarr-apply.ps1
+  Easiest: double-click scripts\set-opensubtitles-secret.cmd, which runs this
+  script with -ExecutionPolicy Bypass for a single invocation (needed when the
+  policy is AllSigned/Restricted); nothing is changed system-wide. Then apply:
+    scripts\bazarr-apply.cmd
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\scripts\set-opensubtitles-secret.ps1
