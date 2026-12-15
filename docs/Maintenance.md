@@ -85,17 +85,19 @@ The same values can be set via `POST /api/v1/user/<id>` with `X-Api-Key`; the UI
 ### Removal checklist
 
 1. **Plex** → *Manage access* → remove the friend / unshare all libraries. (Do this first: it is the source of truth.)
-2. Give Overseerr up to the next run of the check below, or disable manually: *Settings → Users* → user → **Disable** (username becomes `-`, email cleared; requests and history stay).
-3. Optionally **Delete** the Overseerr user if you also want their request history gone.
+2. **Overseerr** → *Settings → Users* → the user → **Delete**. Manual, on purpose (decided 2026-12-15): the list is small and a script that disables accounts is more risk than it saves. Deleting also removes their request history; use **Disable** instead if you want to keep it.
+3. Done. New sessions are already refused by the login-time Plex check.
 
 **What removal does and does not do**
 
 - **Does:** a removed Plex user cannot start a **new** Overseerr session - Overseerr re-checks Plex access at login (since 1.29).
-- **Does not:** disable or delete the Overseerr account. An already-issued Overserr session can keep working until it expires (default JWT expiry ~30 days, see *Settings → Main → Sessions*), and their existing requests stay in the queue.
+- **Does not:** anything about a session already issued. It keeps working until it expires (default JWT expiry ~30 days). Accepted by the user 2026-12-15: with a small, known user list this window is not worth an automation.
 - There is no "delete user when removed from Plex" setting or job in 1.34. *Media Availability Sync* is about titles, not people.
-- Editing their own permissions/quotas is what *overrides* the global defaults; disabling or deleting the user is the only "revoke" that really stops access.
+- Editing their own permissions/quotas is what *overrides* the global defaults; deleting the user is the only "revoke" that really stops access.
 
-### Automated check (recommended, not scheduled)
+### Optional: automated removed-user check (not used)
+
+Kept in the repo for reference only - the manual step above is the chosen process.
 
 `scripts/overseerr-plex-users.ps1` compares the server's Plex share list with Overseerr's users and **reports only** unless `-Apply` is passed.
 
