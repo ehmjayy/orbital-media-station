@@ -5,26 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cooper Station — Mission Control</title>
   <meta name="robots" content="noindex, nofollow, noarchive">
-  <meta name="theme-color" content="#0b0c10">
+  <meta name="theme-color" content="#050714">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/style.css">
-  <style>
-    /* Only-when-misconfigured fallback: if this page is ever served without
-       Cloudflare Access, the links below are dead (LAN/Tailscale only). */
-    .warn {
-      margin: 0 0 2rem;
-      padding: .9rem 1.1rem;
-      border: 1px solid #d9822b;
-      border-radius: var(--radius);
-      background: rgba(217, 130, 43, .1);
-      font-size: .9rem;
-    }
-    .links-admin { grid-template-columns: repeat(2, 1fr); }
-    @media (min-width: 40rem) { .links-admin { grid-template-columns: repeat(3, 1fr); } }
-    .links-admin .btn { padding: .85rem 1rem; }
-  </style>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <!-- Decorative only: nebula + stars, pure CSS. -->
+  <div class="starfield" aria-hidden="true"></div>
+
   <main id="main" class="stage">
     <header class="nameplate">
       <p class="eyebrow">Restricted</p>
@@ -33,11 +23,13 @@
     </header>
 
     <p class="warn" role="note">
+      <strong>Not a public page.</strong>
       These links resolve only on the Tailscale tailnet (or the home LAN).
       Admin hostnames are never published to the public internet.
     </p>
 
-    <section class="links links-admin" aria-label="Admin services">
+    <section class="links links-admin" aria-labelledby="admin-heading">
+      <h2 id="admin-heading" class="visually-hidden">Admin services</h2>
       <a class="btn" href="http://radarr:7878"><span class="btn-label">Radarr</span><span class="btn-hint">Movies</span></a>
       <a class="btn" href="http://sonarr:8989"><span class="btn-label">Sonarr</span><span class="btn-hint">TV</span></a>
       <a class="btn" href="http://prowlarr:9696"><span class="btn-label">Prowlarr</span><span class="btn-hint">Indexers</span></a>
@@ -47,8 +39,8 @@
       <a class="btn" href="http://npm:81"><span class="btn-label">Nginx Proxy Mgr</span><span class="btn-hint">LAN TLS only</span></a>
     </section>
 
-    <section class="guide">
-      <h2>Using this page</h2>
+    <section class="guide" aria-labelledby="guide-heading">
+      <h2 id="guide-heading">Using this page</h2>
       <ol class="steps">
         <li><h3>Turn on Tailscale</h3><p>Any phone or laptop signed into your tailnet can reach these names. Off the tailnet they simply won't resolve — that is expected.</p></li>
         <li><h3>Sign in per service</h3><p>Each service keeps its own login. Nothing here bypasses Prowlarr/Bazarr/qBittorrent auth.</p></li>

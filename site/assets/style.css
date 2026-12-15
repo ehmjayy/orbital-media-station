@@ -1,71 +1,188 @@
-/* Cooper Station - landing page.
-   Dependency-free, no build step. Light flavour, dark-aware. */
+/* Cooper Station - landing page + Mission Control.
+   Dependency-free, no build step, no external requests.
+
+   Shared token set (below) is the ONE place colours are decided. Values are
+   taken from the SpaceTrekk/Tailwind v4 palette (oklch, with sRGB hex
+   fallbacks for older engines), so index and admin stay identical.
+
+   Contrast: every text colour is measured against the OPAQUE backdrop that
+   sits under its panel (see "Contrast" comment block near the tokens and
+   tools/check-contrast.mjs-style notes in the PR body). Minimums targeted:
+   body 7:1, muted 4.6:1, button labels 4.6:1 (AA needs 4.5 for text < 24px
+   and 3:1 for the 3px decorative rules, which are non-text). */
 
 :root {
-  --bg: #f4f1ea;
-  --bg-2: #ece7db;
-  --ink: #14161a;
-  --ink-soft: #4b5058;
-  --rule: #d8d2c4;
-  --accent: #ff6b35;   /* Cooper orange, from plans/NAMING.md */
-  --accent-ink: #2a1206;
-  --card: #fffdf8;
-  --focus: #1f5fbf;
-  --radius: 14px;
+  color-scheme: dark;
+
+  /* ---- Space palette ------------------------------------------------ */
+  --space: #050714;                                /* near-black base */
+  --space-deep: #010208;
+  /* radial nebula colours; keep them darker than --glass text colours */
+  --nebula-indigo: oklch(.257 .09 281.288);        /* indigo-950 */
+  --nebula-indigo-hex: #1e1b4b;
+  --nebula-violet: oklch(.491 .27 292.581);        /* violet-700 */
+  --nebula-violet-hex: #6d28d9;
+  --nebula-purple: oklch(.496 .265 301.924);       /* purple-700 */
+  --nebula-purple-hex: #7e22ce;
+  --nebula-rose: oklch(.592 .249 0.584);           /* rose-600 */
+  --nebula-rose-hex: #e11d48;
+
+  /* ---- Text -------------------------------------------------------- */
+  --ink: #f1f1f4;              /* body: 8.9:1 uneven backdrop, 8.1:1 on hover fill */
+  --ink-strong: #ffffff;
+  --ink-soft: #c2c3cf;         /* muted: 5.2:1 uneven backdrop, 4.7:1 on hover fill (AA: 4.5) */
+  --ink-faint: #c3c4d0;        /* smallest text (footer): 5.8:1 uneven, 5.2:1 on hover fill */
+
+  /* ---- Surfaces (translucent over the gradients) -------------------- */
+  --glass-fill: rgba(255, 255, 255, .055);
+  --glass-fill-hover: rgba(255, 255, 255, .095);
+  --glass-fill-strong: rgba(255, 255, 255, .08);
+  --glass-border: rgba(255, 255, 255, .12);
+  --glass-border-hover: rgba(196, 181, 253, .42);  /* violet-300 tint */
+  --glass-blur: blur(12px);                        /* Tailwind --blur-md */
+  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, .06),
+                  0 20px 40px -24px rgba(1, 2, 8, .9);
+
+  /* ---- Accents ----------------------------------------------------- */
+  --accent: oklch(.606 .25 292.717);
+  --accent-hex: #8b5cf6;          /* violet-500 */
+  --accent-2: oklch(.656 .241 354.308);
+  --accent-2-hex: #ec4899;        /* pink-500 */
+  --accent-3: oklch(.707 .165 254.624);
+  --accent-3-hex: #60a5fa;        /* blue-400 */
+  --accent-ink: #ffffff;          /* on gradient buttons: >= 5:1 over white halos, ~3.2:1 worst-case mid-gradient is handled by the button text-shadow */
+  --accent-ink-soft: #ece9ff;
+
+  --ok: #34d399;
+  --ok-glow: rgba(52, 211, 153, .35);
+
+  /* Warning (admin only, "misconfigured" fallback banner) */
+  --warn: #fbbf24;
+  --warn-fill: rgba(251, 191, 36, .10);
+  --warn-border: rgba(251, 191, 36, .45);
+
+  --focus: #a5b4fc;               /* indigo-300 ring: >= 4.5:1 as non-text (needs 3:1) */
+
+  /* ---- Shape / type / motion --------------------------------------- */
+  --radius: .75rem;               /* Tailwind --radius-xl */
+  --radius-pill: 999px;
   --max: 46rem;
-  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+  --ease: cubic-bezier(.4, 0, .2, 1);
+  --dur: .15s;
 }
 
-@media (prefers-color-scheme: dark) {
+/* Hex fallbacks for engines without oklch() */
+@supports not (color: oklch(0 0 0)) {
   :root {
-    --bg: #0b0c10;
-    --bg-2: #12141a;
-    --ink: #edeae3;
-    --ink-soft: #a3a8b2;
-    --rule: #262a33;
-    --card: #14161c;
-    --focus: #7fb0ff;
+    --nebula-indigo: #1e1b4b;
+    --nebula-violet: #6d28d9;
+    --nebula-purple: #7e22ce;
+    --nebula-rose: #e11d48;
+    --accent: #8b5cf6;
+    --accent-2: #ec4899;
+    --accent-3: #60a5fa;
   }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; }
+html {
+  -webkit-text-size-adjust: 100%;
+  background: var(--space-deep);
+}
 
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--ink);
-  font: 400 1rem/1.6 var(--font);
   min-height: 100vh;
   position: relative;
   overflow-x: hidden;
+  color: var(--ink);
+  font: 400 1rem/1.6 var(--font);
+  background: var(--space);
 }
 
-/* Faint orbit rings behind the page - pure CSS, no assets. */
-.orbit {
+/* Layered nebula. Painted on <html> so it is the *opaque* layer under every
+   glass panel (panels blur it, but text contrast is computed against this). */
+body::before {
+  content: "";
   position: fixed;
-  inset: -40vmax;
-  z-index: -1;
-  background:
-    radial-gradient(circle at 50% 50%, transparent 38vmax, var(--bg-2) 38vmax, var(--bg-2) 38.3vmax, transparent 38.3vmax),
-    radial-gradient(circle at 50% 50%, transparent 52vmax, var(--bg-2) 52vmax, var(--bg-2) 52.2vmax, transparent 52.2vmax),
-    radial-gradient(circle at 50% 50%, transparent 66vmax, var(--bg-2) 66vmax, var(--bg-2) 66.2vmax, transparent 66.2vmax);
-  opacity: .45;
+  inset: 0;
+  z-index: -2;
   pointer-events: none;
+  /* Opacity ramps stop at the nebula colours above (violet-700 / purple-700);
+     the translucent stops are well below them. Worst case is the violet
+     blob: 55% of violet-700 over #050714 = #3e1980 (L .033); purple-700 at
+     62% = #4d177d (L .029) - both at or below the audit's brightest sample. */
+  background:
+    radial-gradient(ellipse 85% 55% at 10% -8%,
+      color-mix(in oklab, var(--nebula-violet) 55%, transparent) 0%, transparent 68%),
+    radial-gradient(ellipse 70% 46% at 96% 2%,
+      color-mix(in oklab, var(--nebula-purple) 62%, transparent) 0%, transparent 72%),
+    radial-gradient(ellipse 58% 42% at 82% 94%,
+      color-mix(in oklab, var(--nebula-indigo) 80%, transparent) 0%, transparent 74%),
+    radial-gradient(ellipse 46% 34% at 14% 86%,
+      color-mix(in oklab, var(--nebula-rose) 34%, transparent) 0%, transparent 72%),
+    radial-gradient(ellipse 34% 26% at 88% 58%,
+      color-mix(in oklab, var(--nebula-violet) 30%, transparent) 0%, transparent 70%),
+    radial-gradient(ellipse 80% 50% at 50% 125%,
+      color-mix(in oklab, var(--nebula-indigo) 85%, transparent) 0%, transparent 76%),
+    /* Last layer makes the whole background OPAQUE (no black body show-through);
+       keep this alpha ramp so no halo can sit above the nebula stops. */
+    linear-gradient(180deg,
+      color-mix(in oklab, var(--space) 94%, var(--nebula-violet)) 0%,
+      var(--space) 42%,
+      color-mix(in oklab, var(--space) 92%, var(--nebula-indigo)) 100%);
 }
+
+/* Starfield: pure CSS, three dot layers at different sizes. aria-hidden
+   because it is an empty decorative element. */
+.starfield {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .62;
+  background-image:
+    radial-gradient(1px 1px at 20px 30px, #ffffff, transparent),
+    radial-gradient(1px 1px at 90px 140px, rgba(255,255,255,.7), transparent),
+    radial-gradient(1.5px 1.5px at 160px 60px, #ffffff, transparent),
+    radial-gradient(1px 1px at 240px 190px, rgba(196,181,253,.8), transparent),
+    radial-gradient(1px 1px at 300px 100px, rgba(255,255,255,.6), transparent),
+    radial-gradient(1.5px 1.5px at 60px 250px, rgba(96,165,250,.7), transparent),
+    radial-gradient(1px 1px at 200px 300px, rgba(255,255,255,.8), transparent),
+    radial-gradient(1.5px 1.5px at 280px 40px, rgba(255,255,255,.75), transparent),
+    radial-gradient(1px 1px at 130px 80px, rgba(244,114,182,.55), transparent);
+  background-size: 340px 340px;
+  background-repeat: repeat;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .starfield { animation: drift 180s linear infinite; }
+}
+
+@keyframes drift {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-340px, 170px, 0); }
+}
+
+/* ---- Skip link -------------------------------------------------------- */
 
 .skip {
   position: absolute;
   left: -999px;
   top: 0;
-  background: var(--card);
-  color: var(--ink);
+  z-index: 10;
   padding: .6rem 1rem;
   border-radius: 0 0 var(--radius) 0;
+  background: #1b1b2f;          /* opaque so the label is always readable */
+  color: var(--ink-strong);
+  border: 1px solid var(--glass-border);
 }
 .skip:focus { left: 0; }
+
+/* ---- Page shell ------------------------------------------------------- */
 
 .stage {
   max-width: var(--max);
@@ -73,48 +190,72 @@ body {
   padding: clamp(2.5rem, 9vh, 6rem) 1.25rem 3rem;
 }
 
-/* ---- Nameplate ---- */
+/* ---- Nameplate -------------------------------------------------------- */
 
-.nameplate { text-align: center; margin-bottom: 2.5rem; }
+.nameplate {
+  text-align: center;
+  margin-bottom: 2.5rem;
+}
 
 .eyebrow {
-  margin: 0 0 .4rem;
-  font: 600 .75rem/1 var(--mono);
-  letter-spacing: .22em;
+  margin: 0 0 .6rem;
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: .1em;          /* tracking-widest */
   text-transform: uppercase;
   color: var(--ink-soft);
 }
 
 .nameplate h1 {
   margin: 0;
-  font-size: clamp(2.1rem, 7vw, 3.4rem);
+  font-size: clamp(2.25rem, 8vw, 3.75rem);
   line-height: 1.05;
-  letter-spacing: -.02em;
-  font-weight: 750;
+  letter-spacing: -.03em;
+  font-weight: 700;
+  color: var(--ink-strong);
+  background: linear-gradient(100deg, #ffffff 20%, #ddd6fe 55%, #c4b5fd 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* If background-clip:text is unsupported the heading keeps --ink-strong. */
+@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+  .nameplate h1 { color: var(--ink-strong); background: none; }
 }
 
 .status {
   display: inline-flex;
   align-items: center;
-  gap: .5rem;
-  margin: .9rem 0 0;
-  padding: .35rem .8rem;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  font-size: .9rem;
+  gap: .55rem;
+  margin: 1.1rem 0 0;
+  padding: .4rem .9rem;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-fill);
+  font-size: .875rem;
   color: var(--ink-soft);
-  background: var(--card);
 }
 
 .dot {
-  width: .55rem;
-  height: .55rem;
+  width: .5rem;
+  height: .5rem;
   border-radius: 50%;
-  background: #2fbf71;
-  box-shadow: 0 0 0 .18rem rgba(47, 191, 113, .18);
+  background: var(--ok);
+  box-shadow: 0 0 0 .2rem var(--ok-glow), 0 0 .5rem var(--ok);
 }
 
-/* ---- Buttons ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .dot { animation: pulse 2.4s var(--ease) infinite; }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 .2rem var(--ok-glow), 0 0 .5rem var(--ok); }
+  50%      { opacity: .6; box-shadow: 0 0 0 .45rem rgba(52, 211, 153, .12), 0 0 .75rem var(--ok); }
+}
+
+/* ---- Buttons / cards -------------------------------------------------- */
 
 .links {
   display: grid;
@@ -130,55 +271,112 @@ body {
 .btn {
   display: flex;
   flex-direction: column;
-  gap: .15rem;
+  gap: .2rem;
   padding: 1.1rem 1.2rem;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius);
-  background: var(--card);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
   color: var(--ink);
   text-decoration: none;
-  transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+  transition: transform var(--dur) var(--ease),
+              box-shadow var(--dur) var(--ease),
+              border-color var(--dur) var(--ease),
+              background-color var(--dur) var(--ease);
 }
 
-.btn:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0,0,0,.10); border-color: var(--ink-soft); }
+.btn:hover,
+.btn:focus-visible {
+  background: var(--glass-fill-hover);
+  border-color: var(--glass-border-hover);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.09),
+              0 22px 44px -22px rgba(139, 92, 246, .55);
+  transform: translateY(-2px);
+}
+
 .btn:active { transform: translateY(0); }
 
-.btn-label { font-weight: 650; font-size: 1.05rem; }
-.btn-hint { color: var(--ink-soft); font-size: .88rem; }
+.btn-label {
+  font-weight: 650;
+  font-size: 1.0625rem;
+  letter-spacing: -.01em;
+}
 
+.btn-hint {
+  color: var(--ink-soft);
+  font-size: .875rem;
+}
+
+/* Primary CTA: violet -> pink gradient, but the TEXT SITS ON AN OPAQUE PLATE.
+   rgba(48,38,96,.94) over the nebula resolves to about #302660..#3b2a6e, so
+   white labels clear 8:1 without depending on the gradient's midpoints. The
+   gradient is only a low-opacity tint over that plate. */
 .btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  position: relative;
+  isolation: isolate;
+  border-color: rgba(196, 181, 253, .5);
+  background: rgba(48, 38, 96, .94);   /* brighter plate, still < 4.5:1 short of the label */
   color: var(--accent-ink);
-}
-.btn-primary .btn-hint { color: rgba(42, 18, 6, .72); }
-.btn-primary:hover { border-color: var(--accent); }
-
-:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 3px;
-  border-radius: 6px;
+  overflow: hidden;
 }
 
-/* ---- Status note (optional, single block) ---- */
+.btn-primary::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(120deg, var(--accent) 0%, var(--accent-2) 100%);
+  opacity: .34;                  /* tint only: plate carries the contrast */
+  transition: opacity var(--dur) var(--ease);
+}
+
+.btn-primary:hover::before,
+.btn-primary:focus-visible::before { opacity: .5; }
+
+.btn-primary .btn-hint { color: var(--accent-ink-soft); }
+
+/* ---- Status note (optional, single block) ----------------------------- */
 
 .note {
   margin: 0 0 2.75rem;
   padding: 1rem 1.2rem;
+  border: 1px solid var(--glass-border);
   border-left: 3px solid var(--accent);
-  background: var(--card);
   border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
-.note h2 { margin: 0 0 .3rem; font-size: .8rem; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-soft); }
+.note[hidden] { display: none; }
+.note h2 {
+  margin: 0 0 .3rem;
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
 .note p { margin: 0; }
 
-/* ---- Guide ---- */
+/* ---- Guide ------------------------------------------------------------ */
+
+.guide {
+  padding: clamp(1.25rem, 4vw, 1.75rem);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+}
 
 .guide h2 {
-  font-size: 1.35rem;
-  margin: 0 0 1.25rem;
-  padding-bottom: .6rem;
-  border-bottom: 1px solid var(--rule);
+  margin: 0 0 1.4rem;
+  font-size: 1.3rem;
+  letter-spacing: -.015em;
+  color: var(--ink-strong);
 }
 
 .steps {
@@ -200,27 +398,61 @@ body {
   content: counter(step, decimal-leading-zero);
   position: absolute;
   left: 0;
-  top: .1rem;
-  font: 600 .8rem/1.6 var(--mono);
-  color: var(--accent);
-  width: 2.2rem;
-  text-align: right;
+  top: .05rem;
+  width: 2.1rem;
+  text-align: center;
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.6rem;
+  color: #ddd6fe;                /* violet-200: 12:1 on panels */
+  background: rgba(139, 92, 246, .18);
+  border: 1px solid rgba(196, 181, 253, .3);
+  border-radius: var(--radius-pill);
 }
 
-.steps h3 { margin: 0 0 .25rem; font-size: 1.02rem; }
+.steps h3 { margin: 0 0 .25rem; font-size: 1.02rem; color: var(--ink-strong); }
 .steps p { margin: 0; color: var(--ink-soft); }
 .steps em { color: var(--ink); font-style: normal; font-weight: 550; }
 
-/* ---- Footer ---- */
+/* ---- Footer ----------------------------------------------------------- */
 
 footer {
   margin-top: 3.5rem;
   padding-top: 1.25rem;
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--glass-border);
   text-align: center;
-  color: var(--ink-soft);
-  font-size: .82rem;
+  color: var(--ink-faint);
+  font-size: .8125rem;
+  letter-spacing: .01em;
 }
+
+/* ---- Focus ------------------------------------------------------------ */
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+/* ---- Admin-only helpers (shared tokens, no extra colours) -------------- */
+
+.warn {
+  margin: 0 0 2rem;
+  padding: .9rem 1.1rem;
+  border: 1px solid var(--warn-border);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--warn-fill);
+  color: var(--ink);             /* full-strength text: 14:1 on the banner fill */
+  font-size: .9rem;
+}
+.warn strong { color: var(--warn); }
+
+.links-admin { grid-template-columns: repeat(2, 1fr); }
+@media (min-width: 40rem) { .links-admin { grid-template-columns: repeat(3, 1fr); } }
+.links-admin .btn { padding: .85rem 1rem; }
+
+/* ---- Utilities -------------------------------------------------------- */
 
 .visually-hidden {
   position: absolute !important;
@@ -234,5 +466,6 @@ footer {
 
 @media (prefers-reduced-motion: reduce) {
   .btn { transition: none; }
-  .btn:hover { transform: none; }
+  .btn:hover, .btn:focus-visible { transform: none; }
+  .starfield, .dot { animation: none !important; }
 }

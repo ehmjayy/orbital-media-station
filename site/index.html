@@ -6,14 +6,15 @@
   <title>Cooper Station</title>
   <meta name="description" content="A private media station. Watch, or ask for something new.">
   <meta name="robots" content="index, follow">
-  <meta name="theme-color" content="#0b0c10">
+  <meta name="theme-color" content="#050714">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
 
-  <div class="orbit" aria-hidden="true"></div>
+  <!-- Decorative only: nebula + stars, pure CSS. -->
+  <div class="starfield" aria-hidden="true"></div>
 
   <main id="main" class="stage">
     <header class="nameplate">
@@ -42,8 +43,8 @@
       <p></p>
     </section>
 
-    <section class="guide">
-      <h2>First time aboard?</h2>
+    <section class="guide" aria-labelledby="guide-heading">
+      <h2 id="guide-heading">First time aboard?</h2>
       <ol class="steps">
         <li>
           <h3>Open Plex</h3>
