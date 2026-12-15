@@ -47,6 +47,8 @@ services:
       - LOG_LEVEL=info
       # Extra OpenVPN CLI flags (ex: add ping-restart to auto-recover link)
       - OPENVPN_FLAGS=${OPENVPN_FLAGS}
+      # Automatically refresh provider server list in /gluetun/servers.json
+      - UPDATER_PERIOD=24h
     volumes:
       - ${CONFIG_ROOT}/vpn:/gluetun
     networks:
@@ -107,6 +109,8 @@ services:
       - ${MEDIA_ROOT}/tv:/tv
       - ${MEDIA_ROOT}/movies:/movies
       - transcode:/transcode
+    networks:
+      - proxy
     restart: unless-stopped
 
   # ================================================================================
@@ -230,6 +234,8 @@ services:
   tdarr:
     image: ghcr.io/haveagitgat/tdarr:latest
     container_name: tdarr
+    profiles:
+      - advanced            # gated until Step 17 / 17.1 transcoding policy is ready
     environment:
       - PUID=${PUID}
       - PGID=${PGID}

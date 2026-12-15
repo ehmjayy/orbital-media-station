@@ -77,7 +77,7 @@ QBITTORRENT_PASSWORD=your_qbittorrent_password_here
 - **Secrets** (VPN credentials, Plex claim token, API keys, usernames/passwords, tokens) → `.env.secrets`.
 - Compose commands should always specify `.env.config`, and services that need secrets also load `.env.secrets`:
   - `docker compose --env-file .env.config up -d`
-  - `docker compose --env-file .env.config run --rm buildarr apply`
+  - `docker compose --env-file .env.config --profile advanced run --rm buildarr` (or `make buildarr-apply`)
 
 Additionally:
 
@@ -99,8 +99,8 @@ Additionally:
   - API keys and credentials are **never** hard‑coded in `buildarr.yml`.
   - Instead, `buildarr.yml` references environment variables (e.g. `${PROWLARR_API_KEY}`) that are defined only in `.env.secrets`.
 - **Execution**:
-  - Buildarr is run as a **one-shot Docker tool** when configuration changes:
-    - `docker compose run --rm buildarr apply`
+  - Buildarr is run as a **one-shot Docker tool** under the `advanced` profile when configuration changes:
+    - `make buildarr-apply` (or `docker compose --env-file .env.config --profile advanced run --rm buildarr`)
   - `buildarr.watch_config` is set to `false`; Buildarr does not run continuously.
 - **Design Principle**:
   - Treat `buildarr.yml` as the **source of truth** for Arr/Prowlarr configuration.
@@ -116,39 +116,42 @@ prowlarr:
   hostname: prowlarr
   port: 9696
   protocol: http
-  api_key: ${PROWLARR_API_KEY}
-  # authentication, indexers, and apps (Radarr/Sonarr) defined here;
-  # secrets like PROWLARR_API_KEY come from .env.secrets
+  api_key: "${PROWLARR_API_KEY}"
+  settings:
+    # general.security, indexers.indexers, and apps (Standard sync profile + Radarr/Sonarr)
 
 radarr:
   hostname: radarr
   port: 7878
   protocol: http
-  api_key: ${RADARR_API_KEY}
-  root_folders:
-    - path: /movies
-      default: true
-  quality_profiles:
-    - name: HD-1080p
-  download_clients:
-    - name: qbittorrent
-      host: qbittorrent
-      port: 8080
+  api_key: "${RADARR_API_KEY}"
+  settings:
+    media_management:
+      root_folders:
+        definitions:
+          - /movies
+    download_clients:
+      definitions:
+        qBittorrent:
+          type: qbittorrent
+          hostname: vpn
+          port: 8080
 
 sonarr:
   hostname: sonarr
   port: 8989
   protocol: http
-  api_key: ${SONARR_API_KEY}
-  root_folders:
-    - path: /tv
-      default: true
-  quality_profiles:
-    - name: HD-1080p
-  download_clients:
-    - name: qbittorrent
-      host: qbittorrent
-      port: 8080
+  api_key: "${SONARR_API_KEY}"
+  settings:
+    media_management:
+      root_folders:
+        - /tv
+    download_clients:
+      definitions:
+        qBittorrent:
+          type: qbittorrent
+          host: vpn
+          port: 8080
 ```
 
 ## VPN Configuration Details

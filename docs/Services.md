@@ -109,7 +109,7 @@
 - **Image**: `ghcr.io/buildarr/buildarr:latest`
 - **Status**: ✅ **AVAILABLE (ONE-SHOT TOOL)**
 - **Invocation**: Run on demand from the project root:
-  - `docker compose run --rm buildarr apply`
+  - `make buildarr-apply` (or `docker compose --env-file .env.config --profile advanced run --rm buildarr`)
 - **Configuration**:
   - Reads `buildarr.yml` from the project root (mounted into the container).
   - `buildarr.watch_config` is disabled; Buildarr runs once and exits.

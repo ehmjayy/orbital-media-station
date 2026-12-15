@@ -2,7 +2,7 @@
 
 # Apply buildarr configuration
 buildarr-apply:
-	docker compose --env-file .env.config run --rm buildarr
+	docker compose --env-file .env.config --profile advanced run --rm buildarr
 
 # Start services (attached) - load config from .env.config
 up:

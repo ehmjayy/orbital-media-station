@@ -1,3 +1,4 @@
+---
 buildarr:
   # Buildarr runs as an on-demand, one-shot tool (see Step 10 / 10.1).
   watch_config: false
@@ -6,7 +7,6 @@ buildarr:
 ## Prowlarr – Indexer Management (Step 9 + 10 + 10.1)
 ##
 ## NOTE:
-## - This section is intentionally conservative and uses placeholders.
 ## - Secrets (API keys, credentials) are provided to the container via
 ##   environment variables defined in `.env.secrets` (see docs/Configuration.md).
 ## - Do NOT hard-code real keys in this file; only reference env vars.
@@ -14,9 +14,9 @@ buildarr:
 ##     PROWLARR_API_KEY, PROWLARR_AUTH_USERNAME, PROWLARR_AUTH_PASSWORD,
 ##     RADARR_API_KEY, SONARR_API_KEY, QBITTORRENT_USERNAME, QBITTORRENT_PASSWORD.
 ##   Then run:
-##       docker compose --env-file .env.config run --rm buildarr apply
-## - Field names are based on the Buildarr Prowlarr plugin; verify against
-##   your installed version if you run into validation errors.
+##       make buildarr-apply
+##   or:
+##       docker compose --env-file .env.config --profile advanced run --rm buildarr
 ################################################################################
 prowlarr:
   # Connectivity (matches docker-compose service `prowlarr`)
@@ -24,100 +24,103 @@ prowlarr:
   port: 9696
   protocol: http
 
-  # REQUIRED: Prowlarr API key from the UI (Settings ➜ General).
-  api_key: ${PROWLARR_API_KEY}
+  # REQUIRED: Prowlarr API key from Settings ➜ General.
+  api_key: "${PROWLARR_API_KEY}"
 
-  # Optional: If you enabled Forms Authentication in Step 9, model it here.
-  # If you left auth disabled, you can remove this block or keep `enabled: false`.
-  authentication:
-    enabled: enabled
-    method: forms
-    username: "${PROWLARR_AUTH_USERNAME}"
-    password: "${PROWLARR_AUTH_PASSWORD}"
+  settings:
+    # Forms authentication matching persisted Prowlarr config.xml / Users table.
+    general:
+      security:
+        authentication: forms
+        authentication_required: enabled
+        username: "${PROWLARR_AUTH_USERNAME}"
+        password: "${PROWLARR_AUTH_PASSWORD}"
 
-  # Optional: Model your indexers here. Start with a couple of public
-  # torrent/usenet indexers and expand as needed.
-  #
-  # IMPORTANT:
-  # - Public indexers change frequently and often require registration or
-  #   API keys, so this repo only ships **templates**, not live endpoints.
-  # - The recommended workflow is:
-  #     1) Add/verify indexers in the Prowlarr UI.
-  #     2) Mirror the final settings back into this block.
-  # - Secrets (API keys) should live in `.env.secrets` and be referenced
-  #   here via ${ENV_VAR} if needed.
-  #
-  # The examples below are **disabled** by default so Buildarr can apply
-  # cleanly even before you've chosen real indexers.
-  indexers:
-    - name: The-Archive
-      enabled: true
-      implementation: torznab
-      url: https://archive.torznab.org/torznab/feed
-      # api_key: ${PUBLIC_TORRENT_TORZNAB_API_KEY}
-      categories: [2000, 5000]   # e.g., Movies/TV
-      tags: ["public", "torznab"]
-    - name: LimeTorrents.pro
-      enabled: true
-      implementation: torznab
-      url: https://limetorrents.pro/torznab/feed
-      # api_key: ${PUBLIC_USENET_TORZNAB_API_KEY}
-      categories: [2000, 5000]
-      tags: ["public", "torznab"]
-    - name: TorrentGalaxy
-      enabled: true
-      implementation: torznab
-      url: https://torrentgalaxy.to/torznab/feed
-      # api_key: ${PUBLIC_USENET_TORZNAB_API_KEY}
-      categories: [2000, 5000]
-      tags: ["public", "torznab"]
-    - name: TorrentDownload.pro
-      enabled: true
-      implementation: torznab
-      url: https://torrentdownload.pro/torznab/feed
-      # api_key: ${PUBLIC_USENET_TORZNAB_API_KEY}
-      categories: [2000, 5000]
-      tags: ["public", "torznab"]
-    - name: TorLock
-      enabled: true
-      implementation: torznab
-      url: https://torlock.com/torznab/feed
-      # api_key: ${PUBLIC_USENET_TORZNAB_API_KEY}
-      categories: [2000, 5000]
-      tags: ["public", "torznab"]
-    - name: iDope.se
-      enabled: true
-      implementation: torznab
-      url: https://idope.se/torznab/feed
-      # api_key: ${PUBLIC_USENET_TORZNAB_API_KEY}
-      categories: [2000, 5000]
-      tags: ["public", "torznab"]
+    # Persisted Cardigann indexers from config/prowlarr/prowlarr.db.
+    # `delete_unmanaged: false` ensures manually added UI indexers are preserved.
+    indexers:
+      indexers:
+        delete_unmanaged: false
+        definitions:
+          "The Pirate Bay":
+            type: thepiratebay
+            enable: true
+            sync_profile: Standard
+            redirect: false
+            priority: 25
+          "LimeTorrents":
+            type: limetorrents
+            enable: true
+            sync_profile: Standard
+            redirect: false
+            priority: 25
+          "YTS":
+            type: yts
+            enable: true
+            sync_profile: Standard
+            redirect: false
+            priority: 25
 
-  # Optional: Prowlarr Apps for Radarr/Sonarr.
-  # IMPORTANT:
-  #   - You must first retrieve the Radarr / Sonarr API keys from each UI.
-  #   - After updating these values, re-run Buildarr.
-  apps:
-    - name: radarr
-      type: radarr
-      url: http://radarr:7878
-      api_key: ${RADARR_API_KEY}
-      sync_level: full
-    - name: sonarr
-      type: sonarr
-      url: http://sonarr:8989
-      api_key: ${SONARR_API_KEY}
-      sync_level: full
+    # App sync profile + Prowlarr Application links for Radarr & Sonarr.
+    apps:
+      sync_profiles:
+        delete_unmanaged: false
+        definitions:
+          Standard:
+            enable_rss: true
+            enable_interactive_search: true
+            enable_automatic_search: true
+            minimum_seeders: 1
+      applications:
+        delete_unmanaged: false
+        definitions:
+          Radarr:
+            type: radarr
+            prowlarr_url: http://prowlarr:9696
+            base_url: http://radarr:7878
+            api_key: "${RADARR_API_KEY}"
+            sync_level: full-sync
+            # Include "Other" (8000) alongside Movies/* so Cardigann indexers like
+            # LimeTorrents (which only return 8000 on keywordless RSS/test queries)
+            # pass Radarr's indexer sync validation.
+            sync_categories:
+              - Movies/Foreign
+              - Movies/Other
+              - Movies/SD
+              - Movies/HD
+              - Movies/UHD
+              - Movies/BluRay
+              - Movies/3D
+              - Movies/DVD
+              - Movies/WEB-DL
+              - Other
+          Sonarr:
+            type: sonarr
+            prowlarr_url: http://prowlarr:9696
+            base_url: http://sonarr:8989
+            api_key: "${SONARR_API_KEY}"
+            sync_level: full-sync
+            # Include "Other" (8000) alongside TV/* and TV/Anime for LimeTorrents keywordless test.
+            sync_categories:
+              - TV/WEB-DL
+              - TV/Foreign
+              - TV/SD
+              - TV/HD
+              - TV/UHD
+              - TV/Other
+              - Other
+            anime_sync_categories:
+              - TV/Anime
+              - Other
 
 ################################################################################
 ## Radarr – Movies (Step 11)
 ##
 ## Models:
 ## - Root folder (/movies inside container, backed by MEDIA_ROOT/movies on host)
-## - Basic quality profiles
-## - qBittorrent download client (routed through `vpn` service)
-##
-## Fill in API keys and qBittorrent credentials before applying.
+## - Baseline quality profiles (matching Radarr's built-in HD-1080p & Ultra-HD)
+## - qBittorrent download client (reached via `vpn:8080` on the `proxy` network,
+##   since `qbittorrent` uses `network_mode: "service:vpn"`)
 ################################################################################
 radarr:
   # Connectivity (matches docker-compose service `radarr`)
@@ -126,40 +129,68 @@ radarr:
   protocol: http
 
   # REQUIRED: Radarr API key from Settings ➜ General.
-  api_key: ${RADARR_API_KEY}
+  api_key: "${RADARR_API_KEY}"
 
-  # Root movie folder inside the container.
-  # Host path: ${MEDIA_ROOT}/movies  ➜  /movies (see docker-compose.yml).
-  root_folders:
-    - path: /movies
-      default: true
+  settings:
+    media_management:
+      root_folders:
+        delete_unmanaged: false
+        definitions:
+          - /movies
 
-  # Baseline quality profiles. Adjust names/behavior to your preferences.
-  quality_profiles:
-    - name: HD-1080p
-      upgrade_allowed: true
-    - name: UHD-2160p
-      upgrade_allowed: true
+    profiles:
+      quality_profiles:
+        delete_unmanaged: false
+        definitions:
+          HD-1080p:
+            upgrades_allowed: true
+            upgrade_until_quality: Bluray-1080p
+            language: original
+            qualities:
+              - Remux-1080p
+              - Bluray-1080p
+              - name: WEB 1080p
+                members:
+                  - WEBDL-1080p
+                  - WEBRip-1080p
+              - HDTV-1080p
+          Ultra-HD:
+            upgrades_allowed: true
+            upgrade_until_quality: Remux-2160p
+            language: original
+            qualities:
+              - Remux-2160p
+              - Bluray-2160p
+              - name: WEB 2160p
+                members:
+                  - WEBDL-2160p
+                  - WEBRip-2160p
+              - HDTV-2160p
 
-  # Download client: qBittorrent (hosted behind `vpn` container).
-  # qBittorrent listens on port 8080 on the docker network, exposed via vpn.
-  download_clients:
-    - name: qbittorrent
-      type: qbittorrent
-      host: qbittorrent
-      port: 8080
-      use_ssl: false
-      username: ${QBITTORRENT_USERNAME}
-      password: ${QBITTORRENT_PASSWORD}
-      category: movies
+    download_clients:
+      delete_unmanaged: false
+      definitions:
+        qBittorrent:
+          type: qbittorrent
+          enable: true
+          hostname: vpn
+          port: 8080
+          use_ssl: false
+          username: "${QBITTORRENT_USERNAME}"
+          password: "${QBITTORRENT_PASSWORD}"
+          category: movies
 
 ################################################################################
 ## Sonarr – TV (Step 11)
 ##
 ## Models:
 ## - Root folder (/tv inside container, backed by MEDIA_ROOT/tv on host)
-## - Basic quality profiles
-## - qBittorrent download client (same instance as Radarr)
+## - Baseline TV quality profile (matching Sonarr's built-in HD-1080p)
+## - qBittorrent download client (`host: vpn`, port 8080, category `tv`)
+##
+## NOTE (Phase 2 Watch Item):
+## `buildarr-sonarr` 0.6.4 targets Sonarr v3 APIs; verify against Sonarr v4
+## during live Phase 2 apply (specifically `/api/v3/languageprofile` shims).
 ################################################################################
 sonarr:
   # Connectivity (matches docker-compose service `sonarr`)
@@ -168,51 +199,60 @@ sonarr:
   protocol: http
 
   # REQUIRED: Sonarr API key from Settings ➜ General.
-  api_key: ${SONARR_API_KEY}
+  api_key: "${SONARR_API_KEY}"
 
-  # Root TV folder inside the container.
-  # Host path: ${MEDIA_ROOT}/tv  ➜  /tv (see docker-compose.yml).
-  root_folders:
-    - path: /tv
-      default: true
+  settings:
+    media_management:
+      delete_unmanaged_root_folders: false
+      root_folders:
+        - /tv
 
-  # Baseline TV quality profile. Adjust to taste.
-  quality_profiles:
-    - name: HD-1080p
-      upgrade_allowed: true
+    profiles:
+      quality_profiles:
+        delete_unmanaged: false
+        definitions:
+          HD-1080p:
+            upgrades_allowed: true
+            upgrade_until: Bluray-1080p
+            qualities:
+              - Bluray-1080p
+              - name: WEB 1080p
+                members:
+                  - WEBDL-1080p
+                  - WEBRip-1080p
+              - HDTV-1080p
 
-  # Download client: qBittorrent (same instance, different category).
-  download_clients:
-    - name: qbittorrent
-      type: qbittorrent
-      host: qbittorrent
-      port: 8080
-      use_ssl: false
-      username: ${QBITTORRENT_USERNAME}
-      password: ${QBITTORRENT_PASSWORD}
-      category: tv
+    download_clients:
+      delete_unmanaged: false
+      definitions:
+        qBittorrent:
+          type: qbittorrent
+          enable: true
+          host: vpn
+          port: 8080
+          use_ssl: false
+          username: "${QBITTORRENT_USERNAME}"
+          password: "${QBITTORRENT_PASSWORD}"
+          category: tv
 
 ################################################################################
 ## Bazarr – Subtitles (Optional / Future)
 ##
-## There is not yet a stable Buildarr plugin for Bazarr at the time this plan
-## was written. This section is here purely as documentation of desired
-## settings and DOES NOT currently drive Bazarr automatically.
-##
-## Keep Bazarr configuration primarily in the UI (Step 11), and migrate it
-## here if/when Buildarr gains first-class support.
+## Disabled / commented out because `buildarr-entrypoint.sh` only installs
+## `buildarr`, `buildarr-prowlarr`, `buildarr-radarr`, and `buildarr-sonarr`
+## (no Buildarr Bazarr plugin exists, so an active top-level `bazarr:` key
+## fails Buildarr schema validation). Configure Bazarr in its UI in Step 11.
 ################################################################################
-bazarr:
-  hostname: bazarr
-  port: 6767
-  protocol: http
-
-  # Example: preferred subtitle languages.
-  subtitle_languages:
-    - en
-
-  # Example: providers. These keys are illustrative only.
-  providers:
-    - name: opensubtitles
-      enabled: true
-
+# bazarr:
+#   hostname: bazarr
+#   port: 6767
+#   protocol: http
+#
+#   # Example: preferred subtitle languages.
+#   subtitle_languages:
+#     - en
+#
+#   # Example: providers. These keys are illustrative only.
+#   providers:
+#     - name: opensubtitles
+#       enabled: true

@@ -56,7 +56,7 @@ docker compose --env-file .env.config --profile core up -d
   and applying it with:
 
   ```powershell
-  docker compose run --rm buildarr apply
+  docker compose --env-file .env.config --profile advanced run --rm buildarr
   ```
 
   Use the UIs to **verify** configuration rather than as the long-term source of truth.
@@ -76,7 +76,7 @@ docker compose --env-file .env.config --profile core up -d
   `buildarr.yml`, then re-running:
 
   ```powershell
-  docker compose run --rm buildarr apply
+  docker compose --env-file .env.config --profile advanced run --rm buildarr
   ```
 
 ### 3. Connect to Download Clients
