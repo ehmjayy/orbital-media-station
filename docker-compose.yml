@@ -286,6 +286,29 @@ services:
       - proxy               # must be able to reach prowlarr/radarr/sonarr
     restart: "no"
 
+  # ================================================================================
+  # CONFIGURATION AUTOMATION - Bazarr config applier (one-shot)
+  # ================================================================================
+  # Pushes the Bazarr links/API keys/language profile/providers from .env.secrets
+  # into the running Bazarr (Bazarr doesn't read its own settings from env vars).
+  # Run: make bazarr-apply
+  bazarr-config:
+    image: python:3.11-alpine
+    container_name: bazarr-config
+    profiles:
+      - advanced
+    env_file:
+      - .env.secrets
+    environment:
+      - TZ=${TZ}
+    volumes:
+      - ./bazarr-config.sh:/config/bazarr-config.sh:ro
+    entrypoint: /bin/sh
+    command: /config/bazarr-config.sh
+    networks:
+      - proxy               # must be able to reach bazarr/radarr/sonarr
+    restart: "no"
+
 volumes:
   transcode:
     driver: local

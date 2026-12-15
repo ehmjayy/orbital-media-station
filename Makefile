@@ -1,8 +1,12 @@
-.PHONY: buildarr-apply up up-d down restart logs clean pull build check
+.PHONY: buildarr-apply bazarr-apply up up-d down restart logs clean pull build check
 
 # Apply buildarr configuration
 buildarr-apply:
 	docker compose --env-file .env.config --profile advanced run --rm buildarr
+
+# Push Bazarr settings from .env.secrets into the running Bazarr (idempotent)
+bazarr-apply:
+	docker compose --env-file .env.config --profile advanced run --rm bazarr-config
 
 # Start services (attached) - load config from .env.config
 up:
@@ -55,7 +59,7 @@ check:
 	fi
 	@echo "==> Validating expected keys in .env.secrets"
 	@failed=0; \
-	for var in OPENVPN_USER OPENVPN_PASSWORD PLEX_CLAIM PROWLARR_API_KEY PROWLARR_AUTH_USERNAME PROWLARR_AUTH_PASSWORD RADARR_API_KEY SONARR_API_KEY QBITTORRENT_USERNAME QBITTORRENT_PASSWORD; do \
+	for var in OPENVPN_USER OPENVPN_PASSWORD PLEX_CLAIM PROWLARR_API_KEY PROWLARR_AUTH_USERNAME PROWLARR_AUTH_PASSWORD BAZARR_API_KEY RADARR_API_KEY SONARR_API_KEY QBITTORRENT_USERNAME QBITTORRENT_PASSWORD; do \
 	  if ! grep -Eq "^$$var=" .env.secrets; then \
 	    echo "MISSING in .env.secrets: $$var"; failed=1; \
 	  fi; \
