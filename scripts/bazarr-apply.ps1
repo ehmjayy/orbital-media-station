@@ -19,7 +19,7 @@
 #>
 [CmdletBinding()]
 param(
-  [string]$EnvFile = (Join-Path (Split-Path -Parent $PSScriptRoot) '.env.secrets'),
+  [string]$EnvFile,
   [string]$BazarrUrl = 'http://localhost:6767',
   [string]$Profile = 'English',
   [string]$Langs = 'en'
@@ -27,6 +27,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+# Resolve the target lazily: $PSScriptRoot is not available inside a param()
+# default when PowerShell is started with -File by the .cmd wrapper.
+if (-not $EnvFile) {
+  $repoRoot = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } else { (Get-Location).Path }
+  $EnvFile = Join-Path $repoRoot '.env.secrets'
+}
 
 if (-not (Test-Path -LiteralPath $EnvFile)) {
   Write-Error ".env.secrets not found at $EnvFile"

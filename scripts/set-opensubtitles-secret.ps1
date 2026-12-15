@@ -20,10 +20,17 @@
 #>
 [CmdletBinding()]
 param(
-  [string]$Path = (Join-Path (Split-Path -Parent $PSScriptRoot) '.env.secrets')
+  [string]$Path
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Resolve the target lazily: $PSScriptRoot is not available inside a param()
+# default when PowerShell is started with -File by the .cmd wrapper.
+if (-not $Path) {
+  $repoRoot = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } else { (Get-Location).Path }
+  $Path = Join-Path $repoRoot '.env.secrets'
+}
 
 function Get-Plain($secure) {
   $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
