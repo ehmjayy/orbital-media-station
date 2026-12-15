@@ -75,7 +75,16 @@ function Send-Settings([System.Collections.Specialized.OrderedDictionary]$Fields
   try {
     $builder = New-Object System.Collections.Generic.List[string]
     foreach ($key in $Fields.Keys) {
-      $builder.Add([uri]::EscapeDataString($key) + '=' + [uri]::EscapeDataString([string]$Fields[$key]))
+      # Multiline form values are sent as repeated keys; an array would be
+      # serialised by PowerShell as "System.Object[]" instead.
+      if ($Fields[$key] -is [array]) {
+        foreach ($item in $Fields[$key]) {
+          $builder.Add([uri]::EscapeDataString($key) + '=' + [uri]::EscapeDataString([string]$item))
+        }
+      }
+      else {
+        $builder.Add([uri]::EscapeDataString($key) + '=' + [uri]::EscapeDataString([string]$Fields[$key]))
+      }
     }
     $body = $builder -join '&'
     Invoke-RestMethod -Method Post -Uri "$api/system/settings" -Headers $headers `
@@ -88,6 +97,11 @@ function Send-Settings([System.Collections.Specialized.OrderedDictionary]$Fields
     return $false
   }
 }
+
+# One list value per element - never a nested list (Bazarr then fails to read
+# its own config.yaml on the next start).
+$providerList = @('embedsubtitles')
+if ($hasOscom) { $providerList += 'opensubtitlescom' }
 
 Write-Host '==> Applying application links and API keys'
 $links = [ordered]@{
@@ -107,7 +121,8 @@ $links = [ordered]@{
   'settings-general-serie_default_enabled' = 'true'
   'settings-general-movie_default_profile' = $Profile
   'settings-general-serie_default_profile' = $Profile
-  'settings-general-enabled_integrations'  = '["radarr","sonarr"]'
+  'settings-general-enabled_integrations'  = @('radarr', 'sonarr')
+  'settings-general-enabled_providers'     = $providerList
 }
 if (-not (Send-Settings $links)) { exit 1 }
 Write-Host '    OK'
@@ -115,9 +130,9 @@ Write-Host '    OK'
 if ($hasOscom) {
   Write-Host '==> Applying OpenSubtitles.com account'
   $oscom = [ordered]@{
+    'settings-general-enabled_providers' = $providerList
     'settings-opensubtitlescom-username' = $envMap['OPENSUBTITLES_USERNAME']
     'settings-opensubtitlescom-password' = $envMap['OPENSUBTITLES_PASSWORD']
-    'settings-general-enabled_providers' = '["embedsubtitles","opensubtitlescom"]'
   }
   if (-not (Send-Settings $oscom)) { exit 1 }
   Write-Host '    OK'
@@ -184,4 +199,20 @@ $badges = Invoke-RestMethod -Uri "$api/badges" -Headers $headers -TimeoutSec 30
 $profiles = Invoke-RestMethod -Uri "$api/system/languages/profiles" -Headers $headers -TimeoutSec 30
 Write-Host ("    signalr: sonarr={0} radarr={1}" -f $badges.sonarr_signalr, $badges.radarr_signalr)
 Write-Host ("    language profiles: " + ((@($profiles | ForEach-Object { $_.name }) -join ', ')))
+
+# Providers/integrations must come back as one flat list. A nested list
+# ([[embedsubtitles, opensubtitlescom]]) is written to config.yaml as
+# "enabled_providers: [ - - embedsubtitles ...]" and stops Bazarr from starting.
+$raw = (Invoke-WebRequest -Uri "$api/system/settings" -Headers $headers -TimeoutSec 30 -UseBasicParsing).Content
+$flatOk = $true
+foreach ($field in 'enabled_providers', 'enabled_integrations') {
+  # Take the group just after the colon: "[[...]]" must not read as a flat list.
+  $match = [regex]::Match($raw, '"' + $field + '":\s*([\[].{0,200})')
+  $ok = $match.Success -and -not $match.Groups[1].Value.StartsWith('[[')
+  if (-not $ok) {
+    $flatOk = $false
+    Write-Host "    WARNING: $field is not a flat list ($($match.Groups[1].Value)) - fix it in the Bazarr UI before restarting the container." -ForegroundColor Yellow
+  }
+}
+if ($flatOk) { Write-Host '    lists: flat (safe to restart)' }
 Write-Host '==> Bazarr configuration applied' -ForegroundColor Green

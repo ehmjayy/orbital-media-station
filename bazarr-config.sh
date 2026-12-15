@@ -80,7 +80,11 @@ echo "==> Applying application links and API keys"
   echo 'data-urlencode = "settings-general-serie_default_enabled=true"'
   echo "data-urlencode = \"settings-general-movie_default_profile=$PROFILE\""
   echo "data-urlencode = \"settings-general-serie_default_profile=$PROFILE\""
-  echo 'data-urlencode = "settings-general-enabled_integrations=[\"radarr\",\"sonarr\"]"'
+  # One repeated field per value: a literal ["a","b"] gets stored as a nested
+  # list, which Bazarr then cannot read back from config.yaml on restart.
+  echo 'data-urlencode = "settings-general-enabled_integrations=radarr"'
+  echo 'data-urlencode = "settings-general-enabled_integrations=sonarr"'
+  echo 'data-urlencode = "settings-general-enabled_providers=embedsubtitles"'
 } > "$CFG"
 post
 echo "    OK"
@@ -89,9 +93,13 @@ if [ "$OSCOM" = "1" ]; then
   echo "==> Applying OpenSubtitles.com account"
   {
     echo "header = \"X-API-KEY: $BAZARR_API_KEY\""
+    # Providers first, credentials last: the reverse order leaves a
+    # multi-value 'enabled_providers' request in which Bazarr keeps only the
+    # last value and drops the credentials (observed on 1.5.3).
+    echo 'data-urlencode = "settings-general-enabled_providers=embedsubtitles"'
+    echo 'data-urlencode = "settings-general-enabled_providers=opensubtitlescom"'
     echo "data-urlencode = \"settings-opensubtitlescom-username=$OPENSUBTITLES_USERNAME\""
     echo "data-urlencode = \"settings-opensubtitlescom-password=$OPENSUBTITLES_PASSWORD\""
-    echo 'data-urlencode = "settings-general-enabled_providers=[\"embedsubtitles\",\"opensubtitlescom\"]"'
   } > "$CFG"
   post
   # Bazarr accepts the credentials blindly (they are only used at search time);
