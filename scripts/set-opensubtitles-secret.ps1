@@ -92,6 +92,7 @@ Move-Item -LiteralPath $tmp -Destination $Path -Force
 $user = $null
 $pass = $null
 $values = $null
+[GC]::Collect()
 
 Write-Host 'Done.' -ForegroundColor Green
 Write-Host 'Next: run .\scripts\bazarr-apply.ps1 to enable OpenSubtitles.com in Bazarr.' -ForegroundColor Green
