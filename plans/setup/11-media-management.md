@@ -93,7 +93,7 @@ This document details the setup of Radarr, Sonarr, and Bazarr.
         *   Radarr: `use_radarr` on, host `radarr`, port `7878`, base URL `/`, API key = `.env.secrets` `RADARR_API_KEY`.
         *   Sonarr: `use_sonarr` on, host `sonarr`, port `8989`, base URL `/`, API key = `.env.secrets` `SONARR_API_KEY` (both keys re-validated against the running Arrs).
         *   Integrations: `radarr`, `sonarr` enabled; language profile **English** (`en`, non-forced, non-HI) created and set as the default movie *and* series profile.
-        *   Provider: `Embedded Subtitles` only (works with no account). No external provider is enabled — OpenSubtitles.com etc. need a user account; add it in Bazarr → Settings → Providers when convenient.
+        *   Provider: `Embedded Subtitles` (works with no account) + `OpenSubtitles.com`. **Re-run `make bazarr-apply`** after adding `OPENSUBTITLES_USERNAME` / `OPENSUBTITLES_PASSWORD` to `.env.secrets` (2026-12-14: the user holds an api.opensubtitles.com account; the applier enables the provider only when those two variables are set). Free tier: 5 downloads/day.
         *   Verified: Bazarr SignalR shows `sonarr_signalr: LIVE`, `radarr_signalr: LIVE`, settings survive a container restart (`use_radarr: true`).
     *   Update the status of this sub-step to `[COMPLETE]`.
 
