@@ -202,8 +202,6 @@ html:has(> body) { background: #050714 !important; }
 .status-btn { font: inherit !important; font-size: .875rem !important; color: #d6d7e2 !important; cursor: pointer !important; transition: border-color .15s ease, background .15s ease, color .15s ease !important; }
 .status-btn:hover,
 .status-btn:focus-visible { background: rgba(255, 255, 255, .10) !important; border-color: rgba(196, 181, 253, .42) !important; }
-.status-caret { font-size: .7rem !important; opacity: .8 !important; transition: transform .15s ease !important; }
-.status-btn[aria-expanded="true"] .status-caret { transform: rotate(180deg) !important; }
 
 .dot { width: .5rem !important; height: .5rem !important; border-radius: 50% !important; flex: none !important; background: #34d399 !important; box-shadow: 0 0 0 .2rem rgba(52, 211, 153, .35), 0 0 .5rem rgba(52, 211, 153, .8) !important; }
 .status.is-checking .dot { background: #a5b4fc !important; box-shadow: 0 0 0 .2rem rgba(165, 180, 252, .30), 0 0 .5rem rgba(165, 180, 252, .75) !important; animation: none !important; }
@@ -366,7 +364,7 @@ footer { margin-top: 3.5rem !important; padding-top: 1.25rem !important; border-
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn, .status-btn, .status-caret { transition: none !important; }
+  .btn, .status-btn { transition: none !important; }
   .btn:hover,
   .btn:focus-visible { transform: none !important; }
   .starfield::before { animation: none !important; }
