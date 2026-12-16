@@ -141,5 +141,52 @@ After any secret change: `make check` (presence only) and the service's own test
 | Verify sync: `make buildarr-apply` is a no-op | monthly / after Arr UI experiments | output should show no changes |
 | Re-apply user policy after DB restore | after restoring Overseerr | `.\scripts\overseerr-user-policy.ps1 -WhatIf` then write |
 | Reference: removed-user report (not used) | optional | `.\scripts\overseerr-plex-users.ps1 -PlexUrl http://localhost:32400` (needs `PLEX_ADMIN_TOKEN`) — the chosen process is manual, see [User Management](User-Management.md#removal-checklist-manual-by-choice) |
+| Stale TV purge (dry run) | weekly, or after any library change | `.\scripts\purge-stale-tv.ps1` - read-only report, see [Stale TV purge](#stale-tv-purge-dry-run-by-default) |
 
 See the prioritized cadence in [Health Watch-List](Health-Watch-List.md).
+
+## Stale TV purge (dry run by default)
+
+Report, and optionally remove, TV **series** nobody has watched in N months. It is a plain PowerShell script (`scripts/purge-stale-tv.ps1`), not a service and not an LLM agent; no compose change, no new container, no new `.env.config` key. It is option B in [Storage-Management.md](Storage-Management.md) and stays a one-off dry-run checker if Maintainerr (option A) is chosen later. The storage decision there is still pending.
+
+**What counts as stale (one decision per series)**
+
+- No Plex watch record from any Plex account in the last `-Months` (default 3). The signal is Plex's own per-series `lastViewedAt` / `viewedLeafCount` plus the server watch history (`/status/sessions/history/all`) when Plex returns it. Overseerr requests are **not** watch data and are not used.
+- Kinds reported: `never watched`, `fully watched, last <date>`, `partially watched, last <date>`.
+- Always **kept**: titles in `scripts/purge-stale-tv.keep` (create it, one title per line, `#` comments) or with the Sonarr tag `tv-purge-keep`; anything playing now (Plex `/status/sessions`); anything added (series or any season) within `-GraceDays` (default 30); a series with a Sonarr-monitored season that has no files yet (airing / not yet downloaded); a download in the Sonarr queue; the N most recently watched candidates with `-MinSeriesKeep N`; anything Sonarr does not know about (deleted by hand - not the script's call).
+
+**Run**
+
+```powershell
+.\scripts\purge-stale-tv.ps1                         # dry run: PURGE / KEEP table, changes nothing
+.\scripts\purge-stale-tv.ps1 -Months 3 -GraceDays 30
+.\scripts\purge-stale-tv.ps1 -Json                   # dry run; last line is JSON (for a scheduler or report)
+.\scripts\purge-stale-tv.ps1 -Apply                  # remove every PURGE series via Sonarr
+.\scripts\purge-stale-tv.ps1 -Apply -Only "Show A","Show B"   # remove only the approved titles
+```
+
+- Dry-run by default; nothing is deleted unless `-Apply` is passed. Read the dry run before the first `-Apply`.
+- `-Apply` calls Sonarr's own `DELETE /api/v3/series/{id}?deleteFiles=true` (Sonarr updates its database and removes the files). The script never deletes files or folders itself.
+- Removing the series from Sonarr means a later **Overseerr request re-adds and downloads it** (Overseerr auto-approves new requests under the user policy; a series removed here has no Sonarr record left to block it).
+- Every applied decision is appended to `scripts/logs/purge-stale-tv.log` (`removed` / `FAILED` + title, year, last viewed, Sonarr id, path). Dry runs are not logged.
+- Media paths are never hardcoded; they are read from the Sonarr/Plex APIs so the script keeps working when `MEDIA_ROOT` moves to `D:/media` or the NAS ([Storage](Storage.md)).
+- Tokens: `SONARR_API_KEY` (already in `.env.secrets`) and `PLEX_LOCAL_TOKEN` - Plex's own server-local admin token from `config/plex/.../.LocalAdminToken`. Store it once, hidden input, never printed:
+
+```powershell
+.\scripts\set-plex-local-token.ps1          # -> PLEX_LOCAL_TOKEN in .env.secrets (.LocalAdminToken is per-install; re-run if Plex is re-installed)
+.\scripts\set-plex-local-token.ps1 -Show    # only says present/absent
+```
+
+**Fixture tests (no services, no tokens, no deletions)**: `.\scripts\test-purge-stale-tv.ps1` builds a synthetic Plex + Sonarr library in `%TEMP%`, checks every keep rule, the `-Apply` / `-Only` / `-MinSeriesKeep` paths and that no KEEP show is ever deleted. Run it after editing the script. The live library was empty (0 Sonarr series, 0 Plex shows) when the script was written, so the first real dry run on populated media is still the true check.
+
+**Optional schedule (not registered by default)**: Task Scheduler, weekly, report only. Register (works from a normal PowerShell prompt; use `-RunLevel Highest` only if Plex/Sonarr fail when the task runs) and remove:
+
+```powershell
+$d = 'C:\plex-server\ultimate-plex-stack'
+$act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$d\scripts\purge-stale-tv.ps1`" -Json *> `"$d\scripts\logs\purge-stale-tv-report.log`"" -WorkingDirectory $d
+Register-ScheduledTask -TaskName 'PlexStack-PurgeStaleTV-Report' -Action $act -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 03:30) -RunLevel Limited -Description 'Weekly stale-TV dry-run report'
+schtasks /Query /TN "PlexStack-PurgeStaleTV-Report" /V /FO LIST          # inspect
+schtasks /Delete /TN "PlexStack-PurgeStaleTV-Report" /F                 # unregister
+```
+
+For an auto-deleting schedule, change the argument to `... purge-stale-tv.ps1 -Apply` (same action/trigger, run weekly). Only do that after the user has approved the dry-run list. The summary is the `PURGE` / `KEEP` table on stdout (or the JSON last line with `-Json`); there is no notification hook yet.
