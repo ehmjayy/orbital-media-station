@@ -84,10 +84,11 @@ Anytime you reference your media folder in a container you want the path to look
 
 Coding agents working in this repo should load
 [`.opencode/skills/plex-media-server-admin/SKILL.md`](.opencode/skills/plex-media-server-admin/SKILL.md).
-It is a short router to the `docs/` source of truth (architecture, configuration,
-networking, maintenance and the health checklist); it holds no runbooks and no
-secrets. Keep it in sync: when a change touches behaviour described in `docs/`,
-update the doc first, then adjust the skill's pointers and golden rules.
+It is a short router to the `docs/` source of truth (the [docs index](docs/README.md):
+architecture, configuration, networking, maintenance, health watch-list,
+troubleshooting); it holds no runbooks and no secrets. Keep it in sync: when a
+change touches behaviour described in `docs/`, update the doc first, then adjust
+the skill's pointers and summary.
 
 ## Possible Additions
 
