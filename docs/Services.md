@@ -50,7 +50,7 @@ Changing provider/protocol, credentials, or the kill switch: see [Configuration 
 
 | | |
 |---|---|
-| Image | `lscr.io/linuxserver/qbittorrent:latest` (v5.1.4) |
+| Image | `lscr.io/linuxserver/qbittorrent:latest` (live v5.3.1) |
 | Network | `network_mode: "service:vpn"` — **no own network stack**; everything goes through the Gluetun firewall, so it has no internet at all when the VPN is down |
 | Depends on | `vpn` healthy |
 | Ports | none of its own. Reachable on `localhost:8080` (WebUI) because `vpn` publishes 8080. Other containers reach it as `vpn:8080` on `proxy` |
@@ -67,7 +67,7 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 
 | | |
 |---|---|
-| Image | `lscr.io/linuxserver/plex:latest` (`VERSION=docker`) |
+| Image | `lscr.io/linuxserver/plex:latest` (`VERSION=docker`, live 1.43.6.11212-fa660d0cd) |
 | Network | `proxy` + host port `32400` |
 | Volumes | `${CONFIG_ROOT}/plex:/config`, `${MEDIA_ROOT}/tv:/tv`, `${MEDIA_ROOT}/movies:/movies`, named volume `transcode:/transcode` (→ `${CONFIG_ROOT}/../transcode` = `C:/plex-server/ultimate-plex-stack/transcode`) |
 | Env | `PUID`, `PGID`, `TZ`, `VERSION=docker`, `PLEX_CLAIM=${PLEX_CLAIM}` (claim token from `.env.secrets` — only used for claiming; already claimed) |
@@ -85,7 +85,7 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 
 | | |
 |---|---|
-| Image | `lscr.io/linuxserver/radarr:latest` (live v6.0.4.10291) |
+| Image | `lscr.io/linuxserver/radarr:latest` (live v7.0.3.10918) |
 | Network | `proxy` + host port `7878` |
 | Volumes | `${CONFIG_ROOT}/radarr:/config`, `${DOWNLOAD_ROOT}:/downloads`, `${MEDIA_ROOT}/movies:/movies` |
 | Configured by | **`buildarr.yml` → `radarr:`** (apply with `make buildarr-apply`) |
@@ -101,7 +101,7 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 
 | | |
 |---|---|
-| Image | `lscr.io/linuxserver/sonarr:latest` (live v4.0.16.2944) |
+| Image | `lscr.io/linuxserver/sonarr:latest` (live v4.0.20.3014) |
 | Network | `proxy` + host port `8989` |
 | Volumes | `${CONFIG_ROOT}/sonarr:/config`, `${DOWNLOAD_ROOT}:/downloads`, `${MEDIA_ROOT}/tv:/tv` |
 | Configured by | **`buildarr.yml` → `sonarr:`** |
@@ -118,7 +118,7 @@ Both Arrs use the **same** `/downloads` path as qBittorrent and each other, so i
 
 | | |
 |---|---|
-| Image | `lscr.io/linuxserver/prowlarr:latest` (live v2.3.0.5236) |
+| Image | `lscr.io/linuxserver/prowlarr:latest` (live v3.1.0.5799) |
 | Network | `proxy` + host port `9696` |
 | Volumes | `${CONFIG_ROOT}/prowlarr:/config` |
 | Configured by | **`buildarr.yml` → `prowlarr:`** |
@@ -134,7 +134,7 @@ Adding an indexer: prefer adding it under `indexers.indexers.definitions` in `bu
 
 | | |
 |---|---|
-| Image | `lscr.io/linuxserver/bazarr:latest` (live v1.5.3) |
+| Image | `lscr.io/linuxserver/bazarr:latest` (live v1.6.3) |
 | Network | `proxy` + host port `6767` (API key only) |
 | Volumes | `${CONFIG_ROOT}/bazarr:/config`, `${MEDIA_ROOT}/movies:/movies`, `${MEDIA_ROOT}/tv:/tv` |
 | Configured by | **`bazarr-config.sh`** (container `bazarr-config`, `make bazarr-apply`) or **`scripts/bazarr-apply.ps1`** on Windows. Bazarr has no Buildarr plugin; its real settings are in `config/bazarr/config/config.yaml` |
@@ -152,7 +152,7 @@ Adding an indexer: prefer adding it under `indexers.indexers.definitions` in `bu
 
 | | |
 |---|---|
-| Image | `lscr.io/linuxserver/overseerr:latest` (live v1.34.0) |
+| Image | `lscr.io/linuxserver/overseerr:latest` (live v1.35.0) |
 | Network | `proxy` + host port `5055`; public via Tunnel at `https://overseerr.cooperstation.stream` |
 | Volumes | `${CONFIG_ROOT}/overseerr:/config` (settings + SQLite DB) |
 | Configured by | Setup wizard (initialized: `true`), then **`scripts/overseerr-user-policy.ps1`** for the default user policy, and the UI for per-user overrides |
@@ -171,7 +171,7 @@ Full user lifecycle: [User Management](User-Management.md).
 
 | | |
 |---|---|
-| Image | `jc21/nginx-proxy-manager:latest` |
+| Image | `jc21/nginx-proxy-manager:latest` (live v2.17.1) |
 | Network | `proxy` + host ports `80`, `443`, `81` (all LAN/loopback only in practice; nothing forwarded on the router) |
 | Volumes | `${CONFIG_ROOT}/npm/data:/data`, `${CONFIG_ROOT}/npm/letsencrypt:/etc/letsencrypt` |
 | Role today | **LAN-only.** Not the public entry point (the Tunnel is), and no proxy hosts should be created for `cooperstation.stream` / `overseerr.` / `admin.` / `plex.` |

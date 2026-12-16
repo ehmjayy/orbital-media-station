@@ -136,15 +136,13 @@ $ov = Get-Content config/overseerr/settings.json -Raw | ConvertFrom-Json
 $ov.main | Select-Object defaultPermissions,newPlexLogin,localLogin,globalMovieLimit,globalSeriesLimit,applicationUrl
 (Invoke-RestMethod http://localhost:5055/api/v1/user/1 -Headers @{ 'X-Api-Key' = $ov.main.apiKey }) | Select-Object id,displayName,permissions
 
-# qBittorrent 5.x: list categories / torrents (login with .env.secrets credentials; cookie stays in memory)
-# (WebRequest rather than Invoke-WebRequest: in a non-interactive shell IWR tries to prompt for the 401 challenge)
-$login = [Net.WebRequest]::Create('http://localhost:8080/api/v2/auth/login'); $login.Method = 'POST'; $login.ContentType = 'application/x-www-form-urlencoded'; $login.CookieContainer = New-Object Net.CookieContainer
-$body = [Text.Encoding]::UTF8.GetBytes("username=$([uri]::EscapeDataString($sec.QBITTORRENT_USERNAME))&password=$([uri]::EscapeDataString($sec.QBITTORRENT_PASSWORD))&referer=http%3A%2F%2Flocalhost%3A8080")
-$s = $login.GetRequestStream(); $s.Write($body, 0, $body.Length); $s.Close()
-$resp = $login.GetResponse(); (New-Object IO.StreamReader($resp.GetResponseStream())).ReadToEnd(); $resp.Close()   # "Ok."
-$sid = $login.CookieContainer.GetCookies([Uri]'http://localhost:8080')['SID'].Value
-curl.exe -s -b "SID=$sid" http://localhost:8080/api/v2/torrents/categories          # {"movies":{...},"tv":{...}}
-curl.exe -s -b "SID=$sid" http://localhost:8080/api/v2/torrents/info | ConvertFrom-Json | Select-Object name,state,category,progress,size
+# qBittorrent 5.3.x: list categories / torrents (login with .env.secrets credentials; cookie jar stays temp)
+# (v5.3+ returns HTTP 204 with cookie QBT_SID_8080 and requires Referer/Origin headers)
+$jar = "$env:TEMP\qbt_cookies.txt"
+curl.exe -s -c $jar -X POST "http://localhost:8080/api/v2/auth/login" -H "Referer: http://localhost:8080" -H "Origin: http://localhost:8080" --data-urlencode "username=$($sec.QBITTORRENT_USERNAME)" --data-urlencode "password=$($sec.QBITTORRENT_PASSWORD)"
+curl.exe -s -b $jar http://localhost:8080/api/v2/torrents/categories          # {"movies":{...},"tv":{...}}
+curl.exe -s -b $jar http://localhost:8080/api/v2/torrents/info | ConvertFrom-Json | Select-Object name,state,category,progress,size
+Remove-Item $jar -ErrorAction SilentlyContinue
 
 # Plex identity (XML, version only)
 ([xml](Invoke-WebRequest http://localhost:32400/identity -UseBasicParsing).Content).MediaContainer.version
