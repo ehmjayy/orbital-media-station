@@ -27,7 +27,7 @@ This document details the network planning required before deploying the stack, 
     *   **DNS Strategy:** Cloudflare is recommended for easier management, or use your registrar's DNS if they support dynamic updates easily.
     *   **DNS Records to Plan:**
         *   `plex.cooperstation.stream` -> Public Home IP
-        *   `overseerr.cooperstation.stream` -> Public Home IP
+        *   `overseerr.cooperstation.stream` -> Cloudflare Tunnel (CNAME; no router port-forward; superseded 2026-12-15)
         *   `radarr.cooperstation.stream` -> Public Home IP
         *   `sonarr.cooperstation.stream` -> Public Home IP
         *   `*.cooperstation.stream` -> Public Home IP (Wildcard CNAME recommended if supported).
@@ -51,8 +51,9 @@ This document details the network planning required before deploying the stack, 
         8.  Your router may need to reboot, or the device might need to reconnect to confirm the reservation.
     *   Update the status of this sub-step to `[COMPLETE]`.
 
-4.  **Port Forwarding Planning (Netgear Orbi RBRE960)** [COMPLETE]
-    *   **Objective:** Forward external ports to your host machine's local IP (the machine running Docker).
+4.  **Port Forwarding Planning (Netgear Orbi RBRE960)** [DROPPED — superseded 2026-12-15: no router ports are forwarded; the Cloudflare Tunnel is outbound-only, Plex uses native remote access, and the admin page/apps are behind Cloudflare Access. See [Step 14](14-reverse-proxy-routing.md).]
+    *   **Superseded:** the rules below (80/443 → NPM, optional 32400) are **not** applied; kept for history only. The DHCP reservation in sub-step 3 is still current.
+    *   **Objective (historical):** Forward external ports to your host machine's local IP (the machine running Docker).
     *   **Prerequisites:**
         *   **DHCP Reservation:** Complete Step 3 above to ensure IP `192.168.1.124` is fixed.
     *   **Configuration Steps:**

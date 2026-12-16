@@ -2,7 +2,7 @@
 
 # Step 5: VPN Gateway Deployment
 
-**Status:** `COMPLETE`
+**Status:** `COMPLETE` (initial deployment: Gluetun + NordVPN OpenVPN). An **IVPN switch** is being handled in a separate 2026-12-16 workstream — update this step's provider notes when it lands.
 
 This document details the deployment of the VPN container (gluetun or similar) which serves as the secure gateway for download clients.
 

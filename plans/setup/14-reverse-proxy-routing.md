@@ -2,7 +2,16 @@
 
 # Step 14: Public Access (Cloudflare Tunnel), Landing Page & Admin Access
 
-**Status:** `[PARTIAL]` — site built and verified; tunnel creation, DNS, Cloudflare Access and Tailscale are waiting on the user's Cloudflare account (see *Work the user must do*).
+**Status:** `[COMPLETE]` (updated 2026-12-16) — site built, tunnel live, Cloudflare Access live on the admin host and the per-service admin hostnames; **Tailscale was dropped** (see *Superseded* below). Verified live by parent: apex 200, `www` 301 → apex, 7 admin hosts 302 → Access, Overseerr 307 → `/login`.
+
+> **Superseded / dropped.** Tailscale is **not** used. Each admin service is published as its own Cloudflare Tunnel hostname behind the same **Cloudflare Access (Google)** policy (`radarr.`, `sonarr.`, `prowlarr.`, `bazarr.`, `qbittorrent.`, `npm.`). `site/admin.html` points at those `https://<service>.cooperstation.stream` URLs (`506b893`). The sections below that say "tailnet-only", "Tailscale only", or "Wait for Tailscale" are kept for history only; treat the table in *Design decisions* plus the *Admin access* note as current.
+
+## Admin access (current, 2026-12-16)
+
+- **Public surface:** `cooperstation.stream` + `www` (301 → apex), `overseerr.cooperstation.stream`, `admin.cooperstation.stream` — plus the per-service admin hostnames listed above. Every admin host is a Cloudflare Tunnel route gated by Cloudflare Access (Google sign-in), not a public unauthenticated service.
+- **Tailscale:** dropped; nothing in the compose file, the site, the tunnel, or the router depends on a tailnet.
+- **NPM:** still deployed for LAN TLS only; not the internet-facing edge.
+- **Tunnel token:** rotated 2026-12-15; lives in `.env.secrets` only. Start/restart with `make tunnel-up` (fails loud); `make tunnel-check` is the read-only proof.
 
 ## Design decisions (settled with the user, 2026-12-15)
 
@@ -11,8 +20,8 @@
 | **Plex** | Plex's native remote access (`PublishServerOnPlexOnlineKey=1`) | **Never** proxied through Cloudflare (streaming media violates their terms) and NPM is not in its path. |
 | **Landing page** `cooperstation.stream` | Cloudflare Tunnel → `site` container | Public, static, no secrets. Links to Plex + Overseerr only. |
 | **Requests** `overseerr.cooperstation.stream` | Cloudflare Tunnel → `overseerr:5055` | Overseerr keeps its own Plex sign-in. |
-| **Admin page** `admin.cooperstation.stream` | Cloudflare Tunnel → `site` container, behind **Cloudflare Access (Google)** | `no-store` + `noindex`; links point at **Tailscale/LAN** hosts and never resolve for the public. |
-| **Admin services** (Radarr, Sonarr, Prowlarr, Bazarr, qBittorrent, NPM, Overseerr settings) | **Tailscale** (tailnet-only hostnames) | Phase 2 of this step. No public hostnames. |
+| **Admin page** `admin.cooperstation.stream` | Cloudflare Tunnel → `site` container, behind **Cloudflare Access (Google)** | `no-store` + `noindex`; buttons open `https://<service>.cooperstation.stream` (each behind the same Access policy). |
+| **Admin services** (Radarr, Sonarr, Prowlarr, Bazarr, qBittorrent, NPM, Overseerr settings) | **Cloudflare Tunnel + Cloudflare Access (Google)** — `https://<service>.cooperstation.stream` | *Updated 2026-12-16:* Tailscale was dropped; each admin host is gated by the same Access policy. No unauthenticated public hostname. |
 
 **Rejected:** router port-forwarding to NPM (the previous version of this step). Nothing is forwarded on the router; the tunnel is outbound-only, so no public "open port" is scanned.
 
@@ -24,7 +33,7 @@
 
 - **`site/`** — dependency-free static site, no build step for content:
   - `index.html` — landing page (nameplate, single status line, *Watch on Plex* / *Request something* buttons, onboarding guide). No names or contact details: the station is for family and close friends who already know who to ask. No announcement log (user choice).
-  - `admin.html` — admin page with the same visual language; buttons point at the **tailnet** names below. Header says admin links only work on Tailscale/LAN.
+  - `admin.html` — admin page with the same visual language; buttons now point at `https://<service>.cooperstation.stream` (`506b893`), each gated by Cloudflare Access. *(Earlier revision pointed at tailnet/container names.)*
   - `assets/style.css`, `favicon.svg`, `robots.txt` (`Disallow: /admin`).
   - `nginx.conf` — three server blocks selected by `Host`: `cooperstation.stream` (public root, cacheable 5 min), `admin.cooperstation.stream` (admin root, `Cache-Control: no-store` + `X-Robots-Tag: noindex` on **every** response, incl. assets), default → `444` (refuse).
   - `Dockerfile` + `init.sh` — image built from `site/`; the entrypoint splits files into `/srv/public` (no admin page) and `/srv/admin` (admin page as index). No host volumes, so Windows bind-mount permission quirks can't break it. Edit files in `site/` → `make site-build`.
@@ -65,7 +74,7 @@ The tunnel is **remotely managed**: dashboard routes decide which hostname reach
 - **Host header is required** on the two `site` routes: the container refuses unknown `Host`s (returns `444`), so without it the page never loads through the tunnel.
 - `www` may instead be a Redirect Rule to the apex; if a redirect is too much setup, skip `www`.
 - The `site` container serves `/admin` and `/admin.html` as **404** on the public host and sends `no-store` on the admin host, so a stray CNAME cannot leak the admin page.
-- **Do NOT** add routes or DNS for `plex.`, `radarr.`, `sonarr.`, `prowlarr.`, `bazarr.`, `qbittorrent.` or `npm.` They stay tailnet-only.
+- **Do NOT** add routes or DNS for `plex.` (Plex keeps native remote access). *Updated 2026-12-16:* the admin hosts `radarr.`, `sonarr.`, `prowlarr.`, `bazarr.`, `qbittorrent.`, `npm.` **are** published through the tunnel, but each must sit behind **Cloudflare Access** — never as an unauthenticated route.
 - Open `https://cooperstation.stream` in a private window. If it returns `502`/`444`, re-check the Host Header above; `docker logs site` shows the request.
 
 ### 3. Cloudflare Access for the admin page [PROMPT_USER]
@@ -82,23 +91,23 @@ User chose **Google sign-in**.
 ### 4. Plex remote access — leave it alone, just verify
 Plex → Settings → Remote Access: *Fully accessible outside your network*. This uses Plex's own relay/punch-through and `PublishServerOnPlexOnlineKey=1`. Do **not** point Plex at the tunnel and do **not** port-forward 32400.
 
-### 5. Tailscale for admin (later step, documented here for completeness)
-1. Install Tailscale on the host and the admin phone/laptop; create a tailnet (personal plan is free).
-2. Give the host an **HTTPS certificate** (Tailscale admin → DNS → *Enable HTTPS*) and expose the admin services through `tailscale serve` (e.g. `tailscale serve --bg 7878` → `https://<host>.<tailnet>.ts.net`), or simply use `http://<host>.<tailnet>.ts.net:7878` for LAN-only ports if you accept plain HTTP on-cluster.
-3. Update `site/admin.html` button URLs to those `https://…ts.net` names once they exist (today they point at container names, which resolve only on the home LAN).
-4. Nothing in the compose file depends on Tailscale; it is a host-level install.
+### 5. Tailscale for admin — [DROPPED]
+Superseded 2026-12-15/16: the admin services are published as Cloudflare Tunnel hostnames behind Cloudflare Access, so no tailnet is installed or needed. Kept as history only:
+1. ~~Install Tailscale on the host and the admin phone/laptop; create a tailnet.~~
+2. ~~Enable HTTPS and `tailscale serve` per service.~~
+3. ~~Point `site/admin.html` buttons at `*.ts.net` URLs — they now point at `https://<service>.cooperstation.stream`.~~
 
-## Security hardening summary [PLANNED]
-- **Public hostnames:** only `cooperstation.stream`, `www` and `overseerr.cooperstation.stream`. All require Cloudflare proxy; no direct-origin bypass (no port-forward).
-- **Admin page:** Cloudflare Access (Google), one Allow policy, `no-store` + `noindex` everywhere.
-- **Admin services:** tailnet only. `npm` (81/80/443) remains host-bound for LAN use; if the host is ever reachable from the WAN, keep the Windows firewall closed.
+## Security hardening summary
+- **Public hostnames:** `cooperstation.stream`, `www`, `overseerr.cooperstation.stream`, `admin.cooperstation.stream`, and the per-service admin hostnames — all through the Cloudflare Tunnel, all behind Cloudflare proxy/Access; no direct-origin bypass (no port-forward).
+- **Admin page + admin services:** Cloudflare Access (Google), one Allow policy, `no-store` + `noindex` on the site; the admin buttons are `https://<service>.cooperstation.stream` hostnames gated by the same Access policy.
+- **NPM** (81/80/443) remains host-bound for LAN use only; if the host is ever reachable from the WAN, keep the Windows firewall closed.
 - **Overseerr:** rely on its own Plex sign-in; optionally enable its "prevent search on unauthenticated" settings.
-- **Rate limiting:** Cloudflare dashboard → Security → WAF rate-limit rule on `overseerr.cooperstation.stream` (optional, after the basics work).
+- **Rate limiting:** Cloudflare dashboard → Security → WAF rate-limit rule on `overseerr.cooperstation.stream` (optional, not required for closeout).
 - No LAN IPs, ports, API keys or admin hostnames on the public page.
 
-## Update Documentation [PLANNED]
-- `docs/Networking.md` — tunnel/landing/Tailscale sections, port-forward section removed.
-- `plans/setup/00-SETUP.md` step 14 — retitled and linked here.
+## Update Documentation [COMPLETE — recheck in the "Docs: Source of Truth" thread]
+- `docs/Networking.md` — tunnel/landing sections updated; the Tailscale / tailnet wording in that file may still be stale (owned by the docs thread).
+- `plans/setup/00-SETUP.md` step 14 — retitled, linked here, marked `[COMPLETE]` (2026-12-16).
 
-## Mark Step as Complete [PENDING USER]
-Once all of the above are `[COMPLETE]`: set the status at the top of this file to `COMPLETE` and mark Step 14 `[COMPLETE]` in `00-SETUP.md`.
+## Mark Step as Complete [COMPLETE — 2026-12-16]
+Status set to `COMPLETE` here and in `00-SETUP.md`. Remaining optional: confirm `cooperstation.stream` renders the new style after a hard reload (stale-cache fix `ac04f58`), phone Google sign-in test, Gargantua zoom-scroll decision — none block this step.

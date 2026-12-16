@@ -20,7 +20,7 @@ This document details the setup of Overseerr for managing media requests.
 1.  **Deploy Container** [COMPLETE]
     *   Run: `docker compose up -d overseerr`.
     *   Port (LAN access): `5055`.
-    *   Overseerr will later be exposed externally only via Nginx Proxy Manager in Step 14 under `overseerr.cooperstation.stream`.
+    *   *Superseded 2026-12-15:* Overseerr is exposed externally via **Cloudflare Tunnel** (not Nginx Proxy Manager) at `https://overseerr.cooperstation.stream` — see [Step 14](14-reverse-proxy-routing.md).
     *   Overseerr 1.34.0 running; DB empty (no users) before setup.
     *   Update the status of this sub-step to `[COMPLETE]`.
 

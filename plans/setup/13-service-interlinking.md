@@ -42,8 +42,8 @@ This document serves as a checklist and guide to finalize the connections betwee
 4.  **Notification Agents (Optional)** [DEFERRED][PROMPT_USER]
     *   **Agent Instructions:** Ask user if they want notifications. If yes, prompt for Discord webhook URL or email SMTP settings.
     *   Set up Discord/Email notifications in Radarr/Sonarr/Overseerr for "On Download" or "On Request".
-    *   **User choice 2026-12-14: no notification agents for now — track as a follow-up.** Nothing enabled in Radarr/Sonarr/Overseerr (`/api/v3/notification` is empty; Overseerr agents all `enabled: false`). When picked up, choose Discord webhook or SMTP and store credentials in `.env.secrets`.
-    *   Do **not** mark `[COMPLETE]` until agents are configured.
+    *   **User choice 2026-12-14: no notification agents for now — deferred, not an open issue** (GitHub Issues are disabled; this step is the tracker). Nothing enabled in Radarr/Sonarr/Overseerr (`/api/v3/notification` is empty; Overseerr agents all `enabled: false`). When picked up, choose Discord webhook or SMTP and store credentials in `.env.secrets`. Overseerr `applicationUrl` is now `https://overseerr.cooperstation.stream`, so links will work.
+    *   Stays `[DEFERRED]` — not blocking any other step.
 
 5.  **Update Documentation** [COMPLETE]
     *   Once all preceding steps in this document are `[COMPLETE]`:

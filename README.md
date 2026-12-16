@@ -54,7 +54,7 @@ Currently you can choose from the **Basic** or the **Advanced** compose
 2. Rename the advanced-compose or basic-compose to docker-compose.yml
 3. Fill in the required environment variables
 5. Then enter the command ``` docker compose up -d ```
-6. OPTIONAL: Publish a landing page (`site/`) and user-facing services through a Cloudflare Tunnel instead of opening router ports; keep admin apps on Tailscale. See `plans/setup/14-reverse-proxy-routing.md`.
+6. OPTIONAL: Publish a landing page (`site/`) and user-facing services through a Cloudflare Tunnel instead of opening router ports; put every admin host behind Cloudflare Access (Google). See `plans/setup/14-reverse-proxy-routing.md`.
 
 ## Example of Environment variables in Portainer
 Keep in mind some variable names have changed since this screenshot was taken
@@ -79,6 +79,15 @@ An example of my folder structure:
 
   
 Anytime you reference your media folder in a container you want the path to look like /share/media/tv instead of /tv like a lot of the default guides say, if you do end up mapping the path as /tv hardlinking will not work
+
+## Agent skill: Plex Media Server administration
+
+Coding agents working in this repo should load
+[`.opencode/skills/plex-media-server-admin/SKILL.md`](.opencode/skills/plex-media-server-admin/SKILL.md).
+It is a short router to the `docs/` source of truth (architecture, configuration,
+networking, maintenance and the health checklist); it holds no runbooks and no
+secrets. Keep it in sync: when a change touches behaviour described in `docs/`,
+update the doc first, then adjust the skill's pointers and golden rules.
 
 ## Possible Additions
 

@@ -2,7 +2,7 @@
 
 # Step 11: Media Management (The "Arrs")
 
-**Status:** `COMPLETE` (Bazarr linked; subtitle *providers* still need a user account — see sub-step 6)
+**Status:** `COMPLETE` (Bazarr linked; `Embedded Subtitles` + `OpenSubtitles.com` enabled 2026-12-15 — free tier 5 subs/day, applied via `bazarr-apply`; confirm a real download when a movie with a missing subtitle exists)
 
 This document details the setup of Radarr, Sonarr, and Bazarr.
 

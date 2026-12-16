@@ -54,7 +54,7 @@ This document details the deployment and initial configuration of Plex Media Ser
 
 5.  **Verify Remote Access (Optional)** [COMPLETE]
     *   Go to **Settings > Remote Access**.
-    *   Ensure port 32400 is accessible (port forwarding configured in Step 2).
+    *   Plex uses its **native remote access** (Plex relay/punch-through, `PublishServerOnPlexOnlineKey=1`); **no port 32400 is forwarded** (Step 2's port-forwarding rules were dropped 2026-12-15). Plex is never proxied through Cloudflare.
     *   *Note:* Full domain-based access will be configured in Step 14.
     *   Update the status of this sub-step to `[COMPLETE]`.
 

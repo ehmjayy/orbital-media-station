@@ -18,8 +18,10 @@
 #
 # Plex is NOT here: it keeps its own remote access and must not be proxied
 # through Cloudflare (media streaming violates their terms).
-# Radarr/Sonarr/Prowlarr/Bazarr/qBittorrent/NPM are NOT here either: they are
-# reached over Tailscale (docs/Networking.md -> Admin access).
+# Radarr/Sonarr/Prowlarr/Bazarr/qBittorrent/NPM are NOT here: each is its own
+# Cloudflare Tunnel hostname behind Cloudflare Access (Google) — see
+# docs/Networking.md -> Admin access. Tailscale was dropped (2026-12-16).
+# (Reference only — the live routes are in the dashboard's Public Hostnames.)
 # ------------------------------------------------------------------------------
 
 ingress:
