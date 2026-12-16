@@ -102,6 +102,16 @@ Concise record of the choices that shape the stack today. Git history has the bl
 - **Note:** Only active core services + `site` are probed; `tdarr` (paused) and `buildarr`/`bazarr-config` (one-shot jobs) are excluded so they never trigger false degradation.
 - **Admin Live Ops & Now Watching (2026-12-16):** Added `env_file: .env.secrets` (`PLEX_LOCAL_TOKEN`) and `${MEDIA_ROOT}:/media:ro` to `site` in `docker-compose.yml` so `/api/health` (admin-only) also reports live Plex `/status/sessions`, Docker VM CPU/RAM/uptime (`/proc`), and `Gargantua`/`C:` free space (`statvfs`) without mounting `/var/run/docker.sock` or adding another container. Public `/api/status` remains strictly limited to `Streaming (Plex)` + `Requests`.
 
+### NTFS reformat, unified `/media` mounts, seeding stop & Plex Connect (2026-12-16)
+
+- **What happened:** On 2026-12-16 a 39.6 GB movie import (`1917`) stalled in a slow fallback copy because `D:` (`Gargantua`) was formatted **exFAT** (no hardlink support), stayed seeding indefinitely, and had no Radarr/Sonarr → Plex connection to trigger a scan.
+- **Even after formatting `D:` to NTFS** (recreating `D:\media\...` and restoring `D:\backup\plex-config\2026-12-16`), testing `ln` between `/downloads` and `/movies` inside `radarr` still failed with `EXDEV` (`Cross-device link`) because `docker-compose.yml` mounted `${DOWNLOAD_ROOT}:/downloads` and `${MEDIA_ROOT}/{movies,tv}` as separate bind mounts.
+- **Fixes:**
+  1. Unified `qbittorrent`, `radarr`, `sonarr`, and `bazarr` onto a single `${MEDIA_ROOT}:/media` mount (`plex` keeps `/movies` and `/tv`); updated Radarr (`/media/movies`), Sonarr (`/media/tv`), `buildarr.yml`, and Overseerr root directories. Cross-folder `ln` hardlink verified (`link count 2`, identical inode).
+  2. Configured qBittorrent `save_path=/media/downloads`, `temp_path=/media/downloads/incomplete`, `max_ratio_enabled=true`, `max_ratio=0`, `max_ratio_act=0` (pause on completion), with `remove_completed_downloads: true` / `remove_failed_downloads: true` in `buildarr.yml` so Arrs import and auto-remove finished torrents.
+  3. Added `PlexServer` notifications (`plex:32400`, `updateLibrary=true`) to both Radarr (maps `/media/movies` → `/movies`) and Sonarr (maps `/media/tv` → `/tv`), tested live.
+  4. Normalized `buildarr-entrypoint.sh` checkout to LF and added `allowedHosts=""` when `None` in the `HostConfigResource` patch so `make buildarr-apply` completes cleanly against Prowlarr v3.
+
 ## 2026-12-16 docs pass
 
 - Audited every file in `docs/` against the live stack and `docker-compose.yml`; rewrote stale/contradictory material (VPN WireGuard, NZBGet, Tailscale, NPM as public entry, fake profiles, wrong mounts/ports/images, `MOVIES_PATH`/`TV_PATH`, duplicated specs) and added the missing operations pages (watch-list, troubleshooting/quirks, user management, command reference, decision log).

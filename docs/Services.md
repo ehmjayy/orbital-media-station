@@ -54,10 +54,11 @@ Changing provider/protocol, credentials, or the kill switch: see [Configuration 
 | Network | `network_mode: "service:vpn"` — **no own network stack**; everything goes through the Gluetun firewall, so it has no internet at all when the VPN is down |
 | Depends on | `vpn` healthy |
 | Ports | none of its own. Reachable on `localhost:8080` (WebUI) because `vpn` publishes 8080. Other containers reach it as `vpn:8080` on `proxy` |
-| Volumes | `${CONFIG_ROOT}/qbittorrent:/config`, `${DOWNLOAD_ROOT}:/downloads`, `${MEDIA_ROOT}:/media` |
+| Volumes | `${CONFIG_ROOT}/qbittorrent:/config`, `${MEDIA_ROOT}:/media` |
 | Env | `PUID`, `PGID`, `TZ`, `WEBUI_PORT=8080`, `TORRENTING_PORT=8694` |
 | Login | WebUI password stored as a PBKDF2 hash in `config/qbittorrent/qBittorrent/qBittorrent.conf` (`WebUI\Password_PBKDF2`); the username is `QBITTORRENT_USERNAME` in `.env.secrets` (same credential Buildarr uses for the API) |
-| Save paths | Default save path `/downloads/`; categories `movies` → `/downloads/movies/`, `tv` → `/downloads/tv/` (empty `savePath` = category folder under the default path). Live categories: `movies`, `tv` |
+| Save paths | Default save path `/media/downloads`, temp path `/media/downloads/incomplete`; categories `movies` and `tv` with empty `savePath`. Live categories: `movies`, `tv` |
+| Seeding limits | `max_ratio_enabled=true`, `max_ratio=0`, `max_ratio_act=0` (pause immediately when done so Radarr/Sonarr import and remove the torrent) |
 | Listening port | 8694 (`Session\Port=8694`), **not port-forwarded anywhere** (no router forwards; IVPN does not offer port forwarding). Outgoing peer connections work; seeding and inbound connections are limited |
 | Interface bind | `Session\Interface=tun0` / `Session\InterfaceName=tun0` in `qBittorrent.conf`, (re)written at every container start by the read-only custom-init mount `./scripts/qbittorrent-init:/custom-cont-init.d:ro` (see [Configuration § VPN](Configuration.md#vpn-gluetun)). Required under WireGuard: an unbound session sends tracker UDP out `eth0` and the kill switch drops it (`Operation not permitted`) |
 
@@ -87,11 +88,12 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 |---|---|
 | Image | `lscr.io/linuxserver/radarr:latest` (live v7.0.3.10918) |
 | Network | `proxy` + host port `7878` |
-| Volumes | `${CONFIG_ROOT}/radarr:/config`, `${DOWNLOAD_ROOT}:/downloads`, `${MEDIA_ROOT}/movies:/movies` |
+| Volumes | `${CONFIG_ROOT}/radarr:/config`, `${MEDIA_ROOT}:/media` |
 | Configured by | **`buildarr.yml` → `radarr:`** (apply with `make buildarr-apply`) |
-| Root folder | `/movies` (accessible) |
+| Root folder | `/media/movies` (accessible) |
 | Quality profiles | `HD-1080p` (upgrades on, until Bluray-1080p), `Ultra-HD` (upgrades on, until Remux-2160p); both allow only 1080p / 2160p tiers respectively. Apply-time defaults also exist (`Any`, `SD`, `HD-720p`, `HD - 720p/1080p`) and are managed with `delete_unmanaged: false` |
-| Download client | qBittorrent, host `vpn`, port `8080`, no SSL, category `movies`, username/password `QBITTORRENT_*` |
+| Download client | qBittorrent, host `vpn`, port `8080`, no SSL, category `movies`, username/password `QBITTORRENT_*`, `remove_completed_downloads: true`, `remove_failed_downloads: true` |
+| Notifications | `Plex` (`PlexServer` at `plex:32400`, `updateLibrary=true`, maps `/media/movies` → `/movies` on download/upgrade/rename/delete; unmanaged by Buildarr) |
 | Indexers | synced from Prowlarr (`fullSync`): LimeTorrents, The Pirate Bay, YTS — RSS, automatic and interactive search on, priority 25 |
 | Naming | default template; `buildarr.yml` does not set naming *(not verified live)* |
 | API | `http://localhost:7878/api/v3/…`, header `X-Api-Key: <RADARR_API_KEY>` |
@@ -103,16 +105,17 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 |---|---|
 | Image | `lscr.io/linuxserver/sonarr:latest` (live v4.0.20.3014) |
 | Network | `proxy` + host port `8989` |
-| Volumes | `${CONFIG_ROOT}/sonarr:/config`, `${DOWNLOAD_ROOT}:/downloads`, `${MEDIA_ROOT}/tv:/tv` |
+| Volumes | `${CONFIG_ROOT}/sonarr:/config`, `${MEDIA_ROOT}:/media` |
 | Configured by | **`buildarr.yml` → `sonarr:`** |
-| Root folder | `/tv` (accessible) |
+| Root folder | `/media/tv` (accessible) |
 | Quality profile | `HD-1080p` (upgrades on, until Bluray-1080p) — 1080p tiers only |
-| Download client | qBittorrent, host `vpn`, port `8080`, no SSL, category `tv` |
+| Download client | qBittorrent, host `vpn`, port `8080`, no SSL, category `tv`, `remove_completed_downloads: true`, `remove_failed_downloads: true` |
+| Notifications | `Plex` (`PlexServer` at `plex:32400`, `updateLibrary=true`, maps `/media/tv` → `/tv` on download/upgrade/rename/delete; unmanaged by Buildarr) |
 | Indexers | synced from Prowlarr: LimeTorrents, The Pirate Bay (YTS does not index TV, so Prowlarr does not push it) |
 | API | `http://localhost:8989/api/v3/…`, header `X-Api-Key: <SONARR_API_KEY>` |
 | Backups | `config/sonarr/Backups/scheduled/` |
 
-Both Arrs use the **same** `/downloads` path as qBittorrent and each other, so imports are local moves/hardlinks. Do not introduce a Remote Path Mapping; if you see one, something is misconfigured.
+Both Arrs and qBittorrent share the **single** `/media` mount (`${MEDIA_ROOT}:/media` on NTFS `D:`), so imports are instant hardlinks/moves across `/media/downloads` and `/media/{movies,tv}`. Do not introduce a Remote Path Mapping or split `/downloads` and `/movies`/`/tv` into separate mounts.
 
 ### `prowlarr` — indexer manager
 
@@ -136,12 +139,12 @@ Adding an indexer: prefer adding it under `indexers.indexers.definitions` in `bu
 |---|---|
 | Image | `lscr.io/linuxserver/bazarr:latest` (live v1.6.3) |
 | Network | `proxy` + host port `6767` (API key only) |
-| Volumes | `${CONFIG_ROOT}/bazarr:/config`, `${MEDIA_ROOT}/movies:/movies`, `${MEDIA_ROOT}/tv:/tv` |
+| Volumes | `${CONFIG_ROOT}/bazarr:/config`, `${MEDIA_ROOT}:/media` |
 | Configured by | **`bazarr-config.sh`** (container `bazarr-config`, `make bazarr-apply`) or **`scripts/bazarr-apply.ps1`** on Windows. Bazarr has no Buildarr plugin; its real settings are in `config/bazarr/config/config.yaml` |
 | Links | Radarr `radarr:7878`, Sonarr `sonarr:8989`, API keys from `.env.secrets`; **SignalR** `LIVE` for both (badges: `sonarr_signalr=LIVE`, `radarr_signalr=LIVE`) |
 | Language profile | `English` (one language `en`, not forced, not HI), default for movies and series. Created only if a profile with that name is missing (re-saving trips a UNIQUE constraint — see [Troubleshooting](Troubleshooting.md#bazarr)) |
 | Providers | **Embedded Subtitles** (`embedsubtitles`) and **OpenSubtitles.com** (`opensubtitlescom`, account `OPENSUBTITLES_*`, free tier = 5 downloads/day) |
-| Path mappings | none — `/movies` and `/tv` already match the Arrs |
+| Path mappings | none — `/media/movies` and `/media/tv` match Radarr and Sonarr |
 | API | `http://localhost:6767/api/…`, header `X-API-KEY: <BAZARR_API_KEY>` |
 | Backups | built in: weekly, to `config/bazarr/backup` (Bazarr setting) |
 
@@ -157,8 +160,8 @@ Adding an indexer: prefer adding it under `indexers.indexers.definitions` in `bu
 | Volumes | `${CONFIG_ROOT}/overseerr:/config` (settings + SQLite DB) |
 | Configured by | Setup wizard (initialized: `true`), then **`scripts/overseerr-user-policy.ps1`** for the default user policy, and the UI for per-user overrides |
 | Plex | server `plex:32400`, libraries `Movies` and `TV` enabled, machineId in `config/overseerr/settings.json` |
-| Radarr | `radarr:7878` default server, root `/movies`, profile `HD-1080p` |
-| Sonarr | `sonarr:8989` default server, root `/tv`, profile `HD-1080p`, season folders on |
+| Radarr | `radarr:7878` default server, root `/media/movies`, profile `HD-1080p` |
+| Sonarr | `sonarr:8989` default server, root `/media/tv`, profile `HD-1080p`, season folders on |
 | Default policy | `defaultPermissions` 288 (REQUEST 32 + AUTO_APPROVE 256), `newPlexLogin` true, `localLogin` true, global movie quota 10 / 7 days, series quota 5 / 7 days, `applicationUrl` `https://overseerr.cooperstation.stream` |
 | Admin | user 1 (`Ehmjayy`) carries the `ADMIN` flag only (value 2); settings API works for it |
 | API key | `config/overseerr/settings.json` → `main.apiKey` (local file, never commit). Header `X-Api-Key` |

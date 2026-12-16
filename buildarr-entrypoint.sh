@@ -64,6 +64,8 @@ for mod_name in ("radarr.api_client", "prowlarr.api_client", "sonarr.api_client"
                             res["passwordConfirmation"] = res["password"]
                         if not res.get("logSizeLimit"):
                             res["logSizeLimit"] = 1
+                        if res.get("allowedHosts") is None:
+                            res["allowedHosts"] = ""
                     elif obj_type == "ApplicationResource" and isinstance(res, dict):
                         # Prowlarr v2 schema includes a duplicate `{name: "Other", value: 0}` after `{name: "Other", value: 8000}`,
                         # causing buildarr-prowlarr 0.5.3 to encode "Other" as 0 instead of 8000.

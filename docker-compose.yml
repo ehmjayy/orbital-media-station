@@ -84,7 +84,6 @@ services:
       - TORRENTING_PORT=8694
     volumes:
       - ${CONFIG_ROOT}/qbittorrent:/config
-      - ${DOWNLOAD_ROOT}:/downloads
       - ${MEDIA_ROOT}:/media
       # LinuxServer.io custom-init hook: binds qBittorrent's session to tun0 so
       # tracker/peer traffic uses Gluetun's WireGuard policy route (not eth0).
@@ -130,8 +129,7 @@ services:
       - TZ=${TZ}
     volumes:
       - ${CONFIG_ROOT}/radarr:/config
-      - ${DOWNLOAD_ROOT}:/downloads
-      - ${MEDIA_ROOT}/movies:/movies
+      - ${MEDIA_ROOT}:/media
     networks:
       - proxy
     ports:
@@ -148,8 +146,7 @@ services:
       - TZ=${TZ}
     volumes:
       - ${CONFIG_ROOT}/sonarr:/config
-      - ${DOWNLOAD_ROOT}:/downloads
-      - ${MEDIA_ROOT}/tv:/tv
+      - ${MEDIA_ROOT}:/media
     networks:
       - proxy
     ports:
@@ -182,8 +179,7 @@ services:
       - TZ=${TZ}
     volumes:
       - ${CONFIG_ROOT}/bazarr:/config
-      - ${MEDIA_ROOT}/movies:/movies
-      - ${MEDIA_ROOT}/tv:/tv
+      - ${MEDIA_ROOT}:/media
     networks:
       - proxy
     ports:

@@ -117,7 +117,7 @@ prowlarr:
 ## Radarr – Movies (Step 11)
 ##
 ## Models:
-## - Root folder (/movies inside container, backed by MEDIA_ROOT/movies on host)
+## - Root folder (/media/movies inside container, backed by MEDIA_ROOT/movies on host)
 ## - Baseline quality profiles (matching Radarr's built-in HD-1080p & Ultra-HD)
 ## - qBittorrent download client (reached via `vpn:8080` on the `proxy` network,
 ##   since `qbittorrent` uses `network_mode: "service:vpn"`)
@@ -136,7 +136,7 @@ radarr:
       root_folders:
         delete_unmanaged: false
         definitions:
-          - /movies
+          - /media/movies
 
     profiles:
       quality_profiles:
@@ -179,12 +179,14 @@ radarr:
           username: "${QBITTORRENT_USERNAME}"
           password: "${QBITTORRENT_PASSWORD}"
           category: movies
+          remove_completed_downloads: true
+          remove_failed_downloads: true
 
 ################################################################################
 ## Sonarr – TV (Step 11)
 ##
 ## Models:
-## - Root folder (/tv inside container, backed by MEDIA_ROOT/tv on host)
+## - Root folder (/media/tv inside container, backed by MEDIA_ROOT/tv on host)
 ## - Baseline TV quality profile (matching Sonarr's built-in HD-1080p)
 ## - qBittorrent download client (`host: vpn`, port 8080, category `tv`)
 ##
@@ -205,7 +207,7 @@ sonarr:
     media_management:
       delete_unmanaged_root_folders: false
       root_folders:
-        - /tv
+        - /media/tv
 
     profiles:
       quality_profiles:
@@ -234,6 +236,8 @@ sonarr:
           username: "${QBITTORRENT_USERNAME}"
           password: "${QBITTORRENT_PASSWORD}"
           category: tv
+          remove_completed_downloads: true
+          remove_failed_downloads: true
 
 ################################################################################
 ## Bazarr – Subtitles (Optional / Future)

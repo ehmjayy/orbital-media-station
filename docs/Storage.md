@@ -2,16 +2,16 @@
 
 ## Current reality (2026-12-16)
 
-**Since 2026-12-16 the library and downloads live on `D:` (`Gargantua`, 4 TB)**; only runtime state, Docker's disk image and transcode scratch stay on `C:`. Both roots are on the same drive on purpose, so imports stay same-drive (hardlinks/moves stay instant).
+**Since 2026-12-16 the library and downloads live on `D:` (`Gargantua`, 5 TB / 4.66 TB usable, NTFS)**; only runtime state, Docker's disk image and transcode scratch stay on `C:`. Both roots live under `D:/media` and are mounted via a single `${MEDIA_ROOT}:/media` bind mount in `qbittorrent`, `radarr`, `sonarr`, and `bazarr` so Linux `link(2)` hardlinks work across `/media/downloads` and `/media/{movies,tv}` without hitting `EXDEV` (`Cross-device link`). *(Originally exFAT on cutover; reformatted to NTFS on 2026-12-16 after exFAT failed hardlinks.)*
 
-| Root (`.env.config`) | Host path | Container path (identical everywhere) | Mounted into | Live size |
+| Root (`.env.config`) | Host path | Container path | Mounted into | Live size |
 |---|---|---|---|---|
 | `CONFIG_ROOT` | `C:/plex-server/ultimate-plex-stack/config` | per service `/config`, plus `/gluetun`, `/data`, … | all | ~0.8 GB |
-| `MEDIA_ROOT` | `D:/media` | `/media` (Plex: `/movies`, `/tv`; Bazarr: `/movies`, `/tv`; qBittorrent: `/media`; Tdarr: `/media`) | `plex`, `radarr`, `sonarr`, `bazarr`, `qbittorrent`, `tdarr` | ~760 GB (150 Radarr movies + 13 Sonarr shows imported 2026-12-16, see [Gargantua library import](#gargantua-library-import-2026-12-16)) |
-| `DOWNLOAD_ROOT` | `D:/media/downloads` | `/downloads` | `qbittorrent`, `radarr`, `sonarr` | ~37 GB |
+| `MEDIA_ROOT` | `D:/media` | `/media` (`qbittorrent`, `radarr`, `sonarr`, `bazarr`, `tdarr`, `site` `:ro`); Plex keeps `/movies`, `/tv` | `plex`, `radarr`, `sonarr`, `bazarr`, `qbittorrent`, `tdarr`, `site` | empty after 2026-12-16 NTFS format (re-populating) |
+| `DOWNLOAD_ROOT` | `D:/media/downloads` | `/media/downloads` (via `MEDIA_ROOT` mount; key retained for `make check`) | via `MEDIA_ROOT` | — |
 | `${CONFIG_ROOT}/../transcode` | `C:/plex-server/ultimate-plex-stack/transcode` | `/transcode` (Plex), `/temp` (Tdarr) — named volume `ultimate-plex-stack_transcode` | `plex`, `tdarr` | 0 |
 
-Host disk at last check (2026-12-16, after library import & cleanup): **C:** ~358 GB free (system + Docker data + config); **D:** ~3.66 TB free of 4 TB.
+Host disk at last check (2026-12-16, after NTFS format): **C:** ~359 GB free (system + Docker data + config); **D:** ~4,657 GB free of 4,657 GB (`NTFS`).
 
 ```
 C:\plex-server\ultimate-plex-stack\        (repo + runtime state, C:)
@@ -20,41 +20,41 @@ C:\plex-server\ultimate-plex-stack\        (repo + runtime state, C:)
 ├── transcode\              /transcode for Plex and /temp for Tdarr (bind behind the transcode volume)
 └── (repo files: docker-compose.yml, Makefile, scripts\, site\, docs\, plans\, .env.config, .env.secrets, …)
 
-D:\media\                   (Gargantua – library + downloads)
-├── movies\                 Plex "Movies" library – mounted as /movies (636.4 GB; 150 films in Radarr/Plex)
-├── tv\                     Plex "TV" library – mounted as /tv (123.8 GB; 13 shows / 124 episodes in Sonarr/Plex)
-└── downloads\              qBittorrent output – mounted as /downloads
+D:\media\                   (Gargantua – NTFS, library + downloads)
+├── movies\                 Plex "Movies" library – /media/movies in Arrs/Bazarr, /movies in Plex
+├── tv\                     Plex "TV" library – /media/tv in Arrs/Bazarr, /tv in Plex
+└── downloads\              qBittorrent output – /media/downloads in qBittorrent/Radarr/Sonarr
     ├── movies\             category "movies"  (Radarr)
     ├── tv\                 category "tv"      (Sonarr)
-    └── complete\ incomplete\   (qBittorrent uses incomplete/ as TempPath; complete/ is unused)
+    └── complete\ incomplete\   (qBittorrent TempPath /media/downloads/incomplete; complete/ unused)
 ```
 
 The old `C:\plex-server\ultimate-plex-stack\{media,downloads}` folders were moved (not copied) to `D:\media\…` and no longer exist; nothing in the stack references them.
 
 ## Paths inside each container
 
-| Container | `/downloads` | Movies | TV | Other |
+| Container | Downloads | Movies | TV | Other |
 |---|---|---|---|---|
-| `qbittorrent` | `DOWNLOAD_ROOT` | `/media` (whole `MEDIA_ROOT`) | same | — |
-| `radarr` | `DOWNLOAD_ROOT` | `/movies` = `MEDIA_ROOT/movies` | — | — |
-| `sonarr` | `DOWNLOAD_ROOT` | — | `/tv` = `MEDIA_ROOT/tv` | — |
-| `bazarr` | — | `/movies` = `MEDIA_ROOT/movies` | `/tv` = `MEDIA_ROOT/tv` | — |
+| `qbittorrent` | `/media/downloads` (`MEDIA_ROOT/downloads`) | `/media` (whole `MEDIA_ROOT`) | same | — |
+| `radarr` | `/media/downloads` | `/media/movies` | — | — |
+| `sonarr` | `/media/downloads` | — | `/media/tv` | — |
+| `bazarr` | — | `/media/movies` | `/media/tv` | — |
 | `plex` | — | `/movies` = `MEDIA_ROOT/movies` | `/tv` = `MEDIA_ROOT/tv` | `/transcode` = volume `transcode` |
 | `tdarr` | — | `/media` = `MEDIA_ROOT` | same | `/temp` = volume `transcode` |
 
-Rules that keep imports and subtitles working:
+Rules that keep imports, hardlinks, and subtitles working:
 
-1. `/downloads`, `/movies` and `/tv` are **the same strings** in qBittorrent, Radarr, Sonarr, Bazarr and Plex. Changes go through `.env.config` (`MEDIA_ROOT`, `DOWNLOAD_ROOT`) only.
+1. `qbittorrent`, `radarr`, `sonarr`, and `bazarr` all share the **single** `${MEDIA_ROOT}:/media` bind mount (`D:/media` → `/media`). Do **not** split `/downloads` and `/movies`/`/tv` into separate Compose bind mounts on those containers—Docker Desktop's WSL2 mount points raise `EXDEV` (`Cross-device link`) across separate bind mounts even when both point to the same NTFS drive.
 2. No Remote Path Mapping in Radarr or Sonarr, no Bazarr path mapping.
-3. Because downloads and media sit on the same host volume (`D:`), a completed torrent can be hardlinked/moved instantly into the library; keep them on the same drive to preserve that (one reason `DOWNLOAD_ROOT` lives under `MEDIA_ROOT`).
-4. Plex's library paths are `/movies` and `/tv` (container paths). They do not change when `MEDIA_ROOT` changes — only the host side of the bind mount does.
+3. Because `D:` is NTFS and downloads + media share one `/media` mountpoint, completed torrents hardlink/move instantly into the library.
+4. Plex keeps its `/movies` and `/tv` container paths (unchanged). Radarr and Sonarr's `PlexServer` notifications map `/media/movies` → `/movies` and `/media/tv` → `/tv` so Plex scans new imports immediately.
 
 ## What grows (watch these)
 
 | Thing | Where | Note |
 |---|---|---|
 | Media library | `D:/media/movies`, `D:/media/tv` | by far the largest item; `D:` is also where the pre-stack library sits (below) |
-| Torrent seeding copies | `D:/media/downloads` | qBittorrent keeps seeding after import (hardlink or move helps); a stuck/long seed list grows this. **Radarr's qBittorrent client does not auto-remove completed or failed torrents**, so 1:1 copy imports (no seeding limit) leave a second full copy here until it is deleted by hand |
+| Torrent seeding copies | `D:/media/downloads` | qBittorrent stops seeding at `max_ratio=0` (`max_ratio_act=0`, pause) and Radarr/Sonarr (`removeCompletedDownloads=true`) delete completed torrents and download files automatically after import |
 | Housekeeping queue | `D:/media/.trash` | *planned, not created yet* — Recycle Bin / `tmp_rescan` / `.incoming` / `tmp_curescan` / `_unmatched`, all on the media drive so renames are instant (see [Gargantua library import](#gargantua-library-import-2026-12-16)) |
 | Plex metadata, art, DB | `config/plex/` | grows with the library; WAL files beside the DB while Plex runs |
 | Logs | `config/{plex,overseerr,bazarr,tdarr}/…logs` and Docker logs | Plex rolls its own; `docker logs` grows without `json-file` limits (see [Health Watch-List](Health-Watch-List.md)) |
@@ -100,12 +100,12 @@ docker system df
    docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate --no-deps qbittorrent
    docker compose --env-file .env.config up -d --force-recreate radarr sonarr plex
    ```
-5. **Verify:** `docker inspect qbittorrent radarr sonarr plex --format '{{.Name}}{{range .Mounts}} {{.Source}}->{{.Destination}}{{end}}'` shows `D:\media\downloads` → `/downloads` and `D:\media\{movies,tv}` → `/movies`,`/tv`; `docker logs qbittorrent | Select-String 'Session\\Interface -> tun0'`; Radarr/Sonarr UI → Test the download client; Radarr → Movies → Scan; play a title in Plex.
+5. **Verify:** `docker inspect qbittorrent radarr sonarr bazarr plex --format '{{.Name}}{{range .Mounts}} {{.Source}}->{{.Destination}}{{end}}'` shows `D:\media` → `/media` on `qbittorrent`/`radarr`/`sonarr`/`bazarr` and `D:\media\{movies,tv}` → `/movies`,`/tv` on `plex`; `docker logs qbittorrent | Select-String 'Session\\Interface -> tun0'`; test cross-folder hardlink inside `radarr` (`ln` between `/media/downloads` and `/media/movies`); Radarr/Sonarr UI → Test the download client and Plex connection; play a title in Plex.
 6. Only after that, confirm the old `media\` / `downloads\` folders are gone.
 
 Gotchas:
 
-- Radarr and Sonarr record the **container** path of every movie/episode (`/movies/1917 (2019)`), which does not change — nothing needs re-pointing, as long as the new host root keeps `movies/` and `tv/` at its top level.
+- Radarr and Sonarr record the **container** path of every movie/episode (`/media/movies/1917 (2019)`), which stays identical across host drive changes as long as the new root keeps `movies/` and `tv/` under `MEDIA_ROOT`.
 - Docker Desktop bind-mounts on another drive need that drive **available before Docker starts** (external disk plugged in, SMB share in Windows Credential Manager); otherwise containers start with an empty `/media`, and the Arrs report the root folder missing and qBittorrent re-creates `/downloads` empty.
 - Hardlinks cannot cross drives: per-movie moves are fine, but **Tdarr's flow `/temp` stays on `C:`** (named volume), so any Tdarr flow that hashes or rewrites across both roots will copy rather than hardlink — budget the space for the largest file.
 - Do not use `make clean` during a move — it removes the `transcode` volume.
@@ -117,7 +117,7 @@ Before the stack used `D:`, it held a pre-stack library (**157 movie folders, 17
 
 - **Movies (`D:\media\movies`):** 150 films adopted into Radarr and scanned into Plex's **Movies** library. Three dead stub/empty folders (`50 First Dates (2004)`, `Now You See Me 2 (2016)`, `Star Wars (0)`) and one duplicate (`Rogue One A Star Wars Story (2016)`) were removed; three older alternate-copy folders (`Return of the Jedi (1983)` 6.7 GB, `Star Wars (1977)` 2.0 GB, `Star Wars Episode 5 - The Empire Strikes Back (1980)` 1.7 GB) remain on disk unclaimed by Radarr alongside the library copies.
 - **TV (`D:\media\tv`):** 124 episode files across 13 shows (`123.8 GB`) were moved/renamed from `D:\media\shows` into `<Show>\Season NN\` layout, adopted into Sonarr (`124/124` matched, unmonitored), and scanned into Plex's **TV** library. The 4 empty show folders (`Brooklyn Nine-Nine`, `Letterkenny`, `OutDaughtered`, `The Orville`), `D:\media\shows`, `D:\media\mma`, and the old NZBGet leftovers (`imports`, `tmp`, `queue`, `nzb`, `nzbget.log`) were removed.
-- **Leftover sidecars:** ~40% of older movie folders still carry `*.orig.txt`, `*.random-*`, `-trailer.mov`, or `Extras/` from the earlier setup; they do not affect Radarr or Plex playback.
+- **NTFS reformat (2026-12-16):** `D:` was originally exFAT, which does not support hardlinks (`Hardlinking ... failed, fallback to copy`). On 2026-12-16 `D:` was reformatted to **NTFS** (preserving `D:\backup\plex-config\2026-12-16`, wiping the pre-stack media copies on `D:`) and Compose mounts were unified to `${MEDIA_ROOT}:/media` for `qbittorrent`, `radarr`, `sonarr`, and `bazarr` so cross-folder hardlinks succeed. Note: Radarr/Sonarr DBs still hold the 150 movie / 13 show metadata records (unmonitored) with paths updated to `/media/{movies,tv}`; Plex Sections were refreshed.
 
 Housekeeping queue (planned, not created yet): keep any future Recycle Bin / scratch folders on `D:\media` (e.g. `D:\media\.trash`) with a dot prefix so renames stay instant and Plex never scans queue folders directly (`D:\media` is mounted as `/media` in `qbittorrent` and `tdarr`).
 
@@ -127,5 +127,5 @@ Housekeeping queue (planned, not created yet): keep any future Recycle Bin / scr
 |---|---|
 | Host C: | keep ≥ 15% free; Docker Desktop and Plex metadata live here |
 | `D:` (Gargantua, 4 TB) | library + downloads + pre-stack library share the disk; 1080p movie ≈ 2–15 GB, 4K ≈ 15–60 GB, TV season ≈ 5–40 GB; ~3.66 TB free at the 2026-12-16 cutover |
-| Torrents | seeding holds a copy; 1 TB of media ≈ 1 TB in `downloads/` unless hardlinks work (they do now: same disk). Radarr's qBittorrent client does not auto-remove finished torrents — deleting the torrent from qBittorrent (Files only, not "with data") is the manual step after import |
+| Torrents | qBittorrent stops seeding at `max_ratio=0` (`max_ratio_act=0`, pause) and Radarr/Sonarr (`remove_completed_downloads=true`) auto-remove the torrent + download files after the instant hardlink import |
 | Tdarr (future) | needs temporary room equal to the largest file being transcoded |

@@ -11,10 +11,10 @@ Cooper Station is a single Windows host (`Endurance`) running Docker Desktop wit
    Radarr / Sonarr  ──search──► Prowlarr (3 indexers: The Pirate Bay, LimeTorrents, YTS)
         │  grabs best release
         ▼
-   vpn (Gluetun, IVPN WireGuard)  ◄── network namespace of ──  qbittorrent  ──► /downloads/{movies,tv}
+   vpn (Gluetun, IVPN WireGuard)  ◄── network namespace of ──  qbittorrent  ──► /media/downloads (pauses at ratio 0)
         │  kill switch: no tunnel ⇒ no internet for qBittorrent
         ▼
-   Radarr / Sonarr import (move / hardlink) ──► /movies or /tv  (MEDIA_ROOT)
+   Radarr / Sonarr hardlink import ──► /media/{movies,tv} (auto-removes torrent + download) ──► Plex Connect scan
         │                                         ▲ Bazarr writes subtitles beside the file
         ▼
    Plex (library scan) ──► Plex native remote access (app.plex.tv) or apps on the LAN
@@ -30,10 +30,10 @@ Cooper Station is a single Windows host (`Endurance`) running Docker Desktop wit
 | `cloudflared` | no volumes; token from env | Cloudflare edge (outbound QUIC) → `site`, `overseerr`, admin services on `proxy` |
 | `site` | static files baked into its image | reached only by `cloudflared` on `proxy` (`:8080`) |
 | `overseerr` | `config/overseerr` (settings.json, SQLite) | `plex:32400`, `radarr:7878`, `sonarr:8989`, internet for metadata |
-| `radarr`, `sonarr` | `config/<app>`, `/downloads`, `/movies` or `/tv` | `prowlarr:9696` (indexers), `vpn:8080` (qBittorrent API), indexer sites directly, Plex (notify on import) |
+| `radarr`, `sonarr` | `config/<app>`, `/media` (`/media/downloads`, `/media/movies`, `/media/tv`) | `prowlarr:9696` (indexers), `vpn:8080` (qBittorrent API), indexer sites directly, `plex:32400` (notify on import) |
 | `prowlarr` | `config/prowlarr` | indexer sites; pushes indexers to Radarr/Sonarr (`fullSync`) |
-| `bazarr` | `config/bazarr`, `/movies`, `/tv` | `radarr:7878` + `sonarr:8989` (REST + SignalR), subtitle providers |
-| `qbittorrent` | `config/qbittorrent`, `/downloads`, `/media` | internet **only** via `vpn`'s namespace; WebUI on `vpn:8080` |
+| `bazarr` | `config/bazarr`, `/media` (`/media/movies`, `/media/tv`) | `radarr:7878` + `sonarr:8989` (REST + SignalR), subtitle providers |
+| `qbittorrent` | `config/qbittorrent`, `/media` (`/media/downloads`) | internet **only** via `vpn`'s namespace; WebUI on `vpn:8080` |
 | `plex` | `config/plex`, `/movies`, `/tv`, `/transcode` | clients (native remote access), `plex.tv` (account, cert) |
 | `npm` | `config/npm/data`, `config/npm/letsencrypt` | LAN only |
 | `vpn` | `config/vpn` (runtime server lists) | IVPN servers (Zurich WireGuard pool) |
@@ -44,7 +44,7 @@ Cooper Station is a single Windows host (`Endurance`) running Docker Desktop wit
 |---|---|
 | OS / engine | Windows 11 Pro, Docker Desktop (WSL2), Docker Desktop 4.103 |
 | Repo | `C:\plex-server\ultimate-plex-stack` (`github.com/ehmjayy/ultimate-plex-stack`, branch `main`) |
-| Data roots | `MEDIA_ROOT` = `D:/media` (`Gargantua`, 4 TB), `DOWNLOAD_ROOT` = `D:/media/downloads`, `CONFIG_ROOT` = `C:/plex-server/ultimate-plex-stack/config` (`.env.config`; library + downloads moved off C: on 2026-12-16) |
+| Data roots | `MEDIA_ROOT` = `D:/media` (`Gargantua`, 5 TB / 4.66 TB usable, NTFS), `DOWNLOAD_ROOT` = `D:/media/downloads` (reached via `/media/downloads`), `CONFIG_ROOT` = `C:/plex-server/ultimate-plex-stack/config` (`.env.config`) |
 | Docker network | `proxy` — external bridge, created once with `docker network create proxy`; every container is on it |
 | Named volume | `ultimate-plex-stack_transcode` → bound to `${CONFIG_ROOT}/../transcode` (`C:/plex-server/ultimate-plex-stack/transcode`); shared by `plex` (`/transcode`) and `tdarr` (`/temp`) |
 | Profiles | services without `profiles:` start with the core stack; `site`, `cloudflared`, `tdarr`, `buildarr`, `bazarr-config` are `advanced` |
@@ -106,4 +106,4 @@ Detail: [Networking](Networking.md).
 | Watchtower / automated container updates | Updates are manual and explicit (see [Maintenance § Updates](Maintenance.md#updates)) |
 | Notifications (Discord / SMTP) | Deferred by choice; not configured (see [Future](Future.md)) |
 | Hardware transcoding | No GPU passthrough into the Plex container on this Windows host |
-| Media on `D:` | Done 2026-12-16: `MEDIA_ROOT=D:/media` + `DOWNLOAD_ROOT=D:/media/downloads` (Gargantua), same disk so imports stay hardlinked; pre-existing `shows/` library not yet imported — [Storage](Storage.md) |
+| Media on `D:` | Done 2026-12-16: `MEDIA_ROOT=D:/media` (NTFS `Gargantua`), single `/media` mount shared by `qbittorrent`, `radarr`, `sonarr`, `bazarr` so imports hardlink cleanly — [Storage](Storage.md) |
