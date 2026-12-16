@@ -58,7 +58,21 @@
     <header class="nameplate">
       <p class="eyebrow">Restricted</p>
       <h1>Mission Control</h1>
-      <p class="status"><span class="dot" role="img" aria-label="Signed in"></span> Google sign-in required</p>
+      <button type="button" class="status status-btn is-checking" id="status-toggle" aria-expanded="false" aria-controls="status-panel">
+        <span class="dot" role="img" aria-label="Status"></span>
+        <span id="status-text">Checking telemetry&hellip;</span>
+        <span class="status-caret" aria-hidden="true">&#9662;</span>
+      </button>
+      <section class="status-panel status-panel-wide" id="status-panel" hidden aria-labelledby="status-panel-summary">
+        <div class="status-panel-head">
+          <p class="status-panel-summary" id="status-panel-summary">Probing stack telemetry&hellip;</p>
+          <div class="status-panel-meta">
+            <span id="status-checked"></span>
+            <button type="button" class="status-refresh" id="status-refresh">Refresh</button>
+          </div>
+        </div>
+        <ul class="status-grid" id="status-list"></ul>
+      </section>
     </header>
 
     <p class="warn" role="note">
@@ -120,6 +134,98 @@
 
     <footer><p>Session-only page · not cached</p></footer>
   </main>
+  <script>
+    (function () {
+      var btn = document.getElementById('status-toggle');
+      var textEl = document.getElementById('status-text');
+      var panel = document.getElementById('status-panel');
+      var summaryEl = document.getElementById('status-panel-summary');
+      var checkedEl = document.getElementById('status-checked');
+      var listEl = document.getElementById('status-list');
+      var refreshBtn = document.getElementById('status-refresh');
+
+      btn.addEventListener('click', function () {
+        var open = panel.hidden;
+        panel.hidden = !open;
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+
+      function formatTime(iso) {
+        if (!iso) return '';
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return '';
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }
+
+      function renderHealth(data) {
+        btn.className = 'status status-btn is-' + (data.state || 'down');
+        textEl.textContent = data.label || 'Telemetry unavailable';
+        summaryEl.textContent = (data.upCount || 0) + ' of ' + (data.totalCount || 0) + ' stack services responding';
+        checkedEl.textContent = formatTime(data.checkedAt);
+        listEl.textContent = '';
+
+        (data.services || []).forEach(function (svc) {
+          var isUp = svc.status === 'nominal';
+          var li = document.createElement('li');
+          li.className = 'status-svc' + (isUp ? '' : ' is-down');
+
+          var main = document.createElement('div');
+          main.className = 'status-svc-main';
+          var dot = document.createElement('span');
+          dot.className = 'status-svc-dot';
+          dot.setAttribute('aria-hidden', 'true');
+          var info = document.createElement('div');
+          var name = document.createElement('span');
+          name.className = 'status-svc-name';
+          name.textContent = svc.name;
+          var role = document.createElement('span');
+          role.className = 'status-svc-role';
+          role.textContent = svc.role || '';
+          info.appendChild(name);
+          info.appendChild(role);
+          main.appendChild(dot);
+          main.appendChild(info);
+
+          var right = document.createElement('div');
+          right.className = 'status-svc-right';
+          var state = document.createElement('span');
+          state.className = 'status-svc-state';
+          state.textContent = (isUp ? 'Up' : 'Down') + (svc.latencyMs ? ' · ' + svc.latencyMs + ' ms' : '');
+          var detail = document.createElement('span');
+          detail.className = 'status-svc-detail';
+          detail.textContent = svc.detail || '';
+          right.appendChild(state);
+          right.appendChild(detail);
+
+          li.appendChild(main);
+          li.appendChild(right);
+          listEl.appendChild(li);
+        });
+      }
+
+      function loadHealth(fresh) {
+        if (fresh) refreshBtn.textContent = 'Checking...';
+        fetch('/api/health' + (fresh ? '?fresh=1' : ''), { cache: 'no-store' })
+          .then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+          })
+          .then(renderHealth)
+          .catch(function () {
+            btn.className = 'status status-btn is-down';
+            textEl.textContent = 'Telemetry unavailable';
+            summaryEl.textContent = 'Unable to reach /api/health.';
+            checkedEl.textContent = '';
+          })
+          .finally(function () {
+            refreshBtn.textContent = 'Refresh';
+          });
+      }
+
+      refreshBtn.addEventListener('click', function () { loadHealth(true); });
+      loadHealth(false);
+    })();
+  </script>
   <script>
     (function () {
       var form = document.getElementById('log-form');

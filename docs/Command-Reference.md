@@ -10,7 +10,7 @@ Everything runnable on Endurance from `C:\plex-server\ultimate-plex-stack` (Powe
 | `make tunnel-check` | `bash scripts/tunnel-up.sh --config` then `bash scripts/fresh-shell-check.sh` | read-only; proves the tunnel token interpolates from a clean shell (lengths only) |
 | `make tunnel-up` | `bash scripts/tunnel-up.sh` → compose `up -d --no-deps cloudflared` (both env files, `advanced`) → `bash scripts/verify-tunnel-env.sh` | the **only** supported way to start/restart the tunnel; exits non-zero with `ERROR:` if not connected |
 | `make site-build` | compose `build site` + `up -d --no-deps --force-recreate site` (`--env-file .env.config`, `advanced`) | after editing `site/` |
-| `make site-check` | starts `site`; curls on `proxy`: public `/` 200, admin `no-store`, `scripts/site-check.sh` asserts `/admin.html` 404 on the public host | no Cloudflare needed |
+| `make site-check` | starts `site`; curls on `proxy`: public `/` 200, admin `no-store`, `scripts/site-check.sh` asserts `/admin.html` & `/api/health` 404 on the public host, `/api/status` 200 public, `/api/health` 200 admin | no Cloudflare needed |
 | `make buildarr-apply` | compose `run --rm buildarr` | one-shot; pip-installs plugins each run |
 | `make bazarr-apply` | compose `run --rm bazarr-config` | container path for Bazarr; on Windows use the `.cmd` below (see note) |
 | `make up-d` | compose `up -d` (core only) | does not start `site`/`cloudflared`/`tdarr` |
@@ -61,7 +61,7 @@ docker logs --since 24h cloudflared
 | `scripts/tunnel-up.sh` | via `make tunnel-up` (or `bash scripts/tunnel-up.sh --config` read-only) | starts `cloudflared` with both env files, then verifies |
 | `scripts/verify-tunnel-env.sh` | `bash scripts/verify-tunnel-env.sh` (`--wait 40` optional) | checks the `cloudflared` container: running, `TUNNEL_TOKEN` length ≥ 100, a `Registered tunnel connection` logged since container start |
 | `scripts/fresh-shell-check.sh` | via `make tunnel-check` | `env -i` run of `docker compose config`; asserts `TUNNEL_TOKEN` length ≥ 100 and 0 unset-variable warnings |
-| `scripts/site-check.sh` | via `make site-check` | `/admin.html` on the public Host header must be 404 |
+| `scripts/site-check.sh` | via `make site-check` | `/admin.html` and `/api/health` return 404 on the public Host header; `/api/status` public and `/api/health` admin return 200 |
 | `scripts/set-cloudflare-tunnel-token.ps1` | `.\scripts\set-cloudflare-tunnel-token.ps1` | hidden prompt → rewrites `CLOUDFLARE_TUNNEL_TOKEN` in `.env.secrets` atomically (keeps BOM/EOL); refuses `.env.config`; prints only the length |
 | `scripts/set-cloudflare-tunnel-token.py` | `python scripts/set-cloudflare-tunnel-token.py --target secret [--stdin]` | clipboard variant: extracts the token from the dashboard's `docker run … --token` snippet and stores it in `.env.secrets`; `--stdin` for a hidden prompt. Default `--target config` exists only for upstream use — don't use it here |
 | `scripts/set-opensubtitles-secret.cmd` / `.ps1` | double-click the `.cmd`, or `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\set-opensubtitles-secret.ps1` | hidden prompt for `OPENSUBTITLES_USERNAME`/`OPENSUBTITLES_PASSWORD`; atomic rewrite of `.env.secrets`; never echoed |

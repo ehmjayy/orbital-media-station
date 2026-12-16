@@ -40,10 +40,21 @@
     <header class="nameplate">
       <p class="eyebrow">Welcome to</p>
       <h1>Cooper&nbsp;Station</h1>
-      <p class="status">
-        <span class="dot" role="img" aria-label="Online"></span>
-        All systems nominal
-      </p>
+      <button type="button" class="status status-btn is-checking" id="status-toggle" aria-expanded="false" aria-controls="status-panel">
+        <span class="dot" role="img" aria-label="Status"></span>
+        <span id="status-text">Checking telemetry&hellip;</span>
+        <span class="status-caret" aria-hidden="true">&#9662;</span>
+      </button>
+      <section class="status-panel" id="status-panel" hidden aria-labelledby="status-panel-summary">
+        <div class="status-panel-head">
+          <p class="status-panel-summary" id="status-panel-summary">Checking live services&hellip;</p>
+          <div class="status-panel-meta">
+            <span id="status-checked"></span>
+            <button type="button" class="status-refresh" id="status-refresh">Refresh</button>
+          </div>
+        </div>
+        <ul class="status-grid" id="status-list"></ul>
+      </section>
     </header>
 
     <section class="links" aria-labelledby="links-heading">
@@ -106,6 +117,97 @@
         (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
       document.getElementById('plex-link').href = 'https://watch.plex.tv/';
     }
+
+    // Live public status indicator (/api/status: Plex + Overseerr only, no internal details).
+    (function () {
+      var btn = document.getElementById('status-toggle');
+      var textEl = document.getElementById('status-text');
+      var panel = document.getElementById('status-panel');
+      var summaryEl = document.getElementById('status-panel-summary');
+      var checkedEl = document.getElementById('status-checked');
+      var listEl = document.getElementById('status-list');
+      var refreshBtn = document.getElementById('status-refresh');
+
+      btn.addEventListener('click', function () {
+        var open = panel.hidden;
+        panel.hidden = !open;
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+
+      function formatTime(iso) {
+        if (!iso) return '';
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return '';
+        return 'Checked ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      }
+
+      function applyStateClass(state) {
+        btn.className = 'status status-btn is-' + (state || 'down');
+      }
+
+      function renderStatus(data) {
+        applyStateClass(data.state);
+        textEl.textContent = data.label || 'Status unavailable';
+        summaryEl.textContent = data.summary || '';
+        checkedEl.textContent = formatTime(data.checkedAt);
+        listEl.textContent = '';
+
+        (data.services || []).forEach(function (svc) {
+          var li = document.createElement('li');
+          li.className = 'status-svc' + (svc.status === 'nominal' ? '' : ' is-down');
+
+          var main = document.createElement('div');
+          main.className = 'status-svc-main';
+          var dot = document.createElement('span');
+          dot.className = 'status-svc-dot';
+          dot.setAttribute('aria-hidden', 'true');
+          var info = document.createElement('div');
+          var name = document.createElement('span');
+          name.className = 'status-svc-name';
+          name.textContent = svc.name;
+          var detail = document.createElement('span');
+          detail.className = 'status-svc-role';
+          detail.textContent = svc.detail || '';
+          info.appendChild(name);
+          info.appendChild(detail);
+          main.appendChild(dot);
+          main.appendChild(info);
+
+          var right = document.createElement('div');
+          right.className = 'status-svc-right';
+          var state = document.createElement('span');
+          state.className = 'status-svc-state';
+          state.textContent = svc.statusLabel || (svc.status === 'nominal' ? 'Online' : 'Offline');
+          right.appendChild(state);
+
+          li.appendChild(main);
+          li.appendChild(right);
+          listEl.appendChild(li);
+        });
+      }
+
+      function loadStatus(fresh) {
+        if (fresh) refreshBtn.textContent = 'Checking...';
+        fetch('/api/status' + (fresh ? '?fresh=1' : ''), { cache: 'no-store' })
+          .then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+          })
+          .then(renderStatus)
+          .catch(function () {
+            applyStateClass('down');
+            textEl.textContent = 'Telemetry unavailable';
+            summaryEl.textContent = 'Unable to reach station telemetry right now.';
+            checkedEl.textContent = '';
+          })
+          .finally(function () {
+            refreshBtn.textContent = 'Refresh';
+          });
+      }
+
+      refreshBtn.addEventListener('click', function () { loadStatus(true); });
+      loadStatus(false);
+    })();
 
     // Toggle the "First time aboard?" guide.
     var guideToggle = document.getElementById('guide-toggle');

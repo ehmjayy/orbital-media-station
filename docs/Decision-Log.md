@@ -95,6 +95,12 @@ Concise record of the choices that shape the stack today. Git history has the bl
 - **How:** `PUT /:/prefs?FriendlyName=Cooper%20Station` inside the container with the server's own `PlexOnlineToken` (no token printed). Live `Preferences.xml` → `FriendlyName="Cooper Station"`, `/` API reports the new name, and plex.tv `resources` already shows `Cooper Station`.
 - **Lesson:** the **first** Preferences key is `PlexOnlineToken`, not `PlexOnlinePlexOnlineToken` — a wrong key in a script fails silently with an empty token. Rename in Settings → General is the no-script path; no container restart needed.
 
+### Live site status & admin health telemetry (2026-12-16)
+
+- **What:** Replaced the static status pills on `site/index.html` and `site/admin.html` with interactive, live-probed telemetry (`All systems nominal` green, `Partial telemetry — degraded` amber, `Signal lost — systems offline` red) and clickable detail drawers.
+- **How:** `site/log_api.py` (`ThreadingHTTPServer` on `127.0.0.1:8081`) probes core services in parallel across `proxy` (1.5 s timeout, 10 s cache, `?fresh=1` bypass). `site/nginx.conf` exposes `/api/status` on the public host (`cooperstation.stream`, `no-store`, returning only `Streaming (Plex)` + `Requests` with zero internal names/ports) and gates `/api/health` (full 10-service breakdown with latency/versions) exclusively on `admin.cooperstation.stream` (`/api/health` returns 404 on the public vhost).
+- **Note:** Only active core services + `site` are probed; `tdarr` (paused) and `buildarr`/`bazarr-config` (one-shot jobs) are excluded so they never trigger false degradation.
+
 ## 2026-12-16 docs pass
 
 - Audited every file in `docs/` against the live stack and `docker-compose.yml`; rewrote stale/contradictory material (VPN WireGuard, NZBGet, Tailscale, NPM as public entry, fake profiles, wrong mounts/ports/images, `MOVIES_PATH`/`TV_PATH`, duplicated specs) and added the missing operations pages (watch-list, troubleshooting/quirks, user management, command reference, decision log).
