@@ -32,7 +32,8 @@
 - **`docker-compose.yml`** (`advanced` profile): `site` (build from `site/`) and `cloudflared` (image `cloudflare/cloudflared`, `TUNNEL_TOKEN` from `CLOUDFLARE_TUNNEL_TOKEN`, remotely managed — dashboard `Public Hostnames` define the routes). Nothing is published on the host; only `cloudflared` on the `proxy` network can reach the site. `npm` stays deployable for LAN/Tailscale TLS but is **no longer the public entry point**.
 - **If a route 502s / returns 444:** remote tunnels send `Host: localhost` to origin servers, and the site container refuses unknown hosts. Set **HTTP Host Header** on the two `site` routes (step 2 below). Overseerr does not check the Host header.
 - **Token handling:** `scripts/set-cloudflare-tunnel-token.ps1` (hidden input → `.env.secrets`, gitignored; prints only a character count). It refuses to write anywhere else — `.env.config` is committed, so it must never hold a token. `.env.secrets.example` carries a placeholder.
-- **Commands:** `make site-build` (rebuild+restart), `make site-check` (smoke test: public 200, admin `no-store`, `/admin.html` 404 on the public host), `make tunnel-up` (starts `site` + `cloudflared`, refuses if the token is empty).
+- **Commands:** `make site-build` (rebuild+restart), `make site-check` (smoke test: public 200, admin `no-store`, `/admin.html` 404 on the public host), `make tunnel-up` (recreates `cloudflared` and **verifies** it: non-empty token in the container + a `Registered tunnel connection` logged since its start, else exits non-zero), `make tunnel-check` (read-only: proves a shell with nothing exported interpolates the token from the env files).
+- **Why tunnel startup is a wrapper:** `TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:-}` is a Compose *interpolation* variable - resolved from the `--env-file` list and the caller's process environment, **not** from the container's `env_file` and not from `.env.secrets` on its own. A shell that has not exported the token used to start `cloudflared` with an empty token; the container stayed `Up` and the tunnel silently died. `make tunnel-up` now passes **both** `--env-file .env.config --env-file .env.secrets` (works with the Go `docker compose` plugin 2.29.7 and the v5.8.1 `docker-compose` shim) and then checks the container itself - so nothing may assume "the token is in the environment". Never hand-run `compose up cloudflared`.
 - **Verified 2026-12-15:** `docker compose config` OK; smoke test pass:
 
   ```
@@ -48,8 +49,8 @@
 1. Cloudflare dashboard → **Zero Trust** → **Networks → Tunnels** → **Create a tunnel** → **Cloudflared**.
 2. Name it `cooper-station`. Choose **Token** as the install method (no JSON file to copy).
 3. Copy the token from the Docker snippet on the install page. It is long and starts with `eyJ`.
-4. Store it without pasting it into chat: run `.\scripts\set-cloudflare-tunnel-token.ps1` (or let an agent collect it with a secret prompt). Then `make tunnel-up`.
-5. Tunnel list should show *Healthy* within ~30 s. If it doesn't, `docker logs cloudflared`.
+4. Store it without pasting it into chat: run `.\scripts\set-cloudflare-tunnel-token.ps1` (or let an agent collect it with a secret prompt). Then `make tunnel-up` from a normal shell - **no need to export the token**; the target reads it from `.env.secrets` and fails loudly if the container did not get it.
+5. Tunnel list should show *Healthy* within ~30 s; `make tunnel-up` prints `tunnel OK: cloudflared running, TUNNEL_TOKEN length …, N connection(s) registered` when it is. If it prints `ERROR: …`, follow the message (`docker logs cloudflared`).
 
 ### 2. Public hostnames + DNS (created automatically by the tunnel) [PROMPT_USER]
 The tunnel is **remotely managed**: dashboard routes decide which hostname reaches which service (the CNAME records are created for you). [`site/tunnel/config.yml`](../site/tunnel/config.yml) is the reference copy of the same rules for a locally-managed tunnel. In **Zero Trust → Networks → Tunnels → cooper-station → Public Hostname → Add**:

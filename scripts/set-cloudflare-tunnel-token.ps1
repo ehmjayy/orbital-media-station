@@ -5,18 +5,17 @@
 
 .DESCRIPTION
   Prompts for the token with hidden input (Read-Host -AsSecureString), then
-  rewrites exactly one key (CLOUDFLARE_TUNNEL_TOKEN) in .env.config - or in
-  .env.secrets, which is used when .env.config is tracked upstream. Existing
+  rewrites exactly one key (CLOUDFLARE_TUNNEL_TOKEN) in .env.secrets. Existing
   line endings and BOM are preserved so the rest of the file is untouched.
 
   Only a character count is printed. Nothing here echoes the value.
 
 .NOTES
-  .env.config is gitignored on this repo and is what `make tunnel-up` passes to
-  compose (the compose file reads CLOUDFLARE_TUNNEL_TOKEN from the shell); it
-  also keeps "infrastructure" values together. Use -Target secret if you would
-  rather keep it next to the VPN/API keys. `make check` accepts either file and
-  only prints which one holds it. See plans/setup/14-reverse-proxy-routing.md.
+  The token only ever goes to .env.secrets (gitignored): `make tunnel-up`
+  passes both `--env-file .env.config --env-file .env.secrets` to compose, so
+  the value is interpolated from the file - the shell needs nothing exported -
+  and then verifies the running container. `make check` fails when the key is
+  missing or empty. See plans/setup/14-reverse-proxy-routing.md.
 
 .EXAMPLE
   .\scripts\set-cloudflare-tunnel-token.ps1
@@ -24,6 +23,8 @@
 #>
 [CmdletBinding()]
 param(
+    # Only 'secret' is accepted: .env.config is committed. Kept so an old
+    # `-Target config` invocation fails with the script's own message.
     [ValidateSet('config', 'secret')]
     [string]$Target = 'config',
     [string]$EnvFile
@@ -84,4 +85,4 @@ $tmp = "$EnvFile.tmp"
 Move-Item -LiteralPath $tmp -Destination $EnvFile -Force
 
 Write-Host ("Saved $key to {0} ({1} characters). Value not shown." -f (Split-Path -Leaf $EnvFile), $value.Length)
-Write-Host 'Next: make tunnel-up   (or: docker compose --env-file .env.config --profile advanced up -d cloudflared site)'
+Write-Host 'Next: make tunnel-up   (reads the token from .env.secrets itself and fails loudly if the tunnel is not really up - nothing to export)'

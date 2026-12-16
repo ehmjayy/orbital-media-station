@@ -24,7 +24,7 @@
 - **Stop Services**: `make down`
 - **Restart Services**: `make restart`
 - **Site / tunnel**: `docker logs site`, `docker logs cloudflared`, `make site-check` (public 200, admin `no-store`, admin page 404 on the public host). After editing files in `site/`, run `make site-build`.
-- **Landing page unreachable from the internet but fine on LAN**: the tunnel is down — check that the Cloudflare dashboard shows it *Healthy* and that `CLOUDFLARE_TUNNEL_TOKEN` is set (`make check` says which file holds it). Plex is unaffected.
+- **Landing page unreachable from the internet but fine on LAN**: the tunnel is down — check that the Cloudflare dashboard shows it *Healthy*, then `make tunnel-up` (it reads the token from `.env.secrets`, needs nothing exported, and fails with an `ERROR:` line if the container has no/empty token or never registers a connection). `make check` fails if the token key is missing or empty. Plex is unaffected.
 
 ## End-to-End Verification
 

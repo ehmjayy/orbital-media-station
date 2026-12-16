@@ -30,11 +30,14 @@
 
 **Container:** `cloudflared` (`cloudflare/cloudflared:latest`, `advanced` profile, `proxy` network). Outbound-only connection to Cloudflare's edge, so there is nothing to scan from outside.
 
-- **Token**: `CLOUDFLARE_TUNNEL_TOKEN` - a secret. Store it with `scripts\set-cloudflare-tunnel-token.ps1` (hidden input; writes `.env.secrets`, which is gitignored). `make check` confirms presence, never the value. `make tunnel-up` refuses to start without it.
+- **Token**: `CLOUDFLARE_TUNNEL_TOKEN` - a secret. Store it with `scripts\set-cloudflare-tunnel-token.ps1` (hidden input; writes `.env.secrets`, which is gitignored). `make check` fails when the key is missing or empty (it reads both `.env.config` and `.env.secrets`, and never prints the value).
+- **Start/restart: `make tunnel-up` only** (or `bash scripts/tunnel-up.sh`). Do **not** hand-run `docker compose … up cloudflared`, and do not rely on the token being *exported* in your shell: `TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:-}` in `docker-compose.yml` is resolved by Compose from the `--env-file` list and the caller's process environment - **not** from the container's `env_file`, not from `.env.secrets` by itself and not from `./.env`. A shell without the variable used to produce an **empty** token, and the container stayed `Up` while the tunnel was dead. `make tunnel-up` therefore passes **both** `--env-file .env.config --env-file .env.secrets`, then checks the container itself (token length, and a `Registered tunnel connection` logged after its start) and exits non-zero if the tunnel is not really up.
+- **Verify (read-only):** `make tunnel-check` - proves that a shell with *nothing exported* interpolates every compose variable (including the token) from the two files. `make check` also fails when the token key exists in `.env.secrets` but is empty.
+- **Never** put the token in `.env.config` (committed) and never paste it into a command line or chat - `scripts\set-cloudflare-tunnel-token.ps1` refuses any other file.
 - **Routes**: the tunnel created in the dashboard is **remotely managed** — routes live in *Zero Trust → Networks → Tunnels → Public Hostnames*. [`site/tunnel/config.yml`](../site/tunnel/config.yml) is the reference copy of the same routes for a locally-managed tunnel.
 - **Origins are container names** on the `proxy` network (`site:8080`, `overseerr:5055`); nothing is published on the host.
 - **Status checks**: tunnel *Healthy* in the dashboard; `docker logs cloudflared`; `https://cooperstation.stream` from a private window.
-- **If the tunnel is down**: the landing page, Overseerr and the admin page are unreachable from the internet; Plex, LAN and Tailscale are unaffected.
+- **If the tunnel is down**: the landing page, Overseerr and the admin page are unreachable from the internet; Plex, LAN and Tailscale are unaffected. Start from `make tunnel-up` (it fails loudly); a container that is `Up` proves nothing on its own.
 
 ### Landing Page & Admin Page (`site/`)
 

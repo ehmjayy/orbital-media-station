@@ -1,4 +1,13 @@
-.PHONY: buildarr-apply bazarr-apply tunnel-up site-build site-check up up-d down restart logs clean pull build check
+.PHONY: buildarr-apply bazarr-apply tunnel-up tunnel-check site-build site-check up up-d down restart logs clean pull build check
+
+# Windows host without a POSIX shell: make + cmd.exe mangle `if ... then`,
+# `$(...)` and quoting, and a bare `sh`/`bash` resolves to nothing or to WSL
+# (which has no Docker CLI). So every recipe below is a single plain program
+# call and the shell logic lives in scripts/*.sh, run with `bash` (Git Bash on
+# PATH; `make` runs the same way on Linux/macOS).
+ifneq ($(and $(OS),$(filter Windows_NT,$(OS))),)
+override SHELL := cmd.exe
+endif
 
 # Apply buildarr configuration
 buildarr-apply:
@@ -8,11 +17,28 @@ buildarr-apply:
 bazarr-apply:
 	docker compose --env-file .env.config --profile advanced run --rm bazarr-config
 
-# Public edge: landing page + Cloudflare Tunnel (needs CLOUDFLARE_TUNNEL_TOKEN)
+# Public edge: Cloudflare Tunnel (token lives ONLY in .env.secrets).
+#
+# TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:-} in docker-compose.yml is a Compose
+# *interpolation* variable: it is resolved from the --env-file list and from the
+# caller's process environment, never from the container's env_file. A fresh
+# shell that has not exported the token used to start cloudflared with an EMPTY
+# token, and the container stayed "Up" while the tunnel was dead.
+#
+# Fix: pass BOTH env files to every tunnel command (`--env-file` also sets the
+# project environment, so one flag pair covers interpolation and the ${VAR}
+# registry; verified with the Go plugin 2.29.7 and the v1 shim 5.8.1), then
+# check the container itself - non-empty token and a fresh registered
+# connection - and fail non-zero. See scripts/tunnel-up.sh / verify-tunnel-env.sh.
+# `make tunnel-check` proves it from a shell with NOTHING exported.
 tunnel-up:
-	@if grep -Eq "^CLOUDFLARE_TUNNEL_TOKEN=.+" .env.config 2>/dev/null || grep -Eq "^CLOUDFLARE_TUNNEL_TOKEN=.+" .env.secrets 2>/dev/null; then :; else \
-	  echo "ERROR: CLOUDFLARE_TUNNEL_TOKEN is not set in .env.config or .env.secrets"; exit 1; fi
-	docker compose --env-file .env.config --profile advanced up -d cloudflared site
+	bash scripts/tunnel-up.sh
+
+# Read-only proof that .env.config + .env.secrets cover every compose variable
+# (starts/recreates nothing).
+tunnel-check:
+	bash scripts/tunnel-up.sh --config
+	bash scripts/fresh-shell-check.sh
 
 # Rebuild the landing/admin site image (edit files in site/, then this)
 site-build:
@@ -25,8 +51,8 @@ site-build:
 site-check:
 	docker compose --env-file .env.config --profile advanced up -d --no-deps site
 	docker run --rm --network proxy curlimages/curl:latest -fsS -H "Host: cooperstation.stream" http://site:8080/ >/dev/null
-	docker run --rm --network proxy curlimages/curl:latest -fsS -o /dev/null -D - -H "Host: admin.cooperstation.stream" http://site:8080/ | grep -qi "cache-control: no-store"
-	@if docker run --rm --network proxy curlimages/curl:latest -s -o /dev/null -w "%{http_code}" -H "Host: cooperstation.stream" http://site:8080/admin.html | grep -q "^404$$"; then echo "site OK (public index, admin no-store, admin hidden from public host)"; else echo "FAIL: /admin.html reachable on the public host"; exit 1; fi
+	docker run --rm --network proxy curlimages/curl:latest -fsS -o /dev/null -D - -H "Host: admin.cooperstation.stream" http://site:8080/ 2>&1 | grep -qi "cache-control: no-store"
+	bash scripts/site-check.sh
 
 # Start services (attached) - load config from .env.config
 up:
@@ -60,37 +86,9 @@ pull:
 build:
 	docker compose --env-file .env.config build
 
-# Validate environment configuration files
+# Validate environment configuration files. Checks that every compose
+# interpolates is supplied (so nothing silently defaults to empty), that each
+# required key has a NON-empty value, and that the tunnel token is in
+# .env.secrets only. Prints the file that holds the token, never the value.
 check:
-	@echo "==> Checking environment configuration files"
-	@if [ ! -f .env.config ]; then echo "ERROR: .env.config is missing (copy from .env.config.example)"; exit 1; fi
-	@if [ ! -f .env.secrets ]; then echo "ERROR: .env.secrets is missing (copy from .env.secrets.example and NEVER commit it)"; exit 1; fi
-	@echo "==> Validating required keys in .env.config"
-	@failed=0; \
-	for var in PUID PGID TZ MEDIA_ROOT DOWNLOAD_ROOT CONFIG_ROOT VPN_PROVIDER VPN_ENABLED VPN_DNS VPN_PROTOCOL VPN_PORT VPN_KILL_SWITCH DOMAIN ACME_EMAIL PUBLIC_SITE_HOST PUBLIC_ADMIN_HOST PUBLIC_OVERSEERR_HOST; do \
-	  if ! grep -Eq "^$$var=" .env.config; then \
-	    echo "MISSING in .env.config: $$var"; failed=1; \
-	  fi; \
-	done; \
-	if [ "$$failed" -ne 0 ]; then \
-	  echo "Environment check FAILED for .env.config"; exit 1; \
-	else \
-	  echo ".env.config looks OK"; \
-	fi
-	@echo "==> Validating expected keys in .env.secrets"
-	@failed=0; \
-	for var in OPENVPN_USER OPENVPN_PASSWORD PLEX_CLAIM PROWLARR_API_KEY PROWLARR_AUTH_USERNAME PROWLARR_AUTH_PASSWORD BAZARR_API_KEY RADARR_API_KEY SONARR_API_KEY QBITTORRENT_USERNAME QBITTORRENT_PASSWORD; do \
-	  if ! grep -Eq "^$$var=" .env.secrets; then \
-	    echo "MISSING in .env.secrets: $$var"; failed=1; \
-	  fi; \
-	done; \
-	if [ "$$failed" -ne 0 ]; then \
-	  echo "Environment check FAILED for .env.secrets"; exit 1; \
-	else \
-	  echo ".env.secrets looks OK (values not displayed)"; \
-	fi
-	@# Tunnel token is optional until Step 14; report which file holds it, never the value.
-	@if grep -Eq "^CLOUDFLARE_TUNNEL_TOKEN=.+" .env.config 2>/dev/null; then echo "CLOUDFLARE_TUNNEL_TOKEN: set in .env.config"; \
-	elif grep -Eq "^CLOUDFLARE_TUNNEL_TOKEN=.+" .env.secrets 2>/dev/null; then echo "CLOUDFLARE_TUNNEL_TOKEN: set in .env.secrets"; \
-	else echo "CLOUDFLARE_TUNNEL_TOKEN: not set (tunnel stays off until Step 14)"; fi
-	@echo "==> Environment checks completed successfully"
+	bash scripts/env-check.sh

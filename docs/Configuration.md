@@ -78,13 +78,14 @@ QBITTORRENT_PASSWORD=your_qbittorrent_password_here
 - Compose commands should always specify `.env.config`, and services that need secrets also load `.env.secrets`:
   - `docker compose --env-file .env.config up -d`
   - `docker compose --env-file .env.config --profile advanced run --rm buildarr` (or `make buildarr-apply`)
+- **`${VAR}` values come from `--env-file` + the calling shell**, never from the container's `env_file`. So the Cloudflare Tunnel must be started with **both** files - `make tunnel-up` does that and verifies the result; see [`Networking.md`](Networking.md#cloudflare-tunnel).
 
 Additionally:
 
 - `.env.config.example` and `.env.secrets.example` are tracked templates you can copy from:
   - `cp .env.config.example .env.config`
   - `cp .env.secrets.example .env.secrets`
-- Run `make check` to validate that both env files exist and contain the expected keys (values are not printed).
+- Run `make check` to validate that both env files exist, that every variable compose interpolates is supplied, and that the expected keys have non-empty values (values are not printed).
 
 ## Buildarr Configuration (`buildarr.yml`)
 

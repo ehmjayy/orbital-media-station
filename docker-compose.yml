@@ -240,8 +240,14 @@ services:
   #   admin.cooperstation.stream      -> `site` (admin page, Cloudflare Access)
   #   overseerr.cooperstation.stream  -> `overseerr`
   # Plex is intentionally absent (it keeps its own remote access).
-  # The token comes from CLOUDFLARE_TUNNEL_TOKEN in .env.config (gitignored);
-  # if that is empty, set it in .env.secrets instead - never commit it.
+  # TUNNEL_TOKEN below is a Compose INTERPOLATION variable: it is filled from
+  # the --env-file list + the calling shell, NOT from this file's env_file and
+  # NOT from ./.env. Start it with `make tunnel-up`, which passes BOTH
+  # `--env-file .env.config --env-file .env.secrets` and then verifies the
+  # container (non-empty token + a fresh registered connection). The token
+  # lives in .env.secrets only (gitignored) - never in the committed
+  # .env.config. A shell without it exported yields an EMPTY token and a
+  # silently dead tunnel, which is exactly what the target guards against.
   cloudflared:
     image: cloudflare/cloudflared:latest
     container_name: cloudflared
