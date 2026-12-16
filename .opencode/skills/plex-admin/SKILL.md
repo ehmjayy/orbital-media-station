@@ -36,8 +36,8 @@ scripts, copy-paste PowerShell) · [docs/Specs.md](C:/plex-server/ultimate-plex-
   (one-shot jobs). `make up-d` starts core only — never `site`/`cloudflared`.
 - **Data** `MEDIA_ROOT` = `D:/media`, `DOWNLOAD_ROOT` = `D:/media/downloads`, `CONFIG_ROOT` =
   `C:/plex-server/ultimate-plex-stack/config`. Library + downloads moved off `C:` to `D:` (Gargantua)
-  2026-12-16, both on one disk so imports hardlink. `D:\media\shows` (~124 GB) is a pre-stack library
-  not yet imported into Sonarr/Plex.
+  2026-12-16, both on one disk so imports hardlink. Both pre-stack libraries are imported
+  (150 Radarr/Plex movies in `D:\media\movies`; 13 Sonarr/Plex shows / 124 episodes in `D:\media\tv`).
 - Topology & data flow: [docs/Architecture.md](C:/plex-server/ultimate-plex-stack/docs/Architecture.md) ·
   naming: [plans/NAMING.md](C:/plex-server/ultimate-plex-stack/plans/NAMING.md) ·
   roadmap (history): [plans/setup/00-SETUP.md](C:/plex-server/ultimate-plex-stack/plans/setup/00-SETUP.md).

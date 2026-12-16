@@ -6,12 +6,12 @@
 
 | Root (`.env.config`) | Host path | Container path (identical everywhere) | Mounted into | Live size |
 |---|---|---|---|---|
-| `CONFIG_ROOT` | `C:/plex-server/ultimate-plex-stack/config` | per service `/config`, plus `/gluetun`, `/data`, … | all | ~0.1 GB |
-| `MEDIA_ROOT` | `D:/media` | `/media` (Plex: `/movies`, `/tv`; Bazarr: `/movies`, `/tv`; qBittorrent: `/media`; Tdarr: `/media`) | `plex`, `radarr`, `sonarr`, `bazarr`, `qbittorrent`, `tdarr` | ~770 GB (pre-stack library, see [Gargantua pre-existing library](#gargantua-pre-existing-library-on-d)) |
+| `CONFIG_ROOT` | `C:/plex-server/ultimate-plex-stack/config` | per service `/config`, plus `/gluetun`, `/data`, … | all | ~0.8 GB |
+| `MEDIA_ROOT` | `D:/media` | `/media` (Plex: `/movies`, `/tv`; Bazarr: `/movies`, `/tv`; qBittorrent: `/media`; Tdarr: `/media`) | `plex`, `radarr`, `sonarr`, `bazarr`, `qbittorrent`, `tdarr` | ~760 GB (150 Radarr movies + 13 Sonarr shows imported 2026-12-16, see [Gargantua library import](#gargantua-library-import-2026-12-16)) |
 | `DOWNLOAD_ROOT` | `D:/media/downloads` | `/downloads` | `qbittorrent`, `radarr`, `sonarr` | ~37 GB |
 | `${CONFIG_ROOT}/../transcode` | `C:/plex-server/ultimate-plex-stack/transcode` | `/transcode` (Plex), `/temp` (Tdarr) — named volume `ultimate-plex-stack_transcode` | `plex`, `tdarr` | 0 |
 
-Host disk at last check (2026-12-16, after the move): **C:** ~366 GB free (system + Docker data + config); **D:** ~3.66 TB free of 4 TB.
+Host disk at last check (2026-12-16, after library import & cleanup): **C:** ~358 GB free (system + Docker data + config); **D:** ~3.66 TB free of 4 TB.
 
 ```
 C:\plex-server\ultimate-plex-stack\        (repo + runtime state, C:)
@@ -21,15 +21,12 @@ C:\plex-server\ultimate-plex-stack\        (repo + runtime state, C:)
 └── (repo files: docker-compose.yml, Makefile, scripts\, site\, docs\, plans\, .env.config, .env.secrets, …)
 
 D:\media\                   (Gargantua – library + downloads)
-├── movies\                 Plex "Movies" library – mounted as /movies
-├── tv\                     Plex "TV" library – mounted as /tv (created empty 2026-12-16)
-├── shows\                  pre-stack TV library, not yet imported (see below)
-├── mma\                    pre-stack UFC folder (currently empty)
-│   └── UFC\
+├── movies\                 Plex "Movies" library – mounted as /movies (636.4 GB; 150 films in Radarr/Plex)
+├── tv\                     Plex "TV" library – mounted as /tv (123.8 GB; 13 shows / 124 episodes in Sonarr/Plex)
 └── downloads\              qBittorrent output – mounted as /downloads
     ├── movies\             category "movies"  (Radarr)
     ├── tv\                 category "tv"      (Sonarr)
-    └── complete\ incomplete\   (layout dirs; unused by the current qBittorrent config)
+    └── complete\ incomplete\   (qBittorrent uses incomplete/ as TempPath; complete/ is unused)
 ```
 
 The old `C:\plex-server\ultimate-plex-stack\{media,downloads}` folders were moved (not copied) to `D:\media\…` and no longer exist; nothing in the stack references them.
@@ -58,7 +55,7 @@ Rules that keep imports and subtitles working:
 |---|---|---|
 | Media library | `D:/media/movies`, `D:/media/tv` | by far the largest item; `D:` is also where the pre-stack library sits (below) |
 | Torrent seeding copies | `D:/media/downloads` | qBittorrent keeps seeding after import (hardlink or move helps); a stuck/long seed list grows this. **Radarr's qBittorrent client does not auto-remove completed or failed torrents**, so 1:1 copy imports (no seeding limit) leave a second full copy here until it is deleted by hand |
-| Housekeeping queue | `D:/media/.trash` | *planned, not created yet* — Recycle Bin / `tmp_rescan` / `.incoming` / `tmp_curescan` / `_unmatched`, all on the media drive so renames are instant (see [Gargantua pre-existing library](#gargantua-pre-existing-library-on-d)) |
+| Housekeeping queue | `D:/media/.trash` | *planned, not created yet* — Recycle Bin / `tmp_rescan` / `.incoming` / `tmp_curescan` / `_unmatched`, all on the media drive so renames are instant (see [Gargantua library import](#gargantua-library-import-2026-12-16)) |
 | Plex metadata, art, DB | `config/plex/` | grows with the library; WAL files beside the DB while Plex runs |
 | Logs | `config/{plex,overseerr,bazarr,tdarr}/…logs` and Docker logs | Plex rolls its own; `docker logs` grows without `json-file` limits (see [Health Watch-List](Health-Watch-List.md)) |
 | Transcode | `transcode/` and Docker's ext4.vhdx | transient; should be near-empty when idle |
@@ -69,7 +66,7 @@ Quick disk check:
 
 ```powershell
 Get-PSDrive C,D | Select-Object Name,@{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}},@{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}
-foreach ($d in 'C:\plex-server\ultimate-plex-stack\config','C:\plex-server\ultimate-plex-stack\transcode','D:\media\movies','D:\media\tv','D:\media\shows','D:\media\downloads') { $s = (Get-ChildItem $d -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum; '{0}: {1:N1} GB' -f $d, ($s/1GB) }
+foreach ($d in 'C:\plex-server\ultimate-plex-stack\config','C:\plex-server\ultimate-plex-stack\transcode','D:\media\movies','D:\media\tv','D:\media\downloads') { $s = (Get-ChildItem $d -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum; '{0}: {1:N1} GB' -f $d, ($s/1GB) }
 docker system df
 ```
 
@@ -114,19 +111,15 @@ Gotchas:
 - Do not use `make clean` during a move — it removes the `transcode` volume.
 - A *network share* instead of a local disk: map it to a fixed drive letter (e.g. `M:`) first; if qBittorrent's references dead-end on an SMB share it stalls every torrent at 0 %, so test one download before trusting it.
 
-## Gargantua pre-existing library (on `D:`)
+## Gargantua library import (2026-12-16)
 
-Before the stack used `D:`, it already held a library from an earlier Plex setup — **157 movie folders (646 GB)** and **17 show folders (124 GB)** — plus `D:\media\mma\UFC` (empty) and a few pre-existing qBittorrent layout folders (`complete`, `incomplete`, `imports`, `tmp`, `queue`, `nzb`). None of it is in Radarr, Sonarr or a Plex library yet; the stack treats it as plain files.
+Before the stack used `D:`, it held a pre-stack library (**157 movie folders, 17 show folders**), an empty `D:\media\mma` folder, and pre-existing NZBGet/layout folders under `downloads\`. On 2026-12-16 both libraries were adopted into the stack (unmonitored) and scanned into Plex:
 
-State as inventoried on 2026-12-16:
+- **Movies (`D:\media\movies`):** 150 films adopted into Radarr and scanned into Plex's **Movies** library. Three dead stub/empty folders (`50 First Dates (2004)`, `Now You See Me 2 (2016)`, `Star Wars (0)`) and one duplicate (`Rogue One A Star Wars Story (2016)`) were removed; three older alternate-copy folders (`Return of the Jedi (1983)` 6.7 GB, `Star Wars (1977)` 2.0 GB, `Star Wars Episode 5 - The Empire Strikes Back (1980)` 1.7 GB) remain on disk unclaimed by Radarr alongside the library copies.
+- **TV (`D:\media\tv`):** 124 episode files across 13 shows (`123.8 GB`) were moved/renamed from `D:\media\shows` into `<Show>\Season NN\` layout, adopted into Sonarr (`124/124` matched, unmonitored), and scanned into Plex's **TV** library. The 4 empty show folders (`Brooklyn Nine-Nine`, `Letterkenny`, `OutDaughtered`, `The Orville`), `D:\media\shows`, `D:\media\mma`, and the old NZBGet leftovers (`imports`, `tmp`, `queue`, `nzb`, `nzbget.log`) were removed.
+- **Leftover sidecars:** ~40% of older movie folders still carry `*.orig.txt`, `*.random-*`, `-trailer.mov`, or `Extras/` from the earlier setup; they do not affect Radarr or Plex playback.
 
-- `D:\media\movies` is already in Radarr's layout (`Title (Year)\Title (Year).mkv`), so a Radarr *Library Import* (Movies → Library Import) can adopt it almost entirely by matching folder names.
-- `D:\media\shows` uses a `Show\Season NN\Show - SxxEyy - Title …` layout for most shows, but four folders have **no video at all** (`OutDaughtered`, `Brooklyn Nine-Nine`, `The Orville`, `Letterkenny`) and three movie folders have no playable file / only stray files (`Star Wars (0)`, `50 First Dates (2004)`, `Now You See Me 2 (2016)`).
-- ~40% of folders carry leftover files from a previous tool: `*.orig.txt`, `*.random-*` (partial subtitle downloads), `-trailer.mov` and `Extras/` folders. They do not break playback; they only matter if the movies are left un-imported in `D:\media\movies` and Plex scans that folder directly.
-
-Plan (agreed direction, not executed yet): keep the folder layout, and give the housekeeping tools a single queue on the same disk so every change is an instant rename — `D:\media\.trash` (Radarr/Sonarr Recycle Bin and Bazarr's deleted sidecars), `D:\media\tmp_rescan` (temporary replacement of a rejected file), `D:\media\.incoming` (mount point for files to import) and `D:\media\_unmatched` (what the matcher could not place). That keeps the media drive self-contained and a future move to another disk is one more `robocopy /MOVE`.
-
-Because `D:\media` is also `MEDIA_ROOT`, the top level of the drive is visible to qBittorrent's `/media` mount — keep the queue folders hidden (dot prefix) and never point a Plex library at `D:\media` itself.
+Housekeeping queue (planned, not created yet): keep any future Recycle Bin / scratch folders on `D:\media` (e.g. `D:\media\.trash`) with a dot prefix so renames stay instant and Plex never scans queue folders directly (`D:\media` is mounted as `/media` in `qbittorrent` and `tdarr`).
 
 ## Capacity guidance (rough)
 
