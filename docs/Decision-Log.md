@@ -89,6 +89,12 @@ Concise record of the choices that shape the stack today. Git history has the bl
 - The landing page is single-route: `/` 200, everything else 404 (incl. `/admin`, `/admin.html`); `admin.html` carries `no-store` + `noindex`; `www` 301 → apex; unknown host 444. `make site-check` asserts this without Cloudflare.
 - Public hostnames: apex, `www`, `overseerr.` public; `admin.` + `radarr./sonarr./prowlarr./bazarr./qbittorrent./npm.` Access-gated (Google, one allowed email, 24 h).
 
+### Plex server renamed to `Cooper Station` (2026-12-16)
+
+- **What:** the server appeared as `Cooper` in Plex clients; renamed to **`Cooper Station`** to match the host, domain and docs.
+- **How:** `PUT /:/prefs?FriendlyName=Cooper%20Station` inside the container with the server's own `PlexOnlineToken` (no token printed). Live `Preferences.xml` → `FriendlyName="Cooper Station"`, `/` API reports the new name, and plex.tv `resources` already shows `Cooper Station`.
+- **Lesson:** the **first** Preferences key is `PlexOnlineToken`, not `PlexOnlinePlexOnlineToken` — a wrong key in a script fails silently with an empty token. Rename in Settings → General is the no-script path; no container restart needed.
+
 ## 2026-12-16 docs pass
 
 - Audited every file in `docs/` against the live stack and `docker-compose.yml`; rewrote stale/contradictory material (VPN WireGuard, NZBGet, Tailscale, NPM as public entry, fake profiles, wrong mounts/ports/images, `MOVIES_PATH`/`TV_PATH`, duplicated specs) and added the missing operations pages (watch-list, troubleshooting/quirks, user management, command reference, decision log).

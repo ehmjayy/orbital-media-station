@@ -71,6 +71,7 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 | Network | `proxy` + host port `32400` |
 | Volumes | `${CONFIG_ROOT}/plex:/config`, `${MEDIA_ROOT}/tv:/tv`, `${MEDIA_ROOT}/movies:/movies`, named volume `transcode:/transcode` (→ `${CONFIG_ROOT}/../transcode` = `C:/plex-server/ultimate-plex-stack/transcode`) |
 | Env | `PUID`, `PGID`, `TZ`, `VERSION=docker`, `PLEX_CLAIM=${PLEX_CLAIM}` (claim token from `.env.secrets` — only used for claiming; already claimed) |
+| Server name | **`Cooper Station`** (`FriendlyName` in `Preferences.xml`, mirrored to plex.tv). Was `Cooper` until 2026-12-16; rename again via Settings → General or `PUT http://localhost:32400/:/prefs?FriendlyName=Cooper%20Station` with `X-Plex-Token` |
 | Libraries | **Movies** → `/movies`, **TV Shows** → `/tv` |
 | Remote access | **Plex native remote access** via Plex account (`PublishServerOnPlexOnlineKey="1"` in `Preferences.xml`); never proxied through Cloudflare or NPM, no router port-forward |
 | Hardware transcoding | Disabled — no GPU passthrough into the container on Windows |
