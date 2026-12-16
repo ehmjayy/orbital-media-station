@@ -6,7 +6,7 @@ Nothing on this page exists on the server today. When an item lands, move the ou
 
 | Item | Step | Notes |
 |---|---|---|
-| **NAS / media-root migration** | [16](../plans/setup/16-nas-migration.md), [17](../plans/setup/17-media-processing.md), [17.1](../plans/setup/17.1-tdarr-policy.md) | Move only `MEDIA_ROOT` to `D:/media` (Gargantua, 4 TB local disk) or the NAS; configs, downloads and transcode stay local. Step 16 is being redesigned in the Storage Management thread — wait for its plan. See [Storage § NAS migration](Storage.md#nas-migration-media-only) |
+| **NAS / media-root migration** | [16](../plans/setup/16-nas-migration.md), [17](../plans/setup/17-media-processing.md), [17.1](../plans/setup/17.1-tdarr-policy.md) | **Done for `D:` on 2026-12-16** — `MEDIA_ROOT` + `DOWNLOAD_ROOT` live on `D:/media` (Gargantua). Remaining: import the pre-stack `shows/`/`movies` library into Radarr/Sonarr, and repeat the same cutover if a bigger disk or NAS replaces `D:`. Configs and transcode stay on `C:`. See [Storage § Moving the data drive](Storage.md#moving-the-data-drive-cutover-done-2026-12-16-repeat-for-a-bigger-disk-or-nas) |
 | **Tdarr media processing** | [17](../plans/setup/17-media-processing.md), [17.1](../plans/setup/17.1-tdarr-policy.md) | Container defined under `advanced`, paused. Policy, plugin stack and hardware checks (no GPU passthrough on this host → CPU or QSV only if available) |
 | **Notifications** | Step 13 follow-up (deferred 2026-12-14) | Pick Discord webhook or SMTP; add notification agents in Radarr/Sonarr/Overseerr. `applicationUrl` is already set so Overseerr links will work |
 

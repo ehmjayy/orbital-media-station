@@ -6,9 +6,9 @@ Date: 2026-12-16. Sources checked live on that date.
 ## Problem
 
 Grow the Plex library and free space "when necessary". There is no watch tracking beyond
-Plex itself (Overseerr requests are not watch data). Media root is local today
-(`MEDIA_ROOT=C:/plex-server/ultimate-plex-stack/media`, ~0 GB used) and moves to `D:/media`
-or the `Gargantua` NAS in Phase 5, so anything built must follow `MEDIA_ROOT`, not hardcode a path.
+Plex itself (Overseerr requests are not watch data). Media root is `MEDIA_ROOT=D:/media`
+(`Gargantua`, ~770 GB of which is the pre-stack library) and has sat there since 2026-12-16, so anything
+built must follow `MEDIA_ROOT`, not hardcode a path.
 
 ## Options
 

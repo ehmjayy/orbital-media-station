@@ -13,7 +13,7 @@ Concise record of the choices that shape the stack today. Git history has the bl
 | 11–13 Arrs, Overseerr, interlinking | done | Bazarr ↔ Arrs (SignalR live), Overseerr → Radarr/Sonarr, identical `/downloads` |
 | 14 Public access, landing, admin | **done** (updated 2026-12-16) | Cloudflare Tunnel + Access; Tailscale dropped; landing page live |
 | 15 System verification | **done** (2026-12-16) | Full chain verified over IVPN with *Flow (2024)* 720p: request/grab → qBittorrent 100 % → Radarr `downloadFolderImported` → `media/movies` → Plex Movies. Test item removed afterwards (not kept) |
-| 16 NAS migration / 17 Tdarr | planned | nothing moved; Tdarr defined, paused, blocked on the Phase 5 storage decision; Step 16 is being redesigned in the Storage Management thread |
+| 16 NAS migration / 17 Tdarr | **16 done** (2026-12-16) / 17 planned | Library **and** downloads moved to `D:/media` (`Gargantua`); `shows/` there is the pre-stack library, not yet imported. Tdarr defined, paused, blocked on the storage decision |
 | Storage management / TV auto-purge, notifications | separate threads / deferred | not part of the IVPN switch work |
 | IVPN switch (2026-12-16) | done | IVPN WireGuard Zurich pool; kill switch verified; Flow 720p end-to-end; qBittorrent bound to `tun0` |
 
@@ -36,7 +36,7 @@ Concise record of the choices that shape the stack today. Git history has the bl
 | **Secrets only in `.env.secrets`**; `.env.config` tracked and keyless | a blank token in the committed `.env.config` was the root cause of the tunnel incident (below) |
 | **Manual user removal** (Dec 2026-12-15) | small known list; a disabling script was more risk than value; `overseerr-plex-users.ps1` kept as reference only |
 | **Default user policy 288 + 10 movies / 5 series-seasons per 7 days, auto-approve** | friends request freely without admin approval; quotas stop runaway queues |
-| **Storage stays on C: for now**; Phase 5 = media only to `D:/media` (Gargantua) or NAS | local disk keeps DB/downloads fast; media growth is the only reason to move. Options researched 2026-12-16 ([Storage-Management.md](Storage-Management.md), decision pending) |
+| **Storage on `D:` (`Gargantua`)** (changed 2026-12-16; supersedes "stay on C:") | library **and** downloads both live on `D:/media` so imports stay same-drive (hardlinks, instant renames); `CONFIG_ROOT` and transcode stay on `C:` for speed. A future bigger disk/NAS repeats the same two-key + recreate procedure ([Storage.md](Storage.md#moving-the-data-drive-cutover-done-2026-12-16-repeat-for-a-bigger-disk-or-nas)) |
 
 ## Incidents and lessons (concise)
 

@@ -4,7 +4,7 @@ One section per container in `docker-compose.yml`. Everything here was checked a
 
 **Conventions used below**
 
-- Host paths: `CONFIG_ROOT` = `C:/plex-server/ultimate-plex-stack/config`, `MEDIA_ROOT` = `…/media`, `DOWNLOAD_ROOT` = `…/downloads` (from `.env.config`).
+- Host paths: `CONFIG_ROOT` = `C:/plex-server/ultimate-plex-stack/config`, `MEDIA_ROOT` = `D:/media`, `DOWNLOAD_ROOT` = `D:/media/downloads` (from `.env.config`).
 - "Configured by" names the **source of truth**. Changing a service through its UI is fine for experiments; to make it permanent, change the named file/script and re-apply (see [Configuration](Configuration.md)).
 - Every long-running service has `restart: unless-stopped`.
 

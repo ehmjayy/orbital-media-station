@@ -16,10 +16,10 @@ Validated by `make check` (`scripts/env-check.sh`): every key must exist and be 
 
 | Key | Current value / control | Used by | How to change |
 |---|---|---|---|
-| `PUID`, `PGID` | `1000`, `1000` | every LinuxServer.io container, `vpn` | edit → recreate affected containers. File ownership mismatches on `config/`/`media/` follow the next owner change |
+| `PUID`, `PGID` | `1000`, `1000` | every LinuxServer.io container, `vpn` | edit → recreate affected containers. File ownership mismatches on `config/`, `D:/media/` follow the next owner change |
 | `TZ` | `America/Denver` | all containers | edit → recreate; container logs/schedules follow |
-| `MEDIA_ROOT` | `C:/plex-server/ultimate-plex-stack/media` | `plex`, `radarr`, `qbittorrent`, `bazarr`, `tdarr` | edit → recreate those services. Moving the media itself = [Storage § NAS migration](Storage.md#nas-migration-media-only) |
-| `DOWNLOAD_ROOT` | `C:/plex-server/ultimate-plex-stack/downloads` | `qbittorrent`, `radarr`, `sonarr` | edit → recreate those three (they must keep the identical `/downloads` mount) |
+| `MEDIA_ROOT` | `D:/media` | `plex`, `radarr`, `qbittorrent`, `bazarr`, `tdarr` | edit → recreate those services. Moving the media itself = [Storage § Moving the data drive](Storage.md#moving-the-data-drive-cutover-done-2026-12-16-repeat-for-a-bigger-disk-or-nas) |
+| `DOWNLOAD_ROOT` | `D:/media/downloads` | `qbittorrent`, `radarr`, `sonarr` | edit → recreate those three (they must keep the identical `/downloads` mount). It moves together with `MEDIA_ROOT` (same disk → hardlinks) |
 | `CONFIG_ROOT` | `C:/plex-server/ultimate-plex-stack/config` | every service (mounts), named volume `transcode` (`${CONFIG_ROOT}/../transcode`) | edit → recreate all; also move the data |
 | `VPN_PROVIDER` | `ivpn` → `VPN_SERVICE_PROVIDER` | `vpn` | edit → `docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate vpn`, wait healthy, then recreate `qbittorrent` (shares `vpn`'s namespace) |
 | `VPN_PROTOCOL` | `wireguard` → `VPN_TYPE` | `vpn` | `wireguard` for IVPN; the credentials are `WIREGUARD_PRIVATE_KEY`/`WIREGUARD_ADDRESSES`/`WIREGUARD_PRESHARED_KEY` in `.env.secrets` — see [§ VPN](#vpn-gluetun) |

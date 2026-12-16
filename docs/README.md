@@ -35,7 +35,7 @@ If something on the box is not written down here, it is not part of the system.
 | [Services.md](Services.md) | Every container: image, ports, volumes, env, configuration source of truth, and the account/access details |
 | [Configuration.md](Configuration.md) | `.env.config` vs `.env.secrets` (key-by-key, no values), how to change each, `buildarr.yml`, `bazarr-config.sh`, `make` targets, scripts |
 | [Networking.md](Networking.md) | `proxy` network, Cloudflare Tunnel routes, Cloudflare Access, public page rule, VPN egress + kill switch, NPM's remaining role, authentication model |
-| [Storage.md](Storage.md) | Directory layout, `MEDIA_ROOT`/`DOWNLOAD_ROOT`/`CONFIG_ROOT`, paths inside containers, backups, NAS migration plan |
+| [Storage.md](Storage.md) | Directory layout, `MEDIA_ROOT`/`DOWNLOAD_ROOT`/`CONFIG_ROOT`, paths inside containers, backups, moving the data drive, pre-stack library on `D:` |
 | [Maintenance.md](Maintenance.md) | Backups, updates, logs, restarting one service, secret rotation, updates-as-code, restore |
 | [User-Management.md](User-Management.md) | Provisioning model, default permissions/quotas, per-user overrides, adding/removing users |
 | [Health-Watch-List.md](Health-Watch-List.md) | Prioritized "what to look at": weekly, monthly, when something breaks, plus risk list |

@@ -44,7 +44,7 @@ Cooper Station is a single Windows host (`Endurance`) running Docker Desktop wit
 |---|---|
 | OS / engine | Windows 11 Pro, Docker Desktop (WSL2), Docker Desktop 4.103 |
 | Repo | `C:\plex-server\ultimate-plex-stack` (`github.com/ehmjayy/ultimate-plex-stack`, branch `main`) |
-| Data roots | `MEDIA_ROOT`, `DOWNLOAD_ROOT`, `CONFIG_ROOT` = `C:/plex-server/ultimate-plex-stack/{media,downloads,config}` (`.env.config`) |
+| Data roots | `MEDIA_ROOT` = `D:/media` (`Gargantua`, 4 TB), `DOWNLOAD_ROOT` = `D:/media/downloads`, `CONFIG_ROOT` = `C:/plex-server/ultimate-plex-stack/config` (`.env.config`; library + downloads moved off C: on 2026-12-16) |
 | Docker network | `proxy` — external bridge, created once with `docker network create proxy`; every container is on it |
 | Named volume | `ultimate-plex-stack_transcode` → bound to `${CONFIG_ROOT}/../transcode` (`C:/plex-server/ultimate-plex-stack/transcode`); shared by `plex` (`/transcode`) and `tdarr` (`/temp`) |
 | Profiles | services without `profiles:` start with the core stack; `site`, `cloudflared`, `tdarr`, `buildarr`, `bazarr-config` are `advanced` |
@@ -106,4 +106,4 @@ Detail: [Networking](Networking.md).
 | Watchtower / automated container updates | Updates are manual and explicit (see [Maintenance § Updates](Maintenance.md#updates)) |
 | Notifications (Discord / SMTP) | Deferred by choice; not configured (see [Future](Future.md)) |
 | Hardware transcoding | No GPU passthrough into the Plex container on this Windows host |
-| Media on the NAS | Everything still lives on C:; Phase 5 (move `MEDIA_ROOT` to `D:/media` or the NAS) not started — [Storage](Storage.md#nas-migration-media-only) |
+| Media on `D:` | Done 2026-12-16: `MEDIA_ROOT=D:/media` + `DOWNLOAD_ROOT=D:/media/downloads` (Gargantua), same disk so imports stay hardlinked; pre-existing `shows/` library not yet imported — [Storage](Storage.md) |

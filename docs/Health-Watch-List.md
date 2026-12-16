@@ -21,7 +21,7 @@ Prioritized for a single maintainer. The **weekly** list is ~5 minutes on the ho
 - [ ] **Indexers** — Prowlarr → Indexers → **Test All** (or `GET http://localhost:9696/api/v1/indexer` and check `enable`). Public indexers (TPB, LimeTorrents, YTS) come and go; a failed test on one is not fatal if the others pass. Prowlarr → Apps shows Radarr/Sonarr last-sync OK.
 - [ ] **Plex remote access** — from the Plex UI *Settings → Remote Access*: "Fully accessible outside your network", or open `https://app.plex.tv/desktop` from outside the house (a phone on cellular) and play something. Plex's remote access is independent of Cloudflare; a red indicator here is not caused by the tunnel.
 - [ ] **Access logins** — Cloudflare Zero Trust → Logs → **Access** (or `https://<team>.cloudflareaccess.com` logs): only expected Google account logins; no unexpected emails or repeated denials. Optionally check Overseerr → Settings → Users is still just the invited people.
-- [ ] **Disk** — `Get-PSDrive C,D | Select-Object Name,@{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}`; `docker system df`; `downloads/` and `config/plex/` sizes (Storage § What grows). C: below ~50 GB free affects Docker and Plex metadata.
+- [ ] **Disk** — `Get-PSDrive C,D | Select-Object Name,@{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}`; `docker system df`; `D:/media/downloads` and `config/plex/` sizes (Storage § What grows). C: below ~50 GB free affects Docker and Plex metadata; D: holds the library + seeding copies.
 
 ## Monthly
 

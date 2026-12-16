@@ -10,7 +10,7 @@ The server documentation now lives in the topic files listed below. This page is
 | [Architecture.md](Architecture.md) | Components, data flow (request → stream), host facts, profiles, what is not running |
 | [Services.md](Services.md) | Per-container reference: images, ports, volumes, env, source of truth, login/access, where state lives |
 | [Networking.md](Networking.md) | `proxy` network, Cloudflare Tunnel routes, Cloudflare Access, public page rule, VPN egress and kill switch, NPM, authentication model |
-| [Storage.md](Storage.md) | Host layout and paths inside containers, what grows, backups, NAS migration procedure |
+| [Storage.md](Storage.md) | Host layout and paths inside containers, what grows, backups, moving the data drive |
 | [Configuration.md](Configuration.md) | `.env.config` / `.env.secrets` key-by-key, source of truth per service, automation-as-code, VPN config, profiles |
 
 ## Operations

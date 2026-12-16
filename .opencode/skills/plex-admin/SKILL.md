@@ -34,9 +34,10 @@ scripts, copy-paste PowerShell) · [docs/Specs.md](C:/plex-server/ultimate-plex-
   `prowlarr`, `bazarr`, `overseerr`, `npm`. `advanced` profile: `site`,
   `cloudflared` (daily use), `tdarr` (paused), `buildarr` + `bazarr-config`
   (one-shot jobs). `make up-d` starts core only — never `site`/`cloudflared`.
-- **Data** `MEDIA_ROOT`, `DOWNLOAD_ROOT`, `CONFIG_ROOT` = repo subfolders
-  (`media/`, `downloads/`, `config/`). Phase 5 (move media to `D:` or NAS
-  `Gargantua`) not started.
+- **Data** `MEDIA_ROOT` = `D:/media`, `DOWNLOAD_ROOT` = `D:/media/downloads`, `CONFIG_ROOT` =
+  `C:/plex-server/ultimate-plex-stack/config`. Library + downloads moved off `C:` to `D:` (Gargantua)
+  2026-12-16, both on one disk so imports hardlink. `D:\media\shows` (~124 GB) is a pre-stack library
+  not yet imported into Sonarr/Plex.
 - Topology & data flow: [docs/Architecture.md](C:/plex-server/ultimate-plex-stack/docs/Architecture.md) ·
   naming: [plans/NAMING.md](C:/plex-server/ultimate-plex-stack/plans/NAMING.md) ·
   roadmap (history): [plans/setup/00-SETUP.md](C:/plex-server/ultimate-plex-stack/plans/setup/00-SETUP.md).
@@ -115,7 +116,8 @@ for the shared conventions, and obeys the *Documentation loop*.
   §Monthly.
 - Watch disk: > 15 % free on C:; `docker system df`; `downloads/`,
   `config/plex/` growth. Never `docker system prune -a --volumes` (kills the
-  `transcode` volume and the `proxy` network). Phase 5 / NAS / Tdarr not started;
+  `transcode` volume and the `proxy` network). Disk now spans `C:` (config, Docker, transcode) and `D:`
+  (library + downloads); Tdarr not started;
   the slow purge (`scripts/purge-stale-tv.ps1`) is **dry-run by default** — take
   a backup first, no schedule unless the user asks.
 
