@@ -97,6 +97,12 @@
       </section>
     </div>
 
+    <section class="note" id="active-transmissions" aria-labelledby="tx-heading">
+      <h2 id="tx-heading">Active Transmissions</h2>
+      <ul class="tx-list" id="tx-list" hidden></ul>
+      <p class="tx-idle" id="tx-idle">Radio silence &mdash; no active streams.</p>
+    </section>
+
     <section class="note" id="station-log" hidden aria-labelledby="station-log-heading">
       <h2 id="station-log-heading">Station Log</h2>
       <ul class="log-list" id="station-log-entries"></ul>
@@ -126,6 +132,8 @@
       var checkedEl = document.getElementById('status-checked');
       var listEl = document.getElementById('status-list');
       var refreshBtn = document.getElementById('status-refresh');
+      var txList = document.getElementById('tx-list');
+      var txIdle = document.getElementById('tx-idle');
 
       btn.addEventListener('click', function () {
         var open = panel.hidden;
@@ -150,6 +158,22 @@
         summaryEl.textContent = data.summary || '';
         checkedEl.textContent = formatTime(data.checkedAt);
         listEl.textContent = '';
+
+        var titles = Array.isArray(data.nowWatching) ? data.nowWatching : [];
+        txList.textContent = '';
+        if (titles.length > 0) {
+          titles.forEach(function (t) {
+            var li = document.createElement('li');
+            li.className = 'tx-pill';
+            li.textContent = t;
+            txList.appendChild(li);
+          });
+          txList.hidden = false;
+          txIdle.hidden = true;
+        } else {
+          txList.hidden = true;
+          txIdle.hidden = false;
+        }
 
         (data.services || []).forEach(function (svc) {
           var li = document.createElement('li');
@@ -206,6 +230,7 @@
 
       refreshBtn.addEventListener('click', function () { loadStatus(true); });
       loadStatus(false);
+      setInterval(function () { loadStatus(false); }, 15000);
     })();
 
     // Toggle the "First time aboard?" guide.

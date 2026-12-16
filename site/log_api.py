@@ -393,11 +393,15 @@ def build_public_status(health):
         label = "Signal lost — systems offline"
         summary = "Streaming and request services are currently offline."
 
+    streaming = health.get("streaming") or {}
+    titles = [s.get("title") for s in (streaming.get("sessions") or []) if s.get("title")]
+
     return {
         "state": state,
         "label": label,
         "summary": summary,
         "checkedAt": health["checkedAt"],
+        "nowWatching": titles,
         "services": [
             {
                 "id": "plex",
