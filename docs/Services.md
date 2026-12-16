@@ -190,8 +190,8 @@ If you want local HTTPS names (`radarr.home.arpa` → `radarr:7878` with a local
 |---|---|
 | Image | `cooper-station-site:latest`, built from `site/` (`nginxinc/nginx-unprivileged:alpine`, uid 101, port 8080) |
 | Network | `proxy` only (no host port) |
-| Files | `site/index.html` (public), `site/admin.html` (admin), `site/assets/style.css`, `site/favicon.svg`, `site/robots.txt`, packaged by `site/Dockerfile` + `site/init.sh` |
-| Behaviour | `site/nginx.conf` picks the vhost by `Host`: `cooperstation.stream` → `index.html` only (`/` 200, anything else 404), `www.cooperstation.stream` → 301 to apex, `admin.cooperstation.stream` → admin page with `Cache-Control: no-store` and `X-Robots-Tag: noindex`, any other Host → 444. ETag/If-Modified-Since are off so a rebuild never yields a stale 304 |
+| Files | `site/index.html` (public), `site/admin.html` (admin + Station Log editor), `site/log_api.py` (localhost-only Station Log API on `127.0.0.1:8081`), `site/assets/style.css`, `site/favicon.svg`, `site/robots.txt`, packaged by `site/Dockerfile` + `site/init.sh`; runtime announcements live in `${CONFIG_ROOT}/site/station-log.json` (mounted at `/data`, gitignored) |
+| Behaviour | `site/nginx.conf` picks the vhost by `Host`: `cooperstation.stream` → `index.html` only (`/` 200, `/assets/station-log.json` from `/data` with `max-age=60`, anything else 404), `www.cooperstation.stream` → 301 to apex, `admin.cooperstation.stream` → admin page + `/api/station-log` (proxied to `127.0.0.1:8081`) with `Cache-Control: no-store` and `X-Robots-Tag: noindex`, any other Host → 444. ETag/If-Modified-Since are off so a rebuild never yields a stale 304 |
 | Health | Docker healthcheck: `wget` of `http://127.0.0.1:8080/` with `Host: cooperstation.stream` every 30 s |
 | Edit → publish | edit files → `make site-build` (rebuild + recreate) → `make site-check` |
 | Tunnel routes | Cloudflare dashboard (remotely managed). `site/tunnel/config.yml` is the reference copy only |

@@ -37,4 +37,12 @@ for f in "$PUBLIC_ROOT/index.html" "$ADMIN_ROOT/index.html" "$ADMIN_ROOT/assets/
   [ -s "$f" ] || { echo "site: missing $f" >&2; exit 1; }
 done
 
+# Ensure the runtime Station Log file exists in the mounted /data volume.
+if [ ! -f /data/station-log.json ]; then
+  echo '[]' > /data/station-log.json
+fi
+
+# Start the localhost-only Station Log API (proxied only on the admin vhost).
+python3 /site/log_api.py &
+
 echo "site: roots ready (public: $(ls "$PUBLIC_ROOT" | wc -w) entries)"

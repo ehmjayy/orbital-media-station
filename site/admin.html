@@ -8,6 +8,45 @@
   <meta name="theme-color" content="#050714">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/style.css">
+  <style>
+    .log-admin { margin-bottom: 2.75rem; }
+    .log-admin-sub { margin: -.9rem 0 1.25rem; font-size: .875rem; color: #a9bcc3; }
+    .log-form { display: grid; gap: .85rem; margin-bottom: 1.5rem; }
+    .log-row { display: grid; grid-template-columns: 1fr; gap: .85rem; }
+    @media (min-width: 34rem) { .log-row { grid-template-columns: 10rem 1fr; } }
+    .log-field { display: flex; flex-direction: column; gap: .3rem; }
+    .log-field label { font-size: .75rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #a9bcc3; }
+    .log-field input, .log-field textarea {
+      width: 100%; padding: .6rem .75rem; border: 1px solid rgba(214, 231, 234, .2);
+      border-radius: .5rem; background: rgba(5, 10, 20, .55); color: #f6faf9;
+      font: inherit; font-size: .925rem;
+    }
+    .log-field textarea { min-height: 4.5rem; resize: vertical; }
+    .log-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+    .log-btn {
+      cursor: pointer; padding: .55rem 1rem; border: 1px solid rgba(203, 221, 226, .45);
+      border-radius: .5rem; background: rgba(203, 221, 226, .16); color: #f6faf9;
+      font: inherit; font-size: .875rem; font-weight: 600;
+    }
+    .log-btn:hover, .log-btn:focus-visible { background: rgba(203, 221, 226, .28); }
+    .log-btn-sm { padding: .3rem .6rem; font-size: .78rem; border-color: rgba(214, 231, 234, .22); background: rgba(255, 255, 255, .06); }
+    .log-btn-danger { border-color: rgba(248, 113, 113, .45); color: #fecaca; }
+    .log-status { font-size: .85rem; color: #7fd8c0; min-height: 1.2em; }
+    .log-status.is-err { color: #fca5a5; }
+    .log-items { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+    .log-item {
+      padding: .85rem 1rem; border: 1px solid rgba(255, 255, 255, .1);
+      border-radius: .6rem; background: rgba(255, 255, 255, .035);
+      display: grid; gap: .4rem;
+    }
+    .log-item-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
+    .log-item-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .65rem; }
+    .log-item-date { font-size: .75rem; font-weight: 600; color: #a9bcc3; }
+    .log-item-title { font-size: .95rem; font-weight: 600; color: #f6faf9; }
+    .log-item-body { margin: 0; font-size: .875rem; color: #d6e7ea; white-space: pre-wrap; }
+    .log-item-btns { display: flex; gap: .35rem; }
+    .log-empty { margin: 0; font-size: .875rem; color: #a9bcc3; }
+  </style>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -40,6 +79,35 @@
       <a class="btn" href="https://npm.cooperstation.stream"><span class="btn-label">Nginx Proxy Mgr</span><span class="btn-hint">Reverse proxy</span></a>
     </section>
 
+    <section class="guide log-admin" aria-labelledby="log-admin-heading">
+      <h2 id="log-admin-heading">Station Log</h2>
+      <p class="log-admin-sub">Published to cooperstation.stream (updates within ~60 s). Keep entries public-safe &mdash; no LAN IPs, ports, keys, or admin hostnames.</p>
+
+      <form class="log-form" id="log-form">
+        <div class="log-row">
+          <div class="log-field">
+            <label for="log-date">Date</label>
+            <input id="log-date" type="date">
+          </div>
+          <div class="log-field">
+            <label for="log-title">Title (optional)</label>
+            <input id="log-title" type="text" maxlength="120" placeholder="e.g. Storage upgrade complete">
+          </div>
+        </div>
+        <div class="log-field">
+          <label for="log-body">Message</label>
+          <textarea id="log-body" maxlength="2000" placeholder="Write an announcement for visitors..." required></textarea>
+        </div>
+        <div class="log-actions">
+          <button class="log-btn" type="submit" id="log-submit">Publish entry</button>
+          <span class="log-status" id="log-status" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+
+      <ul class="log-items" id="log-items"></ul>
+      <p class="log-empty" id="log-empty" hidden>No announcements yet &mdash; Station Log is hidden on the public page.</p>
+    </section>
+
     <section class="guide" aria-labelledby="guide-heading">
       <h2 id="guide-heading">Using this page</h2>
       <ol class="steps">
@@ -52,5 +120,142 @@
 
     <footer><p>Session-only page · not cached</p></footer>
   </main>
+  <script>
+    (function () {
+      var form = document.getElementById('log-form');
+      var dateInput = document.getElementById('log-date');
+      var titleInput = document.getElementById('log-title');
+      var bodyInput = document.getElementById('log-body');
+      var statusEl = document.getElementById('log-status');
+      var listEl = document.getElementById('log-items');
+      var emptyEl = document.getElementById('log-empty');
+      var entries = [];
+
+      dateInput.value = new Date().toISOString().slice(0, 10);
+
+      function setStatus(msg, isErr) {
+        statusEl.textContent = msg;
+        statusEl.className = isErr ? 'log-status is-err' : 'log-status';
+      }
+
+      function render() {
+        listEl.textContent = '';
+        emptyEl.hidden = entries.length > 0;
+        entries.forEach(function (entry, idx) {
+          var li = document.createElement('li');
+          li.className = 'log-item';
+
+          var top = document.createElement('div');
+          top.className = 'log-item-top';
+
+          var meta = document.createElement('div');
+          meta.className = 'log-item-meta';
+          if (entry.date) {
+            var d = document.createElement('span');
+            d.className = 'log-item-date';
+            d.textContent = entry.date;
+            meta.appendChild(d);
+          }
+          if (entry.title) {
+            var t = document.createElement('span');
+            t.className = 'log-item-title';
+            t.textContent = entry.title;
+            meta.appendChild(t);
+          }
+          top.appendChild(meta);
+
+          var btns = document.createElement('div');
+          btns.className = 'log-item-btns';
+          if (idx > 0) {
+            var up = document.createElement('button');
+            up.type = 'button';
+            up.className = 'log-btn log-btn-sm';
+            up.textContent = 'Up';
+            up.addEventListener('click', function () { move(idx, -1); });
+            btns.appendChild(up);
+          }
+          if (idx < entries.length - 1) {
+            var down = document.createElement('button');
+            down.type = 'button';
+            down.className = 'log-btn log-btn-sm';
+            down.textContent = 'Down';
+            down.addEventListener('click', function () { move(idx, 1); });
+            btns.appendChild(down);
+          }
+          var del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'log-btn log-btn-sm log-btn-danger';
+          del.textContent = 'Delete';
+          del.addEventListener('click', function () { remove(idx); });
+          btns.appendChild(del);
+          top.appendChild(btns);
+
+          li.appendChild(top);
+          if (entry.body) {
+            var p = document.createElement('p');
+            p.className = 'log-item-body';
+            p.textContent = entry.body;
+            li.appendChild(p);
+          }
+          listEl.appendChild(li);
+        });
+      }
+
+      function save(nextEntries, msg) {
+        setStatus('Saving...', false);
+        return fetch('/api/station-log', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextEntries)
+        }).then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        }).then(function (saved) {
+          entries = saved;
+          render();
+          setStatus(msg || 'Saved.', false);
+        }).catch(function (err) {
+          setStatus('Error: ' + err.message, true);
+        });
+      }
+
+      function move(idx, delta) {
+        var next = entries.slice();
+        var item = next.splice(idx, 1)[0];
+        next.splice(idx + delta, 0, item);
+        save(next, 'Reordered.');
+      }
+
+      function remove(idx) {
+        var next = entries.slice();
+        next.splice(idx, 1);
+        save(next, 'Removed.');
+      }
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var body = bodyInput.value.trim();
+        var title = titleInput.value.trim();
+        var date = dateInput.value.trim();
+        if (!body && !title) return;
+        var entry = {};
+        if (date) entry.date = date;
+        if (title) entry.title = title;
+        if (body) entry.body = body;
+        save([entry].concat(entries), 'Published.').then(function () {
+          titleInput.value = '';
+          bodyInput.value = '';
+        });
+      });
+
+      fetch('/api/station-log')
+        .then(function (res) { return res.ok ? res.json() : []; })
+        .then(function (data) {
+          entries = Array.isArray(data) ? data : [];
+          render();
+        })
+        .catch(function () { setStatus('Could not load Station Log.', true); });
+    })();
+  </script>
 </body>
 </html>

@@ -139,6 +139,13 @@ for the shared conventions, and obeys the *Documentation loop*.
   routes by `Host`; files are baked into the image, so edit `site/` →
   `make site-build` → `make site-check`. Public page rule: no LAN IPs, ports,
   keys or admin hostnames; links only to Plex + Overseerr.
+- **Station Log announcements:** stored at runtime in `config/site/station-log.json`
+  (gitignored, mounted at `/data` in `site`). Edit via the **Station Log**
+  editor on `admin.cooperstation.stream` (`GET`/`PUT /api/station-log`) or
+  directly in `config/site/station-log.json` (JSON array of
+  `{ "date": "YYYY-MM-DD", "title": "...", "body": "..." }`, newest first;
+  `[]` hides the section) — no `site` rebuild needed. Keep entries public-safe
+  (no LAN IPs, ports, keys, or admin hostnames).
 - Leave `site/assets/style.css` alone (uncommitted, owned by another thread)
   unless the task is about it.
 

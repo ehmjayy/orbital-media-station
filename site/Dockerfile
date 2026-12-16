@@ -9,7 +9,7 @@ FROM nginxinc/nginx-unprivileged:alpine
 COPY nginx.conf /etc/nginx/nginx.conf
 
 # Static files go to /site (read-only source of truth).
-COPY index.html admin.html favicon.svg robots.txt /site/
+COPY index.html admin.html favicon.svg robots.txt log_api.py /site/
 COPY assets/ /site/assets/
 
 # The entrypoint copies from /site into the two roots on every start, so edits
@@ -18,9 +18,10 @@ COPY assets/ /site/assets/
 # /srv must be writable by uid 101 (the entrypoint rebuilds the roots there).
 USER root
 COPY init.sh /docker-entrypoint.d/40-site-init.sh
-RUN chmod 0755 /docker-entrypoint.d/40-site-init.sh \
+RUN apk add --no-cache python3 \
+ && chmod 0755 /docker-entrypoint.d/40-site-init.sh \
  && rm -f /etc/nginx/conf.d/default.conf \
- && mkdir -p /srv && chown 101:101 /srv && chmod 0755 /srv
+ && mkdir -p /srv /data && chown 101:101 /srv /data && chmod 0755 /srv /data
 USER 101
 
 EXPOSE 8080

@@ -284,6 +284,8 @@ services:
       - advanced
     environment:
       - TZ=${TZ}
+    volumes:
+      - ${CONFIG_ROOT}/site:/data
     networks:
       - proxy
     restart: unless-stopped

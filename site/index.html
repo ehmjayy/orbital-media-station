@@ -9,6 +9,26 @@
   <meta name="theme-color" content="#050714">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/style.css">
+  <style>
+    .log-list { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .85rem; }
+    .log-entry + .log-entry { padding-top: .85rem; border-top: 1px solid rgba(255, 255, 255, .08); }
+    .log-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .65rem; margin-bottom: .2rem; }
+    .log-date { font-size: .75rem; font-weight: 600; letter-spacing: .04em; color: #a9bcc3; }
+    .log-title { font-size: .95rem; font-weight: 600; color: #f6faf9; }
+    .log-body { margin: 0; font-size: .9rem; color: #d6e7ea; white-space: pre-wrap; }
+    .log-toggle {
+      margin-top: .85rem; padding: .35rem .75rem; cursor: pointer;
+      border: 1px solid rgba(214, 231, 234, .22); border-radius: .45rem;
+      background: rgba(255, 255, 255, .06); color: #d6e7ea;
+      font: inherit; font-size: .8rem; font-weight: 600;
+    }
+    .log-toggle:hover, .log-toggle:focus-visible { background: rgba(255, 255, 255, .12); }
+    .links { margin-bottom: .9rem !important; }
+    .guide-wrap { margin-bottom: 2.75rem; }
+    .guide-btn { width: 100%; text-align: left; cursor: pointer; font: inherit; }
+    .guide-wrap .guide { margin-top: .9rem; }
+    .guide[hidden] { display: none !important; }
+  </style>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -18,7 +38,7 @@
 
   <main id="main" class="stage">
     <header class="nameplate">
-      <p class="eyebrow">Station log</p>
+      <p class="eyebrow">Welcome to</p>
       <h1>Cooper&nbsp;Station</h1>
       <p class="status">
         <span class="dot" role="img" aria-label="Online"></span>
@@ -38,31 +58,39 @@
       </a>
     </section>
 
-    <section class="note" id="note" hidden>
-      <h2>Captain's note</h2>
-      <p></p>
-    </section>
+    <div class="guide-wrap">
+      <button type="button" class="btn guide-btn" id="guide-toggle" aria-expanded="false" aria-controls="guide">
+        <span class="btn-label">First time aboard?</span>
+        <span class="btn-hint">Quick setup &amp; streaming tips</span>
+      </button>
 
-    <section class="guide" aria-labelledby="guide-heading">
-      <h2 id="guide-heading">First time aboard?</h2>
-      <ol class="steps">
-        <li>
-          <h3>Open Plex</h3>
-          <p>Use the <em>Watch on Plex</em> button. If it asks you to sign in, use the Plex account you were invited with &mdash; the server should appear under <em>More&nbsp;&rarr;&nbsp;Cooper&nbsp;Station</em> once the invitation is accepted.</p>
-        </li>
-        <li>
-          <h3>Use the right device</h3>
-          <p>There are apps for phones, smart TVs and consoles. On a computer the web player is enough; for 4K or subtitles the app is usually smoother.</p>
-        </li>
-        <li>
-          <h3>Ask for anything missing</h3>
-          <p>The <em>Request something</em> button opens Overseerr. Search for a title, pick the right one, and send the request. It shows up as <em>Processing</em> until it lands in the library &mdash; usually within the day, sometimes sooner.</p>
-        </li>
-        <li>
-          <h3>Streaming tips</h3>
-          <p>Pick the quality the server has rather than forcing "Original" on a slow connection &mdash; it will transcode and buffer less. Captions are available on most titles; if one is missing, it can usually be fetched.</p>
-        </li>
-      </ol>
+      <section class="guide" id="guide" hidden aria-labelledby="guide-heading">
+        <h2 id="guide-heading">First time aboard?</h2>
+        <ol class="steps">
+          <li>
+            <h3>Open Plex</h3>
+            <p>Use the <em>Watch on Plex</em> button. If it asks you to sign in, use the Plex account you were invited with &mdash; the server should appear under <em>More&nbsp;&rarr;&nbsp;Cooper&nbsp;Station</em> once the invitation is accepted.</p>
+          </li>
+          <li>
+            <h3>Use the right device</h3>
+            <p>There are apps for phones, smart TVs and consoles. On a computer the web player is enough; for 4K or subtitles the app is usually smoother.</p>
+          </li>
+          <li>
+            <h3>Ask for anything missing</h3>
+            <p>The <em>Request something</em> button opens Overseerr. Search for a title, pick the right one, and send the request. It shows up as <em>Processing</em> until it lands in the library &mdash; usually within the day, sometimes sooner.</p>
+          </li>
+          <li>
+            <h3>Streaming tips</h3>
+            <p>Pick the quality the server has rather than forcing "Original" on a slow connection &mdash; it will transcode and buffer less. Captions are available on most titles; if one is missing, it can usually be fetched.</p>
+          </li>
+        </ol>
+      </section>
+    </div>
+
+    <section class="note" id="station-log" hidden aria-labelledby="station-log-heading">
+      <h2 id="station-log-heading">Station Log</h2>
+      <ul class="log-list" id="station-log-entries"></ul>
+      <button type="button" class="log-toggle" id="station-log-toggle" hidden aria-expanded="false"></button>
     </section>
 
     <footer>
@@ -78,6 +106,79 @@
         (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
       document.getElementById('plex-link').href = 'https://watch.plex.tv/';
     }
+
+    // Toggle the "First time aboard?" guide.
+    var guideToggle = document.getElementById('guide-toggle');
+    var guideSection = document.getElementById('guide');
+    guideToggle.addEventListener('click', function () {
+      var open = guideSection.hidden;
+      guideSection.hidden = !open;
+      guideToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+
+    // Load Station Log announcements from site/assets/station-log.json.
+    // Shows the top 3 by default with an expand toggle when there are more.
+    fetch('assets/station-log.json', { cache: 'no-store' })
+      .then(function (res) { return res.ok ? res.json() : []; })
+      .then(function (entries) {
+        if (!Array.isArray(entries) || entries.length === 0) return;
+        var valid = entries.filter(function (e) { return e && (e.title || e.body); });
+        if (valid.length === 0) return;
+
+        var list = document.getElementById('station-log-entries');
+        var section = document.getElementById('station-log');
+        var toggle = document.getElementById('station-log-toggle');
+        var expanded = false;
+
+        function renderLog() {
+          list.textContent = '';
+          var visible = expanded ? valid : valid.slice(0, 3);
+          visible.forEach(function (entry) {
+            var li = document.createElement('li');
+            li.className = 'log-entry';
+            if (entry.date || entry.title) {
+              var header = document.createElement('div');
+              header.className = 'log-header';
+              if (entry.date) {
+                var dateEl = document.createElement('time');
+                dateEl.className = 'log-date';
+                dateEl.dateTime = entry.date;
+                dateEl.textContent = entry.date;
+                header.appendChild(dateEl);
+              }
+              if (entry.title) {
+                var titleEl = document.createElement('span');
+                titleEl.className = 'log-title';
+                titleEl.textContent = entry.title;
+                header.appendChild(titleEl);
+              }
+              li.appendChild(header);
+            }
+            if (entry.body) {
+              var bodyEl = document.createElement('p');
+              bodyEl.className = 'log-body';
+              bodyEl.textContent = entry.body;
+              li.appendChild(bodyEl);
+            }
+            list.appendChild(li);
+          });
+
+          if (valid.length > 3) {
+            toggle.hidden = false;
+            toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            toggle.textContent = expanded ? 'Show fewer' : 'Show all (' + valid.length + ')';
+          }
+        }
+
+        toggle.addEventListener('click', function () {
+          expanded = !expanded;
+          renderLog();
+        });
+
+        renderLog();
+        section.hidden = false;
+      })
+      .catch(function () {});
   </script>
 </body>
 </html>
