@@ -54,7 +54,7 @@ Concise record of the choices that shape the stack today. Git history has the bl
 - **What happened:** after the SpaceTrekk restyle, returning visitors still saw the old stylesheet although the image had the new file (`4189fe3`). A browser-held pre-restyle ETag/Last-Modified got a 304 whose body came from the old build, and Cloudflare served the old asset `public, max-age=14400` regardless of nginx.
 - **Fix (`ac04f58`):** `site/nginx.conf` sets `etag off; if_modified_since off;` — files are served unconditionally with `Cache-Control` deciding freshness. Verified: stale validators → 200 + new bytes.
 - **Also:** the stylesheet has zero `var()` in declarations and no `@layer`/nesting (plain hex/rgba with fallbacks; `:root` tokens kept) — `4a7393b`, because the integrated browser rendered old rules that weren't in the file (viewer-layer artifact; still, plain CSS is safer). Starfield is ~30 `box-shadow` dots on pseudo-elements (`320cb03`); `repeating-gradient` tiles paint nothing in the embedded browser.
-- **Left open:** Cloudflare's cache TTL for `/assets/*` is a dashboard setting (not in the repo) — purge or wait out the TTL.
+- **Left open:** Cloudflare's cache TTL for `/assets/*` is a dashboard setting (not in the repo) — purge or wait out the TTL. (Mitigated 2026-12-16: `site/init.sh` now stamps `assets/style.css?v=<sha256>` in the served HTML on start so Cloudflare never serves a stale cached stylesheet for an updated `style.css`.)
 
 ### Bazarr `enabled_providers` nested-list bug (2026-12-15, `0d19529`)
 
