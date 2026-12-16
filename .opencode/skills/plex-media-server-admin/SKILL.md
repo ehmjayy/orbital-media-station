@@ -259,7 +259,14 @@ apply the Documentation loop for anything they fix).
 - **Ask before anything destructive:** volume/DB deletes, legacy dirs, user
   data, media reorganisation, storage cleanup, `prune`.
 
-## Layout
+## Layout & visibility
 
-`.opencode/skills/plex-media-server-admin/SKILL.md` — this file only (no
-`references/` or scripts yet; the docs and `scripts/` are the reference).
+`.opencode/skills/plex-media-server-admin/SKILL.md` — the repo copy (source for
+docs links and review). Agent harnesses load skills from the canonical user
+store `~/.agents/skills/plex-media-server-admin/SKILL.md` (same file, copied /
+synced); repo-local `.opencode/skills/` alone is not scanned by Antigravity or
+by OpenCode sessions started outside the repo. `scripts/` beside this file
+holds the skill-management helpers (`detect-frameworks.ps1`,
+`verify-skill.ps1`, `sync-skills.ps1`) from the
+`agent-skill-manager` meta skill. `references/` and the host repo's `docs/` are
+the reference.
