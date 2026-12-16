@@ -20,7 +20,7 @@
 
 .EXAMPLE
   .\scripts\set-cloudflare-tunnel-token.ps1
-  .\scripts\set-cloudflare-tunnel-token.ps1 -Target secret
+  # tokens always go to .env.secrets (gitignored); .env.config is tracked
 #>
 [CmdletBinding()]
 param(
@@ -33,7 +33,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 if (-not $EnvFile) {
-    $EnvFile = if ($Target -eq 'secret') { Join-Path $repoRoot '.env.secrets' } else { Join-Path $repoRoot '.env.config' }
+    $EnvFile = if ($Target -eq 'secret') { Join-Path $repoRoot '.env.secrets' } else { throw 'Tunnel tokens are secrets: use -Target secret (or just run this with no arguments). Writing them to .env.config, which is committed, would publish the token.' }
 }
 
 if (-not (Test-Path -LiteralPath $EnvFile)) {

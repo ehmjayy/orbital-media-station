@@ -30,7 +30,7 @@
 
 **Container:** `cloudflared` (`cloudflare/cloudflared:latest`, `advanced` profile, `proxy` network). Outbound-only connection to Cloudflare's edge, so there is nothing to scan from outside.
 
-- **Token**: `CLOUDFLARE_TUNNEL_TOKEN` — treated as a secret. Store it with `scripts\set-cloudflare-tunnel-token.ps1` (hidden input; writes `.env.config`, or `.env.secrets` with `-Target secret`). `make check` prints *which file* holds it, never the value. `make tunnel-up` refuses to start without it.
+- **Token**: `CLOUDFLARE_TUNNEL_TOKEN` - a secret. Store it with `scripts\set-cloudflare-tunnel-token.ps1` (hidden input; writes `.env.secrets`, which is gitignored). `make check` confirms presence, never the value. `make tunnel-up` refuses to start without it.
 - **Routes**: the tunnel created in the dashboard is **remotely managed** — routes live in *Zero Trust → Networks → Tunnels → Public Hostnames*. [`site/tunnel/config.yml`](../site/tunnel/config.yml) is the reference copy of the same routes for a locally-managed tunnel.
 - **Origins are container names** on the `proxy` network (`site:8080`, `overseerr:5055`); nothing is published on the host.
 - **Status checks**: tunnel *Healthy* in the dashboard; `docker logs cloudflared`; `https://cooperstation.stream` from a private window.
