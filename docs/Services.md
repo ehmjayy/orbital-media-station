@@ -24,7 +24,7 @@ One section per container in `docker-compose.yml`. Everything here was checked a
 | `localhost:81` | `npm:81` | Nginx Proxy Manager admin |
 | `localhost:80`, `:443` | `npm:80`, `:443` | NPM proxy ports (LAN only; no proxy hosts configured for the tunnel) |
 
-`site` (8080) and nothing else are reachable only on the `proxy` network. `cloudflared`, `buildarr`, `bazarr-config`, `tdarr` (8265/8266) publish no host ports.
+`site` (port 8080) is reachable only on the `proxy` network. `cloudflared`, `buildarr`, `bazarr-config` publish no host ports at all; `tdarr` publishes 8265/8266 when it runs (paused — ports not bound today).
 
 ---
 
@@ -42,7 +42,7 @@ One section per container in `docker-compose.yml`. Everything here was checked a
 | Health | Docker healthcheck = `/gluetun-entrypoint healthcheck` every 60 s (3 retries, 60 s start period) → `docker inspect -f '{{.State.Health.Status}}' vpn` must be `healthy` |
 | Live facts | Connected via OpenVPN; exit country `CH` (Switzerland) at last check |
 
-**Not wired (cosmetic):** `VPN_ENABLED`, `VPN_DNS`, `VPN_PORT`, `VPN_KILL_SWITCH` are in `.env.config` and validated by `make check`, but `docker-compose.yml` does not pass them to Gluetun. The effective behaviour is: provider `nordvpn`, type `openvpn`, built-in firewall (kill switch always on in Gluetun), DNS from the VPN provider. Do not "fix" a VPN problem by editing those three keys — change the compose environment instead.
+**Not wired (cosmetic):** `VPN_ENABLED`, `VPN_DNS`, `VPN_PORT`, `VPN_KILL_SWITCH` are in `.env.config` and validated by `make check`, but `docker-compose.yml` does not pass them to Gluetun. The effective behaviour is: provider `nordvpn`, type `openvpn`, built-in firewall (kill switch always on in Gluetun), DNS from the VPN provider. Do not "fix" a VPN problem by editing those keys — change the compose environment instead.
 
 Changing provider/protocol, credentials, or the kill switch: see [Configuration § VPN](Configuration.md#vpn-gluetun). Verification steps: [Troubleshooting § VPN](Troubleshooting.md#vpn-qbittorrent-downloads).
 
@@ -77,7 +77,7 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 | Logs | `config/plex/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log` |
 | Access | `http://localhost:32400/web` on the LAN; `https://app.plex.tv/desktop` from anywhere |
 
-`:/config` is owned by the Plex account; back it up as a whole (see [Maintenance § Backups](Maintenance.md#backups)). Do not edit `Preferences.xml` while Plex is running.
+`/config` holds the Plex state (DB, metadata, preferences); back it up as a whole (see [Maintenance § Backups](Maintenance.md#backups)). Do not edit `Preferences.xml` while Plex is running.
 
 ### `radarr` — movies
 
