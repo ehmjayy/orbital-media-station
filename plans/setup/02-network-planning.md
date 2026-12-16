@@ -14,11 +14,10 @@ This document details the network planning required before deploying the stack, 
 ## Detailed Implementation Steps
 
 1.  **VPN Requirement Verification** [COMPLETE]
-    *   **Provider Selection:** NordVPN (Files present in `vpn/`).
-    *   **Configuration Files:**
-        *   `vpn/config/nordvpn.ovpn` is present.
-    *   **Credentials:**
-        *   `vpn/credentials/nordvpn.auth` is present.
+    *   **Provider Selection:** IVPN, WireGuard (switched from NordVPN on 2026-12-16; user choice).
+    *   **Configuration:** no provider config files on disk — Gluetun reads the provider from env: `VPN_PROVIDER=ivpn`, `VPN_PROTOCOL=wireguard`, `SERVER_CITIES=Zurich` in compose, keys in `.env.secrets` (see [Configuration § VPN](../../docs/Configuration.md#vpn-gluetun)).
+    *   **Credentials:** `WIREGUARD_PRIVATE_KEY`, `WIREGUARD_ADDRESSES`, `WIREGUARD_PRESHARED_KEY` in `.env.secrets` only. No port forwarding is available with IVPN (accepted: downloads outgoing-only).
+    *   *Superseded:* the original pre-deployment check looked for vendor files in `vpn/` (`nordvpn.ovpn`, `nordvpn.auth`); they were never used by Gluetun and are not present.
     *   Update the status of this sub-step to `[COMPLETE]`.
 
 2.  **Domain Name Strategy** [COMPLETE]

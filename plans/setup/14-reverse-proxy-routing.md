@@ -27,7 +27,7 @@
 
 **Hard rule:** the public page never contains LAN IPs, ports, API keys or admin hostnames. The only public links are `https://app.plex.tv/desktop` and `https://overseerr.cooperstation.stream`.
 
-**Do not touch in this step:** the VPN provider (gluetun / qBittorrent). An IVPN switch is planned separately.
+**Do not touch in this step:** the VPN provider (gluetun / qBittorrent). (The separate IVPN switch landed 2026-12-16 - see [Configuration § VPN](../../docs/Configuration.md#vpn-gluetun).)
 
 ## What is already in the repo (built and verified)
 

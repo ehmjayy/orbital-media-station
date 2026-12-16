@@ -49,14 +49,16 @@ This document details the configuration of the environment variables that contro
     *   Update the status of this sub-step to `[COMPLETE]`.
 
 5.  **Configure VPN Credentials** [COMPLETE]
-    *   **VPN_PROVIDER:** (e.g., `airvpn`, `custom`, `wireguard`, `nordvpn`) in `.env.config`.
-    *   **OPENVPN_USER / OPENVPN_PASSWORD:** NordVPN service credentials (for OpenVPN) in `.env.secrets`.
+    *   **VPN_PROVIDER:** provider id Gluetun understands (e.g., `ivpn`, `nordvpn`, `airvpn`, `custom`) in `.env.config`.
+    *   **WireGuard credentials (IVPN, current):** `WIREGUARD_PRIVATE_KEY`, `WIREGUARD_ADDRESSES`, `WIREGUARD_PRESHARED_KEY` in `.env.secrets` — from one `.conf` made in the IVPN account area's WireGuard Configuration file generator.
     *   *Crucial:* Ensure `VPN_ENABLED=true` or equivalent profile activation is planned in `.env.config`.
     *   **Current Values:**
-        *   `VPN_PROVIDER=nordvpn`
+        *   `VPN_PROVIDER=ivpn`
         *   `VPN_PROTOCOL=wireguard`
         *   `VPN_ENABLED=true`
-    *   **Agent Instructions:** Prompt user for either NordVPN access token (WireGuard flow) or service credentials (`OPENVPN_USER` / `OPENVPN_PASSWORD` for OpenVPN/gluetun), depending on chosen protocol.
+        *   `VPN_DNS=` (empty — Gluetun's own DNS-over-TLS resolver)
+    *   **Agent Instructions:** ask the user for their own VPN credentials (never invent them, never paste them in chat); `WIREGUARD_*` for IVPN (WireGuard), `OPENVPN_USER` / `OPENVPN_PASSWORD` only for a NordVPN OpenVPN fallback.
+    *   *Superseded (initial):* `VPN_PROVIDER=nordvpn` with `OPENVPN_USER` / `OPENVPN_PASSWORD`; those two keys remain in `.env.secrets` as a dormant fallback.
     *   Update the status of this sub-step to `[COMPLETE]` once real credentials are provided.
 
 6.  **Configure Domain** [COMPLETE]
@@ -73,7 +75,7 @@ This document details the configuration of the environment variables that contro
     *   Once all preceding steps in this document are `[COMPLETE]`:
     *   Update `docs/Configuration.md` with any new environment variable keys or default values used.
     *   Updated `docs/Configuration.md` with:
-        *   NordVPN WireGuard configuration
+        *   VPN provider: IVPN WireGuard (after the 2026-12-16 switch; initially NordVPN)
         *   Windows absolute paths
         *   Mountain Time timezone
         *   cooperstation.stream domain
@@ -92,7 +94,7 @@ This document details the configuration of the environment variables that contro
 - ✅ Paths configured (Windows absolute paths)
 - ✅ PUID/PGID set (1000/1000)
 - ✅ Timezone confirmed (America/Denver)
-- ✅ VPN credentials configured (NordVPN with WireGuard)
+- ✅ VPN credentials configured (IVPN WireGuard since 2026-12-16; initially NordVPN)
 - ✅ Domain and email configured (cooperstation.stream)
 - ✅ Documentation updated
 - ℹ️ Plex claim token moved to Step 7 (to be configured immediately before deployment)
