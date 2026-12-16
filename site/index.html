@@ -109,46 +109,14 @@
     </footer>
   </main>
   <script>
-    (function () {
-      var plexLink = document.getElementById('plex-link');
-      if (!plexLink) return;
-      // On phones/tablets, app.plex.tv/desktop stays in the mobile browser (no
-      // Universal Link / App Link manifest). watch.plex.tv is registered for
-      // iOS Universal Links and Android App Links, so tapping it opens the
-      // native Plex app when installed and falls back to the web otherwise.
-      if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-          (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
-        plexLink.href = 'https://watch.plex.tv/';
-        return;
-      }
-      // On desktop, try opening the native Plex app via plex:// and fall back
-      // to app.plex.tv/desktop if the browser stays focused.
-      plexLink.addEventListener('click', function (e) {
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-        e.preventDefault();
-        var fallbackUrl = plexLink.href;
-        var timer = setTimeout(function () {
-          cleanup();
-          window.location.href = fallbackUrl;
-        }, 1500);
-        function cancelFallback() {
-          clearTimeout(timer);
-          cleanup();
-        }
-        function onVisibility() {
-          if (document.hidden) cancelFallback();
-        }
-        function cleanup() {
-          window.removeEventListener('blur', cancelFallback);
-          window.removeEventListener('pagehide', cancelFallback);
-          document.removeEventListener('visibilitychange', onVisibility);
-        }
-        window.addEventListener('blur', cancelFallback);
-        window.addEventListener('pagehide', cancelFallback);
-        document.addEventListener('visibilitychange', onVisibility);
-        window.location.href = 'plex://';
-      });
-    })();
+    // On phones/tablets, app.plex.tv/desktop stays in the mobile browser (no
+    // Universal Link / App Link manifest). watch.plex.tv is registered for
+    // iOS Universal Links and Android App Links, so tapping it opens the
+    // native Plex app when installed and falls back to the web otherwise.
+    if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
+      document.getElementById('plex-link').href = 'https://watch.plex.tv/';
+    }
 
     // Live public status indicator (/api/status: Plex + Overseerr only, no internal details).
     (function () {
