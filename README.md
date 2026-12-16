@@ -83,7 +83,8 @@ Anytime you reference your media folder in a container you want the path to look
 ## Agent skill: Plex Media Server administration
 
 Coding agents working in this repo should load
-[`.opencode/skills/plex-media-server-admin/SKILL.md`](.opencode/skills/plex-media-server-admin/SKILL.md).
+[`.opencode/skills/plex-admin/SKILL.md`](.opencode/skills/plex-admin/SKILL.md)
+(also installed at `~/.agents/skills/plex-admin/SKILL.md`).
 It is the parent/umbrella skill of a future skills family and a short router to
 the `docs/` source of truth (the [docs index](docs/README.md): architecture,
 configuration, networking, maintenance, health watch-list, troubleshooting); it
@@ -91,8 +92,9 @@ holds no runbooks and no secrets. Its "Administration areas" subsections are the
 natural split points for child skills (e.g. `plex-admin-stack`,
 `plex-admin-networking`, `plex-admin-media-stack`, `plex-admin-storage`,
 `plex-admin-users`, `plex-admin-site`, `plex-admin-maintenance`) that live under
-`.opencode/skills/<name>/SKILL.md` and inherit the parent's shared conventions,
-golden rules and **documentation loop** instead of duplicating them. Any admin
+`.opencode/skills/<name>/SKILL.md` (and `~/.agents/skills/<name>/`) and inherit
+the parent's shared conventions, golden rules and **documentation loop** instead
+of duplicating them. Any admin
 skill keeps `docs/` current: behaviour changes update the affected `docs/` page
 in the same commit or an adjacent commit of the same push (see the skill's
 "Documentation loop" table). When a doc is added, renamed or deleted, adjust the

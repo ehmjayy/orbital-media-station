@@ -1,5 +1,5 @@
 ---
-name: plex-media-server-admin
+name: plex-admin
 description: Administer the Cooper Station Plex stack on the Endurance host (repo C:\plex-server\ultimate-plex-stack). Use for any task touching Plex, Radarr, Sonarr, Prowlarr, Bazarr, Overseerr, qBittorrent, Gluetun/VPN (IVPN WireGuard), Buildarr, the Cloudflare Tunnel/Access edge, the landing/admin site, Docker Compose profiles, the Makefile, the docs/ source of truth, or the .env.config / .env.secrets files of this repo. Do NOT use for unrelated Docker projects, other Plex servers, or the inactive legacy folders in C:\plex-server (htpc-download-box, stardarr, New folder).
 ---
 
@@ -11,11 +11,11 @@ in the repo root (`C:\plex-server\ultimate-plex-stack`) before acting, and keep
 it current after any behaviour change (see *Documentation loop* below). If this
 skill and `docs/` disagree, `docs/` wins (and fix the skill).
 
-Entry point: [docs/README.md](../../../docs/README.md) (task-oriented index) ·
-[docs/Architecture.md](../../../docs/Architecture.md) ·
-[docs/Services.md](../../../docs/Services.md) (per-container reference) ·
-[docs/Command-Reference.md](../../../docs/Command-Reference.md) (make targets,
-scripts, copy-paste PowerShell) · [docs/Specs.md](../../../docs/Specs.md)
+Entry point: [docs/README.md](C:/plex-server/ultimate-plex-stack/docs/README.md) (task-oriented index) ·
+[docs/Architecture.md](C:/plex-server/ultimate-plex-stack/docs/Architecture.md) ·
+[docs/Services.md](C:/plex-server/ultimate-plex-stack/docs/Services.md) (per-container reference) ·
+[docs/Command-Reference.md](C:/plex-server/ultimate-plex-stack/docs/Command-Reference.md) (make targets,
+scripts, copy-paste PowerShell) · [docs/Specs.md](C:/plex-server/ultimate-plex-stack/docs/Specs.md)
 (legacy index kept for links from `plans/`).
 
 ## Server at a glance
@@ -37,9 +37,9 @@ scripts, copy-paste PowerShell) · [docs/Specs.md](../../../docs/Specs.md)
 - **Data** `MEDIA_ROOT`, `DOWNLOAD_ROOT`, `CONFIG_ROOT` = repo subfolders
   (`media/`, `downloads/`, `config/`). Phase 5 (move media to `D:` or NAS
   `Gargantua`) not started.
-- Topology & data flow: [docs/Architecture.md](../../../docs/Architecture.md) ·
-  naming: [plans/NAMING.md](../../../plans/NAMING.md) ·
-  roadmap (history): [plans/setup/00-SETUP.md](../../../plans/setup/00-SETUP.md).
+- Topology & data flow: [docs/Architecture.md](C:/plex-server/ultimate-plex-stack/docs/Architecture.md) ·
+  naming: [plans/NAMING.md](C:/plex-server/ultimate-plex-stack/plans/NAMING.md) ·
+  roadmap (history): [plans/setup/00-SETUP.md](C:/plex-server/ultimate-plex-stack/plans/setup/00-SETUP.md).
 
 ## Administration areas (one subsection per future child skill)
 
@@ -48,10 +48,10 @@ Each area lists its docs and first-line commands. A child skill (see
 for the shared conventions, and obeys the *Documentation loop*.
 
 ### 1. Stack, containers & health — `plex-admin-stack`
-- Docs: [docs/Command-Reference.md](../../../docs/Command-Reference.md) ·
-  [docs/Configuration.md](../../../docs/Configuration.md) §Docker Compose
-  profiles · [docs/Health-Watch-List.md](../../../docs/Health-Watch-List.md) ·
-  [docs/Troubleshooting.md](../../../docs/Troubleshooting.md).
+- Docs: [docs/Command-Reference.md](C:/plex-server/ultimate-plex-stack/docs/Command-Reference.md) ·
+  [docs/Configuration.md](C:/plex-server/ultimate-plex-stack/docs/Configuration.md) §Docker Compose
+  profiles · [docs/Health-Watch-List.md](C:/plex-server/ultimate-plex-stack/docs/Health-Watch-List.md) ·
+  [docs/Troubleshooting.md](C:/plex-server/ultimate-plex-stack/docs/Troubleshooting.md).
 - `make check` (env files complete, values never printed) · `make up-d` /
   `make down` (core only) · `make logs` or `docker logs <container>` ·
   `make buildarr-apply` (fallback: `docker compose --env-file .env.config
@@ -61,11 +61,11 @@ for the shared conventions, and obeys the *Documentation loop*.
   service. Never `docker compose down` the whole stack, never `make clean`.
 
 ### 2. Networking, remote access & Cloudflare — `plex-admin-networking`
-- Docs: [docs/Networking.md](../../../docs/Networking.md) (public surface,
-  tunnel, Access, VPN + kill switch) · [docs/Configuration.md](../../../docs/Configuration.md)
-  §VPN (Gluetun) / §Switching provider · [docs/Maintenance.md](../../../docs/Maintenance.md)
+- Docs: [docs/Networking.md](C:/plex-server/ultimate-plex-stack/docs/Networking.md) (public surface,
+  tunnel, Access, VPN + kill switch) · [docs/Configuration.md](C:/plex-server/ultimate-plex-stack/docs/Configuration.md)
+  §VPN (Gluetun) / §Switching provider · [docs/Maintenance.md](C:/plex-server/ultimate-plex-stack/docs/Maintenance.md)
   §Secret rotation (Cloudflare Tunnel token, IVPN keys) ·
-  [docs/Services.md](../../../docs/Services.md) (`cloudflared`, `vpn`, `npm`).
+  [docs/Services.md](C:/plex-server/ultimate-plex-stack/docs/Services.md) (`cloudflared`, `vpn`, `npm`).
 - `make tunnel-up` (the only way to (re)start `cloudflared`; recreates +
   verifies) · `make tunnel-check` (read-only) ·
   `.\scripts\set-cloudflare-tunnel-token.ps1` (token → `.env.secrets` only).
@@ -91,11 +91,11 @@ for the shared conventions, and obeys the *Documentation loop*.
   landing page.
 
 ### 3. Media stack: Arrs, Bazarr, Overseerr, Buildarr — `plex-admin-media-stack`
-- Docs: [docs/Services.md](../../../docs/Services.md) ·
-  [docs/Configuration.md](../../../docs/Configuration.md) §Source of truth by
+- Docs: [docs/Services.md](C:/plex-server/ultimate-plex-stack/docs/Services.md) ·
+  [docs/Configuration.md](C:/plex-server/ultimate-plex-stack/docs/Configuration.md) §Source of truth by
   service / §Automation-as-code ·
-  [docs/Troubleshooting.md](../../../docs/Troubleshooting.md) §Known API quirks
-  + §End-to-end verification · [docs/Health-Watch-List.md](../../../docs/Health-Watch-List.md).
+  [docs/Troubleshooting.md](C:/plex-server/ultimate-plex-stack/docs/Troubleshooting.md) §Known API quirks
+  + §End-to-end verification · [docs/Health-Watch-List.md](C:/plex-server/ultimate-plex-stack/docs/Health-Watch-List.md).
 - Change config at its source of truth: `buildarr.yml` → `make buildarr-apply`
   (never the Arr UI); Bazarr → `bazarr-apply`; Overseerr policy →
   `.\scripts\overseerr-user-policy.ps1` (`-WhatIf` first); NPM/Plex/Overseerr
@@ -108,10 +108,10 @@ for the shared conventions, and obeys the *Documentation loop*.
   the fallback); real subtitle download not yet proven; notifications deferred.
 
 ### 4. Storage & retention — `plex-admin-storage`
-- Docs: [docs/Storage.md](../../../docs/Storage.md) ·
-  [docs/Storage-Management.md](../../../docs/Storage-Management.md) (research,
-  decision pending) · [docs/Maintenance.md](../../../docs/Maintenance.md)
-  §Regular small jobs / §Stale TV purge · [docs/Health-Watch-List.md](../../../docs/Health-Watch-List.md)
+- Docs: [docs/Storage.md](C:/plex-server/ultimate-plex-stack/docs/Storage.md) ·
+  [docs/Storage-Management.md](C:/plex-server/ultimate-plex-stack/docs/Storage-Management.md) (research,
+  decision pending) · [docs/Maintenance.md](C:/plex-server/ultimate-plex-stack/docs/Maintenance.md)
+  §Regular small jobs / §Stale TV purge · [docs/Health-Watch-List.md](C:/plex-server/ultimate-plex-stack/docs/Health-Watch-List.md)
   §Monthly.
 - Watch disk: > 15 % free on C:; `docker system df`; `downloads/`,
   `config/plex/` growth. Never `docker system prune -a --volumes` (kills the
@@ -120,9 +120,9 @@ for the shared conventions, and obeys the *Documentation loop*.
   a backup first, no schedule unless the user asks.
 
 ### 5. Users & access — `plex-admin-users`
-- Docs: [docs/User-Management.md](../../../docs/User-Management.md) ·
-  [docs/Networking.md](../../../docs/Networking.md) §Cloudflare Access ·
-  [docs/Services.md](../../../docs/Services.md) (overseerr, plex).
+- Docs: [docs/User-Management.md](C:/plex-server/ultimate-plex-stack/docs/User-Management.md) ·
+  [docs/Networking.md](C:/plex-server/ultimate-plex-stack/docs/Networking.md) §Cloudflare Access ·
+  [docs/Services.md](C:/plex-server/ultimate-plex-stack/docs/Services.md) (overseerr, plex).
 - Plex is the identity source; Overseerr auto-provisions on first Plex sign-in.
   Defaults: permissions `288` (request + auto-approve), 10 movies / 5 seasons
   per 7 days. Invite: share in Plex → friend signs in at Overseerr. Removal is
@@ -131,8 +131,8 @@ for the shared conventions, and obeys the *Documentation loop*.
   `.\scripts\set-plex-admin-token.ps1` / `set-plex-local-token.ps1`.
 
 ### 6. Landing / admin site — `plex-admin-site`
-- Docs: [docs/Networking.md](../../../docs/Networking.md) §Landing page and
-  admin page (`site/`) · [docs/Services.md](../../../docs/Services.md) (site).
+- Docs: [docs/Networking.md](C:/plex-server/ultimate-plex-stack/docs/Networking.md) §Landing page and
+  admin page (`site/`) · [docs/Services.md](C:/plex-server/ultimate-plex-stack/docs/Services.md) (site).
 - `site/index.html` public, `site/admin.html` behind Access, `site/nginx.conf`
   routes by `Host`; files are baked into the image, so edit `site/` →
   `make site-build` → `make site-check`. Public page rule: no LAN IPs, ports,
@@ -141,10 +141,10 @@ for the shared conventions, and obeys the *Documentation loop*.
   unless the task is about it.
 
 ### 7. Maintenance, backups & secret rotation — `plex-admin-maintenance`
-- Docs: [docs/Maintenance.md](../../../docs/Maintenance.md) (backups, updates,
+- Docs: [docs/Maintenance.md](C:/plex-server/ultimate-plex-stack/docs/Maintenance.md) (backups, updates,
   restart one service, logs, secret rotation, secret hygiene, regular small
-  jobs) · [docs/Decision-Log.md](../../../docs/Decision-Log.md) ·
-  [docs/Future.md](../../../docs/Future.md).
+  jobs) · [docs/Decision-Log.md](C:/plex-server/ultimate-plex-stack/docs/Decision-Log.md) ·
+  [docs/Future.md](C:/plex-server/ultimate-plex-stack/docs/Future.md).
 - Updates are manual and explicit; back up before major updates; rotate the
   tunnel token via `set-cloudflare-tunnel-token.ps1` then `make tunnel-up`;
   rotate IVPN keys per Configuration §Switching provider (recreate `vpn`, then
@@ -154,7 +154,7 @@ for the shared conventions, and obeys the *Documentation loop*.
 
 This is the "things to watch for and check" checklist; the full weekly/monthly
 list and open watch items are in
-[docs/Health-Watch-List.md](../../../docs/Health-Watch-List.md). Top items
+[docs/Health-Watch-List.md](C:/plex-server/ultimate-plex-stack/docs/Health-Watch-List.md). Top items
 (also the basis for a scheduled health-maintenance agent):
 
 1. `make check` passes (env files complete, token in `.env.secrets` only).
@@ -193,18 +193,18 @@ resolved. Update whichever of these are affected (map: doc → what it holds):
 
 | Doc | Update when… |
 |---|---|
-| [Architecture.md](../../../docs/Architecture.md) | containers/profiles/edge/flow/VPN or anything "not here" changes |
-| [Services.md](../../../docs/Services.md) | a container's image, ports, volumes, env, config source or login changes |
-| [Configuration.md](../../../docs/Configuration.md) | env keys, source-of-truth wiring, automation scripts, VPN settings change |
-| [Networking.md](../../../docs/Networking.md) | routes, DNS, Access, tunnel, VPN, kill switch, NPM change |
-| [Storage.md](../../../docs/Storage.md) | paths, mounts, backups, NAS migration change |
-| [Maintenance.md](../../../docs/Maintenance.md) | backup/update/restart/rotation/small-job procedures change |
-| [Troubleshooting.md](../../../docs/Troubleshooting.md) | a new symptom/quirk is found or fixed |
-| [Decision-Log.md](../../../docs/Decision-Log.md) | a decision, incident or lesson — **dated entry: what, why, commit** |
-| [Health-Watch-List.md](../../../docs/Health-Watch-List.md) | a check changes, a watch item opens or is resolved |
-| [User-Management.md](../../../docs/User-Management.md) | policy, onboarding, overrides or removal change |
-| [Command-Reference.md](../../../docs/Command-Reference.md) | a make target, script or diagnostic changes |
-| [README.md](../../../docs/README.md) | a doc is added, renamed or deleted (index stays accurate) |
+| [Architecture.md](C:/plex-server/ultimate-plex-stack/docs/Architecture.md) | containers/profiles/edge/flow/VPN or anything "not here" changes |
+| [Services.md](C:/plex-server/ultimate-plex-stack/docs/Services.md) | a container's image, ports, volumes, env, config source or login changes |
+| [Configuration.md](C:/plex-server/ultimate-plex-stack/docs/Configuration.md) | env keys, source-of-truth wiring, automation scripts, VPN settings change |
+| [Networking.md](C:/plex-server/ultimate-plex-stack/docs/Networking.md) | routes, DNS, Access, tunnel, VPN, kill switch, NPM change |
+| [Storage.md](C:/plex-server/ultimate-plex-stack/docs/Storage.md) | paths, mounts, backups, NAS migration change |
+| [Maintenance.md](C:/plex-server/ultimate-plex-stack/docs/Maintenance.md) | backup/update/restart/rotation/small-job procedures change |
+| [Troubleshooting.md](C:/plex-server/ultimate-plex-stack/docs/Troubleshooting.md) | a new symptom/quirk is found or fixed |
+| [Decision-Log.md](C:/plex-server/ultimate-plex-stack/docs/Decision-Log.md) | a decision, incident or lesson — **dated entry: what, why, commit** |
+| [Health-Watch-List.md](C:/plex-server/ultimate-plex-stack/docs/Health-Watch-List.md) | a check changes, a watch item opens or is resolved |
+| [User-Management.md](C:/plex-server/ultimate-plex-stack/docs/User-Management.md) | policy, onboarding, overrides or removal change |
+| [Command-Reference.md](C:/plex-server/ultimate-plex-stack/docs/Command-Reference.md) | a make target, script or diagnostic changes |
+| [README.md](C:/plex-server/ultimate-plex-stack/docs/README.md) | a doc is added, renamed or deleted (index stays accurate) |
 
 Also update *this skill's* pointer map when a docs page is added, renamed or
 deleted. **Scratch/state is not docs:** `STATUS.md`, `plans/setup/*` and
@@ -216,12 +216,12 @@ no permission; it is part of the change, not a separate favour.
 
 ## Skills family / future split
 
-This skill is the **parent/umbrella** (`plex-media-server-admin`) for the whole
-stack. If the family is split, child skills live beside it under
-`.opencode/skills/<name>/SKILL.md`, each scoped to one area above:
-`plex-admin-stack`, `plex-admin-networking`, `plex-admin-media-stack`,
-`plex-admin-storage`, `plex-admin-users`, `plex-admin-site`,
-`plex-admin-maintenance`. Each child reads the parent's *Shared conventions* +
+This skill is the **parent/umbrella** (`plex-admin`) for the whole
+stack. If the family is split, child skills live beside it (canonical
+`~/.agents/skills/<name>/SKILL.md`, repo copy `.opencode/skills/<name>/SKILL.md`),
+each scoped to one area above: `plex-admin-stack`, `plex-admin-networking`,
+`plex-admin-media-stack`, `plex-admin-storage`, `plex-admin-users`,
+`plex-admin-site`, `plex-admin-maintenance`. Each child reads the parent's *Shared conventions* +
 *Documentation loop* (this file, or a future `references/conventions.md` if the
 shared rules move there) and the same `docs/` pages — children add only
 area-specific steps, never duplicate golden rules or runbooks. Scheduled
@@ -261,9 +261,9 @@ apply the Documentation loop for anything they fix).
 
 ## Layout & visibility
 
-`.opencode/skills/plex-media-server-admin/SKILL.md` — the repo copy (source for
+`.opencode/skills/plex-admin/SKILL.md` — the repo copy (source for
 docs links and review). Agent harnesses load skills from the canonical user
-store `~/.agents/skills/plex-media-server-admin/SKILL.md` (same file, copied /
+store `~/.agents/skills/plex-admin/SKILL.md` (same file, copied /
 synced); repo-local `.opencode/skills/` alone is not scanned by Antigravity or
 by OpenCode sessions started outside the repo. `scripts/` beside this file
 holds the skill-management helpers (`detect-frameworks.ps1`,

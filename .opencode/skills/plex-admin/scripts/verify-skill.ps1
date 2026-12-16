@@ -29,6 +29,11 @@ function Resolve-Check([string]$dir, [string]$link) {
     # returns: ok | missing | external | skip
     $filePart = ($link -split '#')[0]
     if (-not $filePart) { return 'skip' }
+    # absolute local paths (C:/... or /...) are checked as-is
+    if ($filePart -match '^[A-Za-z]:[\\/]' -or $filePart -match '^[\\/]') {
+        if (Test-Path -LiteralPath $filePart) { return 'absolute-ok' }
+        return 'absolute-missing'
+    }
     $full = [IO.Path]::GetFullPath((Join-Path $dir ($filePart -replace '/', '\')))
     $canonFull = [IO.Path]::GetFullPath($Canonical).TrimEnd('\')
     $inCanonical = $full.StartsWith($canonFull + '\', [StringComparison]::OrdinalIgnoreCase)
@@ -90,7 +95,7 @@ function Test-Skill([string]$dir, [bool]$isCanonical = $true) {
     if ($bodyLines -gt 300) { Warn "body is $bodyLines lines - move runbooks to references/" } else { Pass "body $bodyLines lines" }
     # links: relative markdown links (ignore http, anchors, mailto, file:)
     $links = [regex]::Matches($body, '\]\(([^)\s]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
-    $ok = 0; $ext = 0; $extMissing = 0
+    $ok = 0; $ext = 0; $extMissing = 0; $absOk = 0; $absMissing = 0
     foreach ($l in $links) {
         if ($l -match '^(https?:|mailto:|#|file:)') { continue }
         $r = Resolve-Check $dir $l
@@ -100,9 +105,12 @@ function Test-Skill([string]$dir, [bool]$isCanonical = $true) {
             'external' { $ext++ }
             'external-ok' { $ext++ }
             'external-missing' { Fail "link missing (relative to -RepoRoot): $l"; $extMissing++ }
+            'absolute-ok' { $absOk++ }
+            'absolute-missing' { Fail "absolute link missing: $l"; $absMissing++ }
         }
     }
-    Pass "$ok in-skill link(s), $ext link(s) outside the skill dir"
+    Pass "$ok in-skill link(s), $ext link(s) outside the skill dir, $absOk absolute link(s)"
+    if ($absMissing -gt 0) { Fail "$absMissing absolute link(s) missing" }
     if ($RepoRoot -and $extMissing -eq 0 -and $ext -gt 0) { Pass "$ext repo-relative link(s) resolve under $RepoRoot" }
     if ($ext -gt 0 -and -not $RepoRoot) { Warn "$ext link(s) point outside the skill dir (repo-relative); pass -RepoRoot <repo> with the repo copy to check them" }
     # scripts/references referenced without a markdown link
