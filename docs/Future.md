@@ -6,7 +6,7 @@ Nothing on this page exists on the server today. When an item lands, move the ou
 
 | Item | Step | Notes |
 |---|---|---|
-| **NAS / media-root migration** | [16](../plans/setup/16-nas-migration.md), [17.1](../plans/setup/17.1-tdarr-policy.md) | Move only `MEDIA_ROOT` to `D:/media` (Gargantua, 5 TB USB) or the NAS; configs, downloads and transcode stay local. See [Storage § NAS migration](Storage.md#nas-migration-media-only) |
+| **NAS / media-root migration** | [16](../plans/setup/16-nas-migration.md), [17](../plans/setup/17-media-processing.md), [17.1](../plans/setup/17.1-tdarr-policy.md) | Move only `MEDIA_ROOT` to `D:/media` (Gargantua, 4 TB local disk) or the NAS; configs, downloads and transcode stay local. Step 16 is being redesigned in the Storage Management thread — wait for its plan. See [Storage § NAS migration](Storage.md#nas-migration-media-only) |
 | **Tdarr media processing** | [17](../plans/setup/17-media-processing.md), [17.1](../plans/setup/17.1-tdarr-policy.md) | Container defined under `advanced`, paused. Policy, plugin stack and hardware checks (no GPU passthrough on this host → CPU or QSV only if available) |
 | **First real end-to-end download** | [15](../plans/setup/15-system-verification.md) | Step 15 is partial: request → grab → VPN download verified on LAN; import → Plex → Overseerr *Available* awaits a real title |
 | **Notifications** | Step 13 follow-up (deferred 2026-12-14) | Pick Discord webhook or SMTP; add notification agents in Radarr/Sonarr/Overseerr. `applicationUrl` is already set so Overseerr links will work |

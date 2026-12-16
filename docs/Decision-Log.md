@@ -12,8 +12,8 @@ Concise record of the choices that shape the stack today. Git history has the bl
 | 9–10.1 Configuration as code | done | `buildarr.yml` + patched `buildarr-entrypoint.sh` apply Prowlarr/Radarr/Sonarr |
 | 11–13 Arrs, Overseerr, interlinking | done | Bazarr ↔ Arrs (SignalR live), Overseerr → Radarr/Sonarr, identical `/downloads` |
 | 14 Public access, landing, admin | **done** (updated 2026-12-16) | Cloudflare Tunnel + Access; Tailscale dropped; landing page live |
-| 15 System verification | **partial** | LAN request → search → VPN download verified; the test release was 10.4 GB and deleted; first real import → Plex → Overseerr Available awaiting a real download |
-| 16 NAS migration / 17 Tdarr | planned | nothing moved; Tdarr defined, paused |
+| 15 System verification | **partial** | request → search → Radarr grab → qBittorrent (VPN) verified on LAN; the only test release was 10.4 GB and was deleted before import; import → Plex → Overseerr *Available* awaits a real download |
+| 16 NAS migration / 17 Tdarr | planned | nothing moved; Tdarr defined, paused, blocked on the Phase 5 storage decision; Step 16 is being redesigned in the Storage Management thread |
 | Storage management / TV auto-purge, IVPN switch, notifications | separate threads / deferred | not in this docs pass |
 
 ## Decisions that still hold
@@ -33,7 +33,7 @@ Concise record of the choices that shape the stack today. Git history has the bl
 | **Secrets only in `.env.secrets`**; `.env.config` tracked and keyless | a blank token in the committed `.env.config` was the root cause of the tunnel incident (below) |
 | **Manual user removal** (Dec 2026-12-15) | small known list; a disabling script was more risk than value; `overseerr-plex-users.ps1` kept as reference only |
 | **Default user policy 288 + 10 movies / 5 series-seasons per 7 days, auto-approve** | friends request freely without admin approval; quotas stop runaway queues |
-| **Storage stays on C: for now**; Phase 5 = media only to `D:/media` (Gargantua) or NAS | NVMe keeps DB/downloads fast; media growth is the only reason to move |
+| **Storage stays on C: for now**; Phase 5 = media only to `D:/media` (Gargantua) or NAS | local disk keeps DB/downloads fast; media growth is the only reason to move. Options researched 2026-12-16 ([Storage-Management.md](Storage-Management.md), decision pending) |
 
 ## Incidents and lessons (concise)
 

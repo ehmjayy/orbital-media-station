@@ -79,18 +79,18 @@ docker system df
 
 ## NAS migration (media only)
 
-Design rule: **only `MEDIA_ROOT` moves**; `CONFIG_ROOT`, `DOWNLOAD_ROOT` and `transcode` stay on the local NVMe/USB disk. This is [Step 16](../plans/setup/16-nas-migration.md) / `plans/setup/17.1-tdarr-policy.md`; not started.
+Design rule: **only `MEDIA_ROOT` moves**; `CONFIG_ROOT`, `DOWNLOAD_ROOT` and `transcode` stay on the local disk. This is [Step 16](../plans/setup/16-nas-migration.md) / `plans/setup/17.1-tdarr-policy.md`; not started. Step 16 is being redesigned in the separate *Storage Management Design* thread (see the tracker note in `plans/setup/00-SETUP.md`) — **wait for its plan before acting on this step**; the outline below is the existing procedure and assumes nothing else changes.
 
 Known choices:
 
-- `MEDIA_ROOT` → `D:/media` (5 TB USB disk `Gargantua`, already formatted and mostly free) **or** a network share on the NAS; the Phase 5 plan is to rename `D:\media\shows` → `D:\media\tv` before the cutover so the folder layout matches.
-- Windows SMB mount example: map the share to a fixed drive letter (e.g. `Z:`) and make sure the Docker Desktop file-sharing allows it.
+- `MEDIA_ROOT` → `D:/media` (the 4 TB disk `Gargantua`, already formatted and mostly free) **or** a network share on the NAS; the Phase 5 plan is to rename `D:\media\shows` → `D:\media\tv` before the cutover so the folder layout matches.
+- If a UNC/network share is used instead of a local drive: map it to a fixed drive letter (for example `M:`) in Windows and confirm Docker Desktop can bind-mount that drive.
 
-Procedure (when the time comes — **nothing has been migrated**; do not run against production without a backup of `config/radarr`, `config/sonarr`, `config/bazarr`, `config/plex`):
+Procedure (when the time comes — **nothing has been migrated**; take a backup of `config/radarr`, `config/sonarr`, `config/bazarr`, `config/plex` first):
 
-1. **Stop the stack:** `make down` then `docker stop site cloudflared` (or `docker compose --env-file .env.config --profile advanced stop site cloudflared`).
-2. **Copy the media** to the target, preserving layout (`movies/`, `tv/` at the root of the new media root). Example: `robocopy .\media Z:\media /MIR /COPYALL /DCOPY:T`.
-3. **Change one key** in `.env.config`: `MEDIA_ROOT=Z:/media` (or `D:/media`). Leave `DOWNLOAD_ROOT` and `CONFIG_ROOT` local. Run `make check`.
+1. **Stop the stack:** `make down` then `docker compose --env-file .env.config --profile advanced stop site cloudflared`.
+2. **Copy the media** to the target, preserving layout (`movies/`, `tv/` at the root of the new media root). Example for the local disk: `robocopy .\media D:\media /E /COPY:DAT /DCOPY:T` (use `M:\media` if you mapped a share).
+3. **Change one key** in `.env.config`: `MEDIA_ROOT=D:/media` (or `M:/media`). Leave `DOWNLOAD_ROOT` and `CONFIG_ROOT` local. Run `make check`.
 4. **Recreate the media services** so they pick up the new bind: `docker compose --env-file .env.config up -d --force-recreate plex radarr sonarr bazarr qbittorrent` (plus `tdarr` if running).
 5. **Verify in each app:** Radarr `GET /api/v3/rootfolder` → `/movies` accessible; Sonarr `/tv` accessible; Bazarr mounts point to the new files; Plex → each library → *Scan Library Files* (container path stays `/movies`, `/tv`, so nothing changes in Plex); play a title.
 6. **Then (only then)** delete the old `media/` folder on C:.
