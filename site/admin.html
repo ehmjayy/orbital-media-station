@@ -19,31 +19,32 @@
     <header class="nameplate">
       <p class="eyebrow">Restricted</p>
       <h1>Mission Control</h1>
-      <p class="status"><span class="dot" role="img" aria-label="Tailnet"></span> Tailscale reachable only</p>
+      <p class="status"><span class="dot" role="img" aria-label="Signed in"></span> Google sign-in required</p>
     </header>
 
     <p class="warn" role="note">
-      <strong>Not a public page.</strong>
-      These links resolve only on the Tailscale tailnet (or the home LAN).
-      Admin hostnames are never published to the public internet.
+      <strong>Signed-in page.</strong>
+      This page sits behind Cloudflare Access (Google sign-in). The buttons below open each
+      service on its own hostname, which is protected by the same sign-in.
     </p>
 
     <section class="links links-admin" aria-labelledby="admin-heading">
       <h2 id="admin-heading" class="visually-hidden">Admin services</h2>
-      <a class="btn" href="http://radarr:7878"><span class="btn-label">Radarr</span><span class="btn-hint">Movies</span></a>
-      <a class="btn" href="http://sonarr:8989"><span class="btn-label">Sonarr</span><span class="btn-hint">TV</span></a>
-      <a class="btn" href="http://prowlarr:9696"><span class="btn-label">Prowlarr</span><span class="btn-hint">Indexers</span></a>
-      <a class="btn" href="http://bazarr:6767"><span class="btn-label">Bazarr</span><span class="btn-hint">Subtitles</span></a>
-      <a class="btn" href="http://vpn:8080"><span class="btn-label">qBittorrent</span><span class="btn-hint">Downloads</span></a>
+      <a class="btn" href="https://radarr.cooperstation.stream"><span class="btn-label">Radarr</span><span class="btn-hint">Movies</span></a>
+      <a class="btn" href="https://sonarr.cooperstation.stream"><span class="btn-label">Sonarr</span><span class="btn-hint">TV</span></a>
+      <a class="btn" href="https://prowlarr.cooperstation.stream"><span class="btn-label">Prowlarr</span><span class="btn-hint">Indexers</span></a>
+      <a class="btn" href="https://bazarr.cooperstation.stream"><span class="btn-label">Bazarr</span><span class="btn-hint">Subtitles</span></a>
+      <a class="btn" href="https://qbittorrent.cooperstation.stream"><span class="btn-label">qBittorrent</span><span class="btn-hint">Downloads</span></a>
       <a class="btn" href="https://overseerr.cooperstation.stream"><span class="btn-label">Overseerr</span><span class="btn-hint">Requests &amp; settings</span></a>
-      <a class="btn" href="http://npm:81"><span class="btn-label">Nginx Proxy Mgr</span><span class="btn-hint">LAN TLS only</span></a>
+      <a class="btn" href="https://npm.cooperstation.stream"><span class="btn-label">Nginx Proxy Mgr</span><span class="btn-hint">Reverse proxy</span></a>
     </section>
 
     <section class="guide" aria-labelledby="guide-heading">
       <h2 id="guide-heading">Using this page</h2>
       <ol class="steps">
-        <li><h3>Turn on Tailscale</h3><p>Any phone or laptop signed into your tailnet can reach these names. Off the tailnet they simply won't resolve — that is expected.</p></li>
-        <li><h3>Sign in per service</h3><p>Each service keeps its own login. Nothing here bypasses Prowlarr/Bazarr/qBittorrent auth.</p></li>
+        <li><h3>Sign in once</h3><p>Cloudflare asks for your Google account the first time. Your browser session is remembered, so the dashboard feels like a normal website.</p></li>
+        <li><h3>Only your Google account gets in</h3><p>Anyone else who finds this address is stopped at the Cloudflare sign-in page, before any service is reached.</p></li>
+        <li><h3>Each service keeps its own login</h3><p>The Access gate is the outer door; a few services have a password of their own as well.</p></li>
         <li><h3>Plex is elsewhere</h3><p>Streaming stays on Plex's own remote access — it is not routed through Cloudflare or NPM.</p></li>
       </ol>
     </section>
