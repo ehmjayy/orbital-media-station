@@ -136,9 +136,15 @@ $ov = Get-Content config/overseerr/settings.json -Raw | ConvertFrom-Json
 $ov.main | Select-Object defaultPermissions,newPlexLogin,localLogin,globalMovieLimit,globalSeriesLimit,applicationUrl
 (Invoke-RestMethod http://localhost:5055/api/v1/user/1 -Headers @{ 'X-Api-Key' = $ov.main.apiKey }) | Select-Object id,displayName,permissions
 
-# qBittorrent: login with .env.secrets credentials, list categories
-$q = Invoke-WebRequest -Uri http://localhost:8080/api/v2/auth/login -Method Post -Body @{ username = $sec.QBITTORRENT_USERNAME; password = $sec.QBITTORRENT_PASSWORD; referer = 'http://localhost:8080' } -SessionVariable qs
-Invoke-RestMethod http://localhost:8080/api/v2/torrents/categories -WebSession $qs
+# qBittorrent 5.x: list categories / torrents (login with .env.secrets credentials; cookie stays in memory)
+# (WebRequest rather than Invoke-WebRequest: in a non-interactive shell IWR tries to prompt for the 401 challenge)
+$login = [Net.WebRequest]::Create('http://localhost:8080/api/v2/auth/login'); $login.Method = 'POST'; $login.ContentType = 'application/x-www-form-urlencoded'; $login.CookieContainer = New-Object Net.CookieContainer
+$body = [Text.Encoding]::UTF8.GetBytes("username=$([uri]::EscapeDataString($sec.QBITTORRENT_USERNAME))&password=$([uri]::EscapeDataString($sec.QBITTORRENT_PASSWORD))&referer=http%3A%2F%2Flocalhost%3A8080")
+$s = $login.GetRequestStream(); $s.Write($body, 0, $body.Length); $s.Close()
+$resp = $login.GetResponse(); (New-Object IO.StreamReader($resp.GetResponseStream())).ReadToEnd(); $resp.Close()   # "Ok."
+$sid = $login.CookieContainer.GetCookies([Uri]'http://localhost:8080')['SID'].Value
+curl.exe -s -b "SID=$sid" http://localhost:8080/api/v2/torrents/categories          # {"movies":{...},"tv":{...}}
+curl.exe -s -b "SID=$sid" http://localhost:8080/api/v2/torrents/info | ConvertFrom-Json | Select-Object name,state,category,progress,size
 
 # Plex identity (XML, version only)
 ([xml](Invoke-WebRequest http://localhost:32400/identity -UseBasicParsing).Content).MediaContainer.version
