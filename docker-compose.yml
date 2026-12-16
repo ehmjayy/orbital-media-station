@@ -10,8 +10,10 @@ services:
   # VPN GATEWAY - Gluetun
   # ================================================================================
   # This container provides a secure VPN gateway for download clients.
-  # All download traffic is routed through NordVPN with WireGuard protocol.
+  # All download traffic is routed through IVPN (Zurich) with WireGuard protocol.
   # Built-in kill switch ensures no traffic leaks if VPN disconnects.
+  # Credentials (WIREGUARD_PRIVATE_KEY / WIREGUARD_ADDRESSES / WIREGUARD_PRESHARED_KEY)
+  # live in .env.secrets only - never in the tracked .env.config.
   vpn:
     image: qmcgaw/gluetun:latest
     container_name: vpn
@@ -34,10 +36,10 @@ services:
     environment:
       - VPN_SERVICE_PROVIDER=${VPN_PROVIDER}
       - VPN_TYPE=${VPN_PROTOCOL}
-      # Server countries: Panama (primary), Switzerland (fallback)
-      - SERVER_COUNTRIES=Panama,Switzerland
-      # Use TCP (more reliable for NordVPN with these credentials)
-      - OPENVPN_PROTOCOL=tcp
+      # IVPN WireGuard: pool across all Zurich hosts (ch1/ch2/ch3)
+      - SERVER_CITIES=Zurich
+      # Optional WireGuard keepalive so the tunnel stays warm behind NAT
+      - WIREGUARD_PERSISTENT_KEEPALIVE_INTERVAL=25s
       # Kill switch is enabled by default in Gluetun
       - FIREWALL_OUTBOUND_SUBNETS=172.16.0.0/12,192.168.0.0/16
       - TZ=${TZ}
@@ -45,8 +47,6 @@ services:
       - PGID=${PGID}
       # Log level for troubleshooting
       - LOG_LEVEL=info
-      # Extra OpenVPN CLI flags (ex: add ping-restart to auto-recover link)
-      - OPENVPN_FLAGS=${OPENVPN_FLAGS}
       # Automatically refresh provider server list in /gluetun/servers.json
       - UPDATER_PERIOD=24h
     volumes:
@@ -86,6 +86,9 @@ services:
       - ${CONFIG_ROOT}/qbittorrent:/config
       - ${DOWNLOAD_ROOT}:/downloads
       - ${MEDIA_ROOT}:/media
+      # LinuxServer.io custom-init hook: binds qBittorrent's session to tun0 so
+      # tracker/peer traffic uses Gluetun's WireGuard policy route (not eth0).
+      - ./scripts/qbittorrent-init:/custom-cont-init.d:ro
     restart: unless-stopped
 
   # ================================================================================

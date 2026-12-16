@@ -48,9 +48,9 @@ This document outlines the high-level step-by-step plan for implementing the Ult
 ## Phase 3: Networking & Security Layer
 
 5.  **VPN Gateway Deployment** [COMPLETE] ([Detail](05-vpn-gateway-deployment.md))
-    *   Deploy VPN container (gluetun with NordVPN OpenVPN).
-    *   Configure firewall/iptables "kill switch" rules (built-in).
-    *   Verify secure connection and IP masking (185.153.177.180).
+    *   Deploy VPN container (gluetun). **IVPN WireGuard since 2026-12-16** (initial deployment was NordVPN OpenVPN).
+    *   Configure firewall/iptables "kill switch" rules (built-in; verified with a throwaway Gluetun).
+    *   Verify secure connection and IP masking (IVPN Zurich 141.255.166.195; initial NordVPN 185.153.177.180).
 
 6.  **Reverse Proxy Deployment** [COMPLETE] ([Detail](06-reverse-proxy-deployment.md))
     *   Deploy Nginx Proxy Manager.
@@ -115,10 +115,10 @@ This document outlines the high-level step-by-step plan for implementing the Ult
     *   NPM stays deployable for LAN TLS but is no longer the public entry point.
     *   *Superseded:* "Tailscale for admin" (`[DROPPED]`), router port-forwarding to NPM, the old `plex.cooperstation.stream` / `tars.cooperstation.stream` plan.
 
-15. **System Verification** [PARTIAL] ([Detail](15-system-verification.md))
+15. **System Verification** [COMPLETE] ([Detail](15-system-verification.md))
     *   End-to-end test: Request → Download → Process → Stream.
-    *   Verified 2026-12-14: request → search → Radarr grab → qBittorrent (VPN). The only test release was oversized (10.4 GB) and was deleted before import.
-    *   **Still unproven:** import into `/movies` (Radarr → Activity → History "Moved") and Plex scan / Recently Added on a **real** download. Flip this step to `[COMPLETE]` once observed.
+    *   Verified 2026-12-14: request → search → Radarr grab → qBittorrent (VPN).
+    *   **Closed 2026-12-16 over IVPN:** Flow (2024) 720p (1.7 GB) → grabbed → qBittorrent 100 % (bound to `tun0`, egress 141.255.166.195) → Radarr import (`downloadFolderImported`, 1780 MB → `media/movies`) → Plex Movies listed it. Test item removed afterwards (not kept).
 
 ## Phase 7: Future Migration (Post-Setup)
 

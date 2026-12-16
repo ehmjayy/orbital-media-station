@@ -38,11 +38,11 @@ One section per container in `docker-compose.yml`. Everything here was checked a
 | Network | `proxy`; **provides the network namespace for `qbittorrent`** |
 | Ports | `8080`, `8694/tcp+udp`, `6789` (published from the VPN namespace) |
 | Volumes | `${CONFIG_ROOT}/vpn:/gluetun` (runtime state; server lists are regenerated every `UPDATER_PERIOD=24h`) |
-| Env (from `.env.config` unless noted) | `VPN_SERVICE_PROVIDER=${VPN_PROVIDER}` (`nordvpn`), `VPN_TYPE=${VPN_PROTOCOL}` (`openvpn`), `SERVER_COUNTRIES=Panama,Switzerland`, `OPENVPN_PROTOCOL=tcp`, `OPENVPN_FLAGS=${OPENVPN_FLAGS}` (`--ping-restart 60`), `FIREWALL_OUTBOUND_SUBNETS=172.16.0.0/12,192.168.0.0/16`, `TZ`, `PUID`, `PGID`, `LOG_LEVEL=info`, `UPDATER_PERIOD=24h`; credentials `OPENVPN_USER`/`OPENVPN_PASSWORD` from `.env.secrets` via `env_file` |
+| Env (from `.env.config` unless noted) | `VPN_SERVICE_PROVIDER=${VPN_PROVIDER}` (`ivpn`), `VPN_TYPE=${VPN_PROTOCOL}` (`wireguard`), `SERVER_CITIES=Zurich`, `WIREGUARD_PERSISTENT_KEEPALIVE_INTERVAL=25s`, `FIREWALL_OUTBOUND_SUBNETS=172.16.0.0/12,192.168.0.0/16`, `TZ`, `PUID`, `PGID`, `LOG_LEVEL=info`, `UPDATER_PERIOD=24h`; credentials `WIREGUARD_PRIVATE_KEY`/`WIREGUARD_ADDRESSES`/`WIREGUARD_PRESHARED_KEY` from `.env.secrets` via `env_file` |
 | Health | Docker healthcheck = `/gluetun-entrypoint healthcheck` every 60 s (3 retries, 60 s start period) → `docker inspect -f '{{.State.Health.Status}}' vpn` must be `healthy` |
-| Live facts | Connected via OpenVPN; exit country `CH` (Switzerland) at last check |
+| Live facts | Connected via WireGuard (`tun0`), IVPN Zurich pool (ch1/ch2/ch3, random healthy pick); exit country `CH` at last check |
 
-**Not wired (cosmetic):** `VPN_ENABLED`, `VPN_DNS`, `VPN_PORT`, `VPN_KILL_SWITCH` are in `.env.config` and validated by `make check`, but `docker-compose.yml` does not pass them to Gluetun. The effective behaviour is: provider `nordvpn`, type `openvpn`, built-in firewall (kill switch always on in Gluetun), DNS from the VPN provider. Do not "fix" a VPN problem by editing those keys — change the compose environment instead.
+**Not wired (cosmetic):** `VPN_ENABLED`, `VPN_DNS`, `VPN_PORT`, `VPN_KILL_SWITCH` are in `.env.config` and validated by `make check`, but `docker-compose.yml` does not pass them to Gluetun. The effective behaviour is: provider `ivpn`, type `wireguard`, built-in firewall (kill switch always on in Gluetun), DNS from Gluetun's DNS-over-TLS resolver. `OPENVPN_FLAGS` is also no longer passed (dormant since the IVPN switch). Do not "fix" a VPN problem by editing those keys - change the compose environment instead.
 
 Changing provider/protocol, credentials, or the kill switch: see [Configuration § VPN](Configuration.md#vpn-gluetun). Verification steps: [Troubleshooting § VPN](Troubleshooting.md#vpn-qbittorrent-downloads).
 
@@ -58,7 +58,8 @@ Changing provider/protocol, credentials, or the kill switch: see [Configuration 
 | Env | `PUID`, `PGID`, `TZ`, `WEBUI_PORT=8080`, `TORRENTING_PORT=8694` |
 | Login | WebUI password stored as a PBKDF2 hash in `config/qbittorrent/qBittorrent/qBittorrent.conf` (`WebUI\Password_PBKDF2`); the username is `QBITTORRENT_USERNAME` in `.env.secrets` (same credential Buildarr uses for the API) |
 | Save paths | Default save path `/downloads/`; categories `movies` → `/downloads/movies/`, `tv` → `/downloads/tv/` (empty `savePath` = category folder under the default path). Live categories: `movies`, `tv` |
-| Listening port | 8694 (`Session\Port=8694`), **not port-forwarded anywhere** (no router forwards; Gluetun is not configured for port forwarding). Seeding connectivity is therefore limited to peers that can reach the tunnel — acceptable, not a bug |
+| Listening port | 8694 (`Session\Port=8694`), **not port-forwarded anywhere** (no router forwards; IVPN does not offer port forwarding). Outgoing peer connections work; seeding and inbound connections are limited |
+| Interface bind | `Session\Interface=tun0` / `Session\InterfaceName=tun0` in `qBittorrent.conf`, (re)written at every container start by the read-only custom-init mount `./scripts/qbittorrent-init:/custom-cont-init.d:ro` (see [Configuration § VPN](Configuration.md#vpn-gluetun)). Required under WireGuard: an unbound session sends tracker UDP out `eth0` and the kill switch drops it (`Operation not permitted`) |
 
 Never add `ports:` to this service, and never attach it to `proxy` directly: both would break the VPN-only guarantee. qBittorrent's traffic must only exist in `vpn`'s namespace.
 

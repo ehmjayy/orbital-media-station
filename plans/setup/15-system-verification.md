@@ -2,7 +2,7 @@
 
 # Step 15: System Verification
 
-**Status:** `PARTIAL` — request → search → VPN download start verified; post-download import/scan pending a real (right-sized) download
+**Status:** `COMPLETE` — closed 2026-12-16 over IVPN: request → search → grab → VPN download → import → Plex verified end-to-end (Flow 2024 720p)
 
 This document details the end-to-end testing of the complete stack.
 
@@ -13,7 +13,7 @@ This document details the end-to-end testing of the complete stack.
 
 ## Detailed Implementation Steps
 
-1.  **The "Request to Stream" Test** [PARTIAL][PROMPT_USER]
+1.  **The "Request to Stream" Test** [COMPLETE]
     **Agent Instructions:** Walk through each stage with user, verifying each step completes successfully. This flow can be tested either:
     *   Entirely on the LAN using `http://localhost:5055` (Overseerr) and `http://localhost:32400/web` (Plex), or
     *   End‑to‑end over the internet using `https://overseerr.cooperstation.stream` and `https://plex.cooperstation.stream` after Step 14 is finished.
@@ -28,7 +28,9 @@ This document details the end-to-end testing of the complete stack.
     9.  **Stream:** User plays movie on Plex.
     *   **2026-12-14 LAN test (agent-driven):** Requested *Night of the Living Dead (1968)* (TMDB 10331, root `/movies`, profile HD-1080p) via Overseerr API → auto-approved → Radarr added & searched → 32 releases found across TPB/LimeTorrents/YTS → Radarr grabbed `…1080p.BluRay.X264-AMIABLE` → qBittorrent grabbed it with the `movies` category, downloading inside the VPN container (egress confirmed `187.14.103.2`).
     *   **Stopped before import:** the grabbed release is 10.4 GB (the only 1080p/multi-seed options were 1–10 GB; nothing smaller passed the `HD-1080p` profile). Test records were deleted (Overseerr request + Radarr movie + torrent); no files remained. **Step 6 (import → `/media/movies`) and 7 (Plex scan) are therefore unproven end-to-end** — they will be validated by the first real download (watch Radarr → Activity → History for "Moved" and Plex `Recently Added`).
-    *   Everything upstream of import is verified; leave this sub-step `[PARTIAL]` until an import is observed.
+    *   **2026-12-16 IVPN close-out (agent-driven):** with IVPN WireGuard live (Zurich, egress `141.255.166.195`) and qBittorrent's session bound to `tun0` (`scripts/qbittorrent-init/90-bind-tun0.sh`), *Flow (2024)* 720p WEB-DL (1.7 GB, The Pirate Bay, 22 seeds) was added to Radarr (temporary `Test-720p` profile), grabbed via Prowlarr → qBittorrent 100 % in ~4 min (~3–5 MB/s) → Radarr history `downloadFolderImported` (17:08:19) → `media/movies/Flow (2024)/…mkv` (1780 MB) → Plex Movies section listed *Flow 2024* (addedAt 10:09:06 local) after its scan.
+    *   Test item was **removed afterwards** (not kept): Radarr movie + temporary quality profile deleted, qBittorrent torrent + files deleted, Plex metadata entry deleted, `media/movies` empty again.
+    *   Sub-step 1 is now `[COMPLETE]`; the wait for a real user download is over.
 
 2.  **Troubleshooting Points** [COMPLETE]
     *   If stuck at download: Check VPN/Seeds.
@@ -39,13 +41,11 @@ This document details the end-to-end testing of the complete stack.
     *   Update the status of this sub-step to `[COMPLETE]`.
 
 3.  **Update Documentation** [COMPLETE]
-    *   Verification checklist (request → grab → import → Plex) recorded in `docs/Maintenance.md` under "End-to-End Verification".
-    *   Remaining: repeat after the first real import to close out sub-step 1.
-    *   Update the status of this sub-step to `[COMPLETE]`.
+    *   Verification checklist (request → grab → import → Plex) recorded in `docs/Troubleshooting.md` under "End-to-end verification" (the old Maintenance reference was superseded).
+    *   Repeat after any VPN/Arr/compose change.
 
-4.  **Mark Step as Complete** [PARTIAL]
-    *   Blocked on sub-step 1 (import + Plex scan on a real download).
-    *   Status stays `PARTIAL`; `00-SETUP.md` shows `[PARTIAL]` accordingly.
+4.  **Mark Step as Complete** [COMPLETE]
+    *   Status is `COMPLETE`; `00-SETUP.md` shows `[COMPLETE]` accordingly.
 
 
 

@@ -129,6 +129,14 @@ Symptom first, then commands to confirm and fix. Run everything from `C:\plex-se
 - Cache: origin sends `public, max-age=300` (HTML) and `max-age=3600` (assets); a Cloudflare cache rule for `/assets/*` (if set to 4 h) can hold an old stylesheet — purge in the dashboard.
 - Cloudflare Access redirects to `https://summer-wood-3429.cloudflareaccess.com/cdn-cgi/access/login/<host>` (the team domain is visible in redirects; that is expected, not a leak).
 
+## VPN: qBittorrent stalled at 0 % with `Operation not permitted` (WireGuard + Gluetun)
+
+Under WireGuard, Gluetun leaves `eth0`'s main default route in place and routes the tunnel through a policy rule (fwmark `0xca6c` -> table `51820`). qBittorrent/libtorrent with no interface bound picks the main route, sends tracker UDP out `eth0`, and the kill-switch firewall answers `EPERM`. Trackers show `Operation not permitted` or `timed out`, DHT may show nodes, and every torrent sits in `metaDL`/`stalledDL` at 0 %.
+
+- **Fix**: bind the session to `tun0` — `Session\Interface=tun0` and `Session\InterfaceName=tun0` in `config/qbittorrent/qBittorrent/qBittorrent.conf` (UI: Options -> Advanced -> Network interface = `tun0`). It is applied automatically at container start by `scripts/qbittorrent-init/90-bind-tun0.sh` (mounted read-only at `/custom-cont-init.d`). Check: `docker logs qbittorrent | Select-String qbittorrent-init` -> `Session\Interface -> tun0`; API `/api/v2/app/preferences` -> `current_network_interface == "tun0"`.
+- **Not the cause**: the tunnel, the server or DNS — from the same namespace a raw UDP announce succeeds and HTTPS egress works. Switching IVPN host did not change it (ch1 M247 and ch2/ch3 Privatelayer behaved identically before the fix).
+- If it regresses after an image update (e.g. the hook stops running or the config key is reset), re-open Options -> Advanced -> Network interface, or check that the `qbittorrent-init` mount is present in `docker compose config`.
+
 ## End-to-end verification ("a request never showed up" or after VPN/Arr/compose changes)
 
 Read-only checks; run in order:

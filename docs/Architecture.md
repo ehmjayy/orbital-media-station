@@ -1,4 +1,4 @@
-﻿# Architecture Overview
+# Architecture Overview
 
 Cooper Station is a single Windows host (`Endurance`) running Docker Desktop with one compose file. Nine core containers provide the Plex stack; the `advanced` profile adds the public edge (`site`, `cloudflared`, both in daily use) and optional tooling (`tdarr`, paused; `buildarr`, `bazarr-config`, one-shot jobs).
 
@@ -11,7 +11,7 @@ Cooper Station is a single Windows host (`Endurance`) running Docker Desktop wit
    Radarr / Sonarr  ──search──► Prowlarr (3 indexers: The Pirate Bay, LimeTorrents, YTS)
         │  grabs best release
         ▼
-   vpn (Gluetun, NordVPN OpenVPN)  ◄── network namespace of ──  qbittorrent  ──► /downloads/{movies,tv}
+   vpn (Gluetun, IVPN WireGuard)  ◄── network namespace of ──  qbittorrent  ──► /downloads/{movies,tv}
         │  kill switch: no tunnel ⇒ no internet for qBittorrent
         ▼
    Radarr / Sonarr import (move / hardlink) ──► /movies or /tv  (MEDIA_ROOT)
@@ -36,7 +36,7 @@ Cooper Station is a single Windows host (`Endurance`) running Docker Desktop wit
 | `qbittorrent` | `config/qbittorrent`, `/downloads`, `/media` | internet **only** via `vpn`'s namespace; WebUI on `vpn:8080` |
 | `plex` | `config/plex`, `/movies`, `/tv`, `/transcode` | clients (native remote access), `plex.tv` (account, cert) |
 | `npm` | `config/npm/data`, `config/npm/letsencrypt` | LAN only |
-| `vpn` | `config/vpn` (runtime server lists) | NordVPN servers |
+| `vpn` | `config/vpn` (runtime server lists) | IVPN servers (Zurich WireGuard pool) |
 
 ## Host-level facts
 
@@ -57,7 +57,7 @@ Cooper Station is a single Windows host (`Endurance`) running Docker Desktop wit
 
 | Container | Image | Profile | VPN? | Source of truth |
 |---|---|---|---|---|
-| `vpn` | `qmcgaw/gluetun:latest` | core | – | `.env.config` + `.env.secrets` + compose env (NordVPN OpenVPN) |
+| `vpn` | `qmcgaw/gluetun:latest` | core | – | `.env.config` + `.env.secrets` + compose env (IVPN WireGuard) |
 | `qbittorrent` | `lscr.io/linuxserver/qbittorrent:latest` | core | **yes** (`network_mode: "service:vpn"`) | `config/qbittorrent` (UI) |
 | `plex` | `lscr.io/linuxserver/plex:latest` | core | no | Plex UI + `config/plex` |
 | `radarr` | `lscr.io/linuxserver/radarr:latest` (v6.0.4) | core | no | `buildarr.yml` |

@@ -40,7 +40,7 @@ No watchtower; updates are manual and explicit. The images are `:latest` except 
    `docker ps --format "table {{.Names}}\t{{.Image}}\t{{.Status}}"`.
 2. Pull: `docker compose --env-file .env.config pull` (core 9). Then `make tunnel-up` (it pulls the cloudflared image if needed) and `make site-build`.
 3. Recreate, one group at a time, checking after each:
-   - `docker compose --env-file .env.config up -d vpn` → `docker inspect -f '{{.State.Health.Status}}' vpn` → healthy, `docker exec vpn wget -qO- https://ipinfo.io/ip` returns the VPN IP. Then recreate qBittorrent so it re-attaches: `docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate --no-deps qbittorrent`.
+   - `docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate vpn` → `docker inspect -f '{{.State.Health.Status}}' vpn` → healthy, `docker exec vpn wget -qO- https://ipinfo.io/ip` returns the VPN IP. Then recreate qBittorrent so it re-attaches: `docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate --no-deps qbittorrent`. After the recreate, confirm `docker logs qbittorrent | Select-String 'qbittorrent-init'` shows `Session\Interface -> tun0` and `/api/v2/app/preferences` reports `current_network_interface: "tun0"`.
    - `docker compose --env-file .env.config up -d plex overseerr` → open the UIs.
    - `docker compose --env-file .env.config up -d radarr sonarr prowlarr bazarr npm`.
 4. Post-update smoke: `make check`; `make tunnel-check`; `make site-check`; each Arr UI → System → Status shows the version and no error banner; Radarr/Sonarr **Test** the download client; Prowlarr → Indexers → Test All; Bazarr → Radarr/Sonarr badges live; Overseerr loads and a request page lists a movie; Plex plays something.
@@ -59,12 +59,12 @@ Buildarr plugins are pinned loosely in `buildarr-entrypoint.sh`; the compatibili
 
 ## Restarting one service
 
-Always from the repo root. Restarting `qbittorrent` alone is safe. If you **recreate `vpn`**, qBittorrent must be recreated afterwards too — it runs in `vpn`'s network namespace and does not get a fresh one from a plain restart.
+Always from the repo root. Restarting `qbittorrent` alone is safe. If you **recreate `vpn`**, qBittorrent must be recreated afterwards too — it runs in `vpn`'s network namespace and does not get a fresh one from a plain restart. On IVPN WireGuard an unbound qBittorrent stalls at 0 % with `Operation not permitted` — that is the missing `tun0` bind, see [Troubleshooting § VPN](Troubleshooting.md#vpn-qbittorrent-stalled-at-0-with-operation-not-permitted-wireguard--gluetun).
 
 | I want to… | Command |
 |---|---|
 | Restart Radarr/Sonarr/Prowlarr/Bazarr/Overseerr/Plex/NPM | `docker compose --env-file .env.config restart radarr` |
-| Restart qBittorrent only | `docker compose --env-file .env.config restart qbittorrent` |
+| Restart qBittorrent only | `docker compose --env-file .env.config --env-file .env.secrets restart qbittorrent` (the custom-init hook re-binds `tun0` at every start) |
 | Recreate after an `.env.config` change | `docker compose --env-file .env.config up -d --force-recreate <service>` |
 | Recreate `vpn` (config/credential change) then re-attach qBittorrent | `docker compose --env-file .env.config up -d --force-recreate vpn` → wait healthy → `docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate --no-deps qbittorrent` |
 | Restart the public edge | `make tunnel-up` (recreates and verifies `cloudflared`) — not `docker restart cloudflared` |
@@ -113,7 +113,8 @@ Use when the token is exposed, after rotating it in the dashboard, or moving to 
 
 | Secret | Rotate where | Then |
 |---|---|---|
-| `OPENVPN_USER/PASSWORD` | VPN account portal (service credentials) | edit `.env.secrets` (hidden input is not scripted for this; do not echo), recreate `vpn`, recreate `qbittorrent`, verify egress |
+| `WIREGUARD_PRIVATE_KEY` / `WIREGUARD_ADDRESSES` / `WIREGUARD_PRESHARED_KEY` | IVPN account -> WireGuard -> Configuration file generator (new key, tick quantum-resistant) | edit `.env.secrets` (do not echo), recreate `vpn`, then recreate `qbittorrent`, verify egress (see [Configuration § VPN](Configuration.md#vpn-gluetun)) |
+| `OPENVPN_USER/PASSWORD` (legacy NordVPN fallback, unused on IVPN) | VPN account portal (service credentials) | only if switching back to `VPN_PROVIDER=nordvpn` / `VPN_PROTOCOL=openvpn` |
 | `PROWLARR_AUTH_USERNAME/PASSWORD` | `.env.secrets` → `make buildarr-apply` | log in to Prowlarr with the new pair |
 | `PROWLARR_API_KEY` / `RADARR_API_KEY` / `SONARR_API_KEY` / `BAZARR_API_KEY` | the app's Settings → General (regenerate), copy into `.env.secrets` | `make buildarr-apply`; `.\scripts\bazarr-apply.cmd` + restart Bazarr; note Overseerr has its own copies of the Radarr/Sonarr keys in its DB — update them in Overseerr → Settings → Services if regenerated |
 | `QBITTORRENT_USERNAME/PASSWORD` | qBittorrent WebUI → Options → Web UI (changes the hash) | mirror in `.env.secrets`; `make buildarr-apply` |

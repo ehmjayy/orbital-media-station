@@ -7,20 +7,23 @@ Concise record of the choices that shape the stack today. Git history has the bl
 | Phase / step | Status | Outcome |
 |---|---|---|
 | 1–2 Preparation, network plan, env files, directories | done | Windows 11 + Docker Desktop; `proxy` network; `.env.config` / `.env.secrets` split |
-| 3 VPN gateway (Gluetun) | done | NordVPN OpenVPN/TCP, kill switch by default, `qbittorrent` shares its namespace |
+| 3 VPN gateway (Gluetun) | done | IVPN WireGuard (Zurich pool) since 2026-12-16 (initial: NordVPN OpenVPN/TCP), kill switch by default, `qbittorrent` shares its namespace and is bound to `tun0` |
 | 4–8 Core services (NPM, Plex, qBittorrent, Prowlarr, Buildarr, Radarr/Sonarr/Bazarr, Overseerr) | done | core 9 containers on `proxy`; Plex claimed; libraries Movies + TV |
 | 9–10.1 Configuration as code | done | `buildarr.yml` + patched `buildarr-entrypoint.sh` apply Prowlarr/Radarr/Sonarr |
 | 11–13 Arrs, Overseerr, interlinking | done | Bazarr ↔ Arrs (SignalR live), Overseerr → Radarr/Sonarr, identical `/downloads` |
 | 14 Public access, landing, admin | **done** (updated 2026-12-16) | Cloudflare Tunnel + Access; Tailscale dropped; landing page live |
-| 15 System verification | **partial** | request → search → Radarr grab → qBittorrent (VPN) verified on LAN; the only test release was 10.4 GB and was deleted before import; import → Plex → Overseerr *Available* awaits a real download |
+| 15 System verification | **done** (2026-12-16) | Full chain verified over IVPN with *Flow (2024)* 720p: request/grab → qBittorrent 100 % → Radarr `downloadFolderImported` → `media/movies` → Plex Movies. Test item removed afterwards (not kept) |
 | 16 NAS migration / 17 Tdarr | planned | nothing moved; Tdarr defined, paused, blocked on the Phase 5 storage decision; Step 16 is being redesigned in the Storage Management thread |
-| Storage management / TV auto-purge, IVPN switch, notifications | separate threads / deferred | not in this docs pass |
+| Storage management / TV auto-purge, notifications | separate threads / deferred | not part of the IVPN switch work |
+| IVPN switch (2026-12-16) | done | IVPN WireGuard Zurich pool; kill switch verified; Flow 720p end-to-end; qBittorrent bound to `tun0` |
 
 ## Decisions that still hold
 
 | Decision | Why |
 |---|---|
 | **Selective VPN**: only `qbittorrent` in `vpn`'s network namespace; everything else direct | torrent privacy without slowing/breaking metadata, indexers, streaming |
+| **IVPN WireGuard** (switched 2026-12-16, user chose IVPN over NordVPN) | user prefers IVPN (prepaid a year); native Gluetun WireGuard integration; **no port forwarding** accepted: listen port outgoing-only, downloads verified |
+| **qBittorrent session bound to `tun0`** (LinuxServer custom-init hook `scripts/qbittorrent-init/90-bind-tun0.sh`) | Gluetun's WireGuard policy route needs the bind: an unbound libtorrent session picks `eth0`'s main route and the kill switch drops its tracker UDP as `EPERM` (`Operation not permitted`), stalling every torrent at 0 % |
 | **No router port-forwarding**; outbound-only Cloudflare Tunnel is the only public path | nothing scanned from outside; ISP/CGNAT independent |
 | **Plex native remote access**, never proxied through Cloudflare or NPM | streaming via Cloudflare violates their terms; Plex app.plex.tv handles punch-through/relay |
 | **Public surface = landing + Overseerr**; admin hosts behind Cloudflare Access (Google, single email, 24 h) | minimal public exposure; admin convenience; no second network to join |

@@ -84,17 +84,19 @@ Only the torrent path runs through the VPN. Everything else talks to the interne
 | | |
 |---|---|
 | Container | `vpn` (Gluetun), healthcheck `/gluetun-entrypoint healthcheck` |
-| Provider / protocol | NordVPN, OpenVPN over TCP (`VPN_SERVICE_PROVIDER`, `VPN_TYPE` interpolated from `.env.config`) |
-| Servers | `SERVER_COUNTRIES=Panama,Switzerland` — Switzerland (CH) was the live exit at the last check |
-| Credentials | `OPENVPN_USER` / `OPENVPN_PASSWORD` (service credentials) in `.env.secrets`, injected to the container via `env_file` |
-| Tunnel interface | `tun0` inside the `vpn` namespace |
-| DNS | Provided by the OpenVPN push (the `VPN_DNS` key in `.env.config` is not consumed) |
-| Health | `docker inspect -f '{{.State.Health.Status}}' vpn` → `healthy` |
-| Exit IP check | `docker exec vpn wget -qO- https://ipinfo.io/ip` → must be the provider's IP, never the home WAN IP |
+| Provider / protocol | IVPN, WireGuard (`VPN_SERVICE_PROVIDER=${VPN_PROVIDER}` = `ivpn`, `VPN_TYPE=${VPN_PROTOCOL}` = `wireguard`, both from `.env.config`) |
+| Servers | `SERVER_CITIES=Zurich` — Gluetun picks a random healthy host from the three Zurich WireGuard gateways (ch1/ch2/ch3, M247 + Privatelayer) on each connect |
+| Credentials | `WIREGUARD_PRIVATE_KEY`, `WIREGUARD_ADDRESSES`, `WIREGUARD_PRESHARED_KEY` in `.env.secrets`, injected to the container via `env_file` (from one IVPN WireGuard `.conf` made with the account area's Configuration file generator) |
+| Tunnel interface | `tun0` inside the `vpn` namespace (policy route in table `51820`, fwmark `0xca6c`) |
+| DNS | Gluetun's own DNS-over-TLS server (Cloudflare upstream); the `VPN_DNS` key in `.env.config` is not consumed |
+| Health | `docker inspect -f '{{.State.Health.Status}}' vpn` → `healthy`; healthcheck target `cloudflare.com:443`, `github.com:443` plus ICMP to 1.1.1.1 / 8.8.8.8; `HEALTH_RESTART_VPN=on` reconnects on failure |
+| Exit IP check | `docker exec vpn wget -qO- https://ipinfo.io/ip` → must be the IVPN exit IP (CH), never the home WAN IP |
+| Port forwarding | **None.** IVPN does not forward ports, so qBittorrent's listen port (`8694`) is outgoing-only — peers with open ports can still be reached for downloads; seeding and inbound peer connections are limited |
 
 ### Services using the VPN
 
 - **qBittorrent** (only) — `network_mode: "service:vpn"`. It has no network stack of its own: all its sockets live in the `vpn` container. Protection is infrastructure-level, not client configuration.
+- **qBittorrent must be bound to `tun0`** (`Session\Interface=tun0` in `qBittorrent.conf`, set automatically at startup by the read-only custom-init mount `./scripts/qbittorrent-init:/custom-cont-init.d:ro` in `docker-compose.yml`). Under WireGuard, Gluetun routes the tunnel via a policy rule (fwmark `0xca6c` → table `51820`) while `eth0` keeps the main default route; an unbound libtorrent session picks the main route, its tracker announces leave via `eth0` and the kill-switch firewall returns `EPERM` (`Operation not permitted`) — every torrent stalls at 0 %. Without the bind, downloads do not work over IVPN. With the bind, traffic goes out `tun0` and the kill-switch path is the one exercised.
 
 ### Services not using the VPN
 
@@ -102,8 +104,9 @@ Only the torrent path runs through the VPN. Everything else talks to the interne
 
 ### Kill switch
 
-- **How**: Gluetun's built-in firewall (iptables) in the `vpn` namespace. It allows outbound traffic only through `tun0` plus the `FIREWALL_OUTBOUND_SUBNETS` (`172.16.0.0/12`, `192.168.0.0/16`, so Docker networking and the LAN still work), and drops everything else. If the OpenVPN tunnel drops, `tun0` loses its route and qBittorrent's internet stops until the tunnel is re-established.
-- **Auto-recovery**: `OPENVPN_FLAGS=--ping-restart 60` makes OpenVPN re-establish the tunnel after ~60 s of silence.
+- **How**: Gluetun's built-in firewall (iptables) in the `vpn` namespace. `OUTPUT` policy is `DROP`; it allows only loopback, established/related replies, the `FIREWALL_OUTBOUND_SUBNETS` (`172.16.0.0/12`, `192.168.0.0/16`, so Docker networking and the LAN still work), the one WireGuard endpoint UDP tuple, and `-o tun0`. Everything else is dropped.
+- **WireGuard failure behaviour**: `tun0` stays up with no handshake, so packets sent into the tunnel silently die (downloads stall) — they do not fall back to `eth0`. `HEALTH_RESTART_VPN=on` + the 60 s healthcheck detect it and reconnect. Verified 2026-12-16 with a throwaway Gluetun container with a bogus key: egress fetch timed out, never reached the host WAN IP; log showed `restarting VPN because it failed to pass the healthcheck`.
+- **Extra containment**: qBittorrent is bound to `tun0`, so it never even tries `eth0`.
 - **Symptom of a working kill switch**: `qbittorrent` WebUI reachable, `docker exec vpn wget -qO- https://ipinfo.io/ip` times out or errors, qBittorrent shows no peers/trackers reachable. That is **correct**, not a fault — fix the VPN (see [Troubleshooting § VPN](Troubleshooting.md#vpn-qbittorrent-downloads)), don't bypass it.
 - **Never** attach qBittorrent to `proxy` or map its WebUI with `ports:` on the qBittorrent service — either breaks the guarantee (and `docker-compose.yml` uses `network_mode`, so it cannot also have `ports:`).
 

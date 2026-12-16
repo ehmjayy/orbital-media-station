@@ -21,10 +21,10 @@ Validated by `make check` (`scripts/env-check.sh`): every key must exist and be 
 | `MEDIA_ROOT` | `C:/plex-server/ultimate-plex-stack/media` | `plex`, `radarr`, `qbittorrent`, `bazarr`, `tdarr` | edit → recreate those services. Moving the media itself = [Storage § NAS migration](Storage.md#nas-migration-media-only) |
 | `DOWNLOAD_ROOT` | `C:/plex-server/ultimate-plex-stack/downloads` | `qbittorrent`, `radarr`, `sonarr` | edit → recreate those three (they must keep the identical `/downloads` mount) |
 | `CONFIG_ROOT` | `C:/plex-server/ultimate-plex-stack/config` | every service (mounts), named volume `transcode` (`${CONFIG_ROOT}/../transcode`) | edit → recreate all; also move the data |
-| `VPN_PROVIDER` | `nordvpn` → `VPN_SERVICE_PROVIDER` | `vpn` | edit → `docker compose --env-file .env.config up -d vpn` then restart `qbittorrent` |
-| `VPN_PROTOCOL` | `openvpn` → `VPN_TYPE` | `vpn` | keep `openvpn`: the credentials keys are `OPENVPN_USER`/`OPENVPN_PASSWORD`. Switching to WireGuard needs `WIREGUARD_PRIVATE_KEY` in `.env.secrets` and flag changes — see [§ VPN](#vpn-gluetun) |
-| `OPENVPN_FLAGS` | `--ping-restart 60` → `OPENVPN_FLAGS` | `vpn` | edit → recreate `vpn` |
-| `VPN_DNS`, `VPN_PORT`, `VPN_ENABLED`, `VPN_KILL_SWITCH` | `103.86.96.100,103.86.99.100`, `443`, `true`, `true` | **nothing** — kept for `make check` and the example file; not passed by `docker-compose.yml` | leave alone. Kill switch is Gluetun's built-in default; DNS is the provider's |
+| `VPN_PROVIDER` | `ivpn` → `VPN_SERVICE_PROVIDER` | `vpn` | edit → `docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate vpn`, wait healthy, then recreate `qbittorrent` (shares `vpn`'s namespace) |
+| `VPN_PROTOCOL` | `wireguard` → `VPN_TYPE` | `vpn` | `wireguard` for IVPN; the credentials are `WIREGUARD_PRIVATE_KEY`/`WIREGUARD_ADDRESSES`/`WIREGUARD_PRESHARED_KEY` in `.env.secrets` — see [§ VPN](#vpn-gluetun) |
+| `OPENVPN_FLAGS` | `--ping-restart 60` | nothing (not passed by compose since the IVPN switch) | kept for `make check` only; only meaningful if `VPN_PROTOCOL=openvpn` |
+| `VPN_DNS`, `VPN_PORT`, `VPN_ENABLED`, `VPN_KILL_SWITCH` | empty, `443`, `true`, `true` | **nothing** — kept for `make check` and the example file; not passed by `docker-compose.yml` | leave alone. Kill switch is Gluetun's built-in default; DNS comes from Gluetun's DoT resolver |
 | `DOMAIN` | `cooperstation.stream` | nothing in compose (reference for humans/scripts) | change only with a domain move: DNS zone, Tunnel hostnames, `site/nginx.conf`, `.env.secrets` token, `applicationUrl` in the Overseerr policy script |
 | `ACME_EMAIL` | Let's Encrypt contact | NPM certificates (if NPM is used for LAN TLS) | edit |
 | `PUBLIC_SITE_HOST`, `PUBLIC_ADMIN_HOST`, `PUBLIC_OVERSEERR_HOST` | `cooperstation.stream`, `admin.cooperstation.stream`, `overseerr.cooperstation.stream` | nothing in compose (reference) | keep in sync with the tunnel routes and `site/` |
@@ -37,7 +37,8 @@ The tracked `.env.secrets.example` lists every key with placeholder values. `mak
 
 | Key | Controls | Set it with | Where it is consumed |
 |---|---|---|---|
-| `OPENVPN_USER`, `OPENVPN_PASSWORD` | NordVPN *service* credentials | edit by hand or a hidden prompt — never in shell history | `vpn` (`env_file: .env.secrets`) |
+| `WIREGUARD_PRIVATE_KEY`, `WIREGUARD_ADDRESSES`, `WIREGUARD_PRESHARED_KEY` | IVPN WireGuard credentials (one downloaded `.conf`: `PrivateKey`, the IPv4 `/32` `Address`, `PresharedKey`) | edit by hand or a private secret input — never in shell history or chat | `vpn` (`env_file: .env.secrets`) |
+| `OPENVPN_USER`, `OPENVPN_PASSWORD` | legacy NordVPN *service* credentials (fallback only; unused on IVPN) | edit by hand | `vpn` (`env_file: .env.secrets`); harmless leftovers |
 | `PLEX_CLAIM` | Plex claim code for first-time claiming (~4 min validity); **already claimed**, keep for a re-claim | `https://www.plex.tv/claim` right before a recreate | `plex` environment (`${PLEX_CLAIM}`) — only used on an unclaimed server |
 | `PROWLARR_API_KEY` | Prowlarr API key | copy from Prowlarr → Settings → General; keep in sync with `config/prowlarr/config.xml` | `buildarr` |
 | `PROWLARR_AUTH_USERNAME`, `PROWLARR_AUTH_PASSWORD` | Prowlarr forms-login | choose → `make buildarr-apply` | `buildarr` (creates/updates the login) |
@@ -128,26 +129,39 @@ Stop and restart detail per service: [Command Reference](Command-Reference.md#re
 
 ## VPN (Gluetun)
 
+Provider: **IVPN**, WireGuard, Zurich pool (switched 2026-12-16; before that NordVPN OpenVPN).
+
 | Setting | Value | Changed in |
 |---|---|---|
-| Provider | NordVPN (`VPN_SERVICE_PROVIDER=${VPN_PROVIDER}`) | `.env.config` `VPN_PROVIDER` |
-| Protocol | OpenVPN over TCP, port 443 built into the Gluetun default (`VPN_TYPE=${VPN_PROTOCOL}` = `openvpn`; `OPENVPN_PROTOCOL=tcp`) | `.env.config` `VPN_PROTOCOL`; compose line if a different transport is wanted |
-| Servers | `SERVER_COUNTRIES=Panama,Switzerland` (Panama primary, Switzerland fallback) | `docker-compose.yml` environment of `vpn` |
-| Extra flags | `OPENVPN_FLAGS=${OPENVPN_FLAGS}` → `--ping-restart 60` | `.env.config` |
+| Provider | IVPN (`VPN_SERVICE_PROVIDER=${VPN_PROVIDER}` = `ivpn`) | `.env.config` `VPN_PROVIDER` |
+| Protocol | WireGuard (`VPN_TYPE=${VPN_PROTOCOL}` = `wireguard`) | `.env.config` `VPN_PROTOCOL` |
+| Servers | `SERVER_CITIES=Zurich` — Gluetun picks a random healthy host from the three Zurich WireGuard gateways (`ch1`/`ch2`/`ch3`, M247 + Privatelayer) per connection. Don't pin `SERVER_HOSTNAMES` long-term: the Gluetun docs warn a single-hostname pin breaks on server-list updates; the city filter already covers all three | `docker-compose.yml` environment of `vpn` |
+| Keepalive | `WIREGUARD_PERSISTENT_KEEPALIVE_INTERVAL=25s` | `docker-compose.yml` |
 | Outbound firewall exceptions | `FIREWALL_OUTBOUND_SUBNETS=172.16.0.0/12,192.168.0.0/16` (Docker bridge + LAN; lets qBittorrent serve the WebUI to the host/Docker and Arrs reach `vpn:8080`) | `docker-compose.yml` |
-| Credentials | `OPENVPN_USER`, `OPENVPN_PASSWORD` (**service credentials**, not the account login) | `.env.secrets` |
-| Kill switch | Gluetun built-in firewall, always on in `openvpn` mode: no tunnel → no internet for `qbittorrent` | compose only (not `VPN_KILL_SWITCH`) |
+| Credentials | `WIREGUARD_PRIVATE_KEY`, `WIREGUARD_ADDRESSES`, `WIREGUARD_PRESHARED_KEY` — from one `.conf` downloaded at IVPN account → WireGuard → **Configuration file generator** (tick "Enable quantum-resistant connection" for the `PresharedKey` line). Never in `.env.config` | `.env.secrets` |
+| Kill switch | Gluetun built-in firewall (`OUTPUT` policy `DROP`; only loopback, established, `FIREWALL_OUTBOUND_SUBNETS`, the WireGuard endpoint UDP tuple, and `tun0` allowed) — always on | compose only (not `VPN_KILL_SWITCH`) |
+| Port forwarding | **none** — IVPN does not offer it. qBittorrent's listen port `8694` is outgoing-only: downloads work (it connects out to peers), inbound peer connections and seeding are limited | n/a |
 | Server lists | refreshed every `UPDATER_PERIOD=24h` into `/gluetun/servers.json` (`config/vpn/servers.json`) | automatic; runtime-written, not tracked (`git ls-files config` is empty) |
 
-Switch to **IVPN or any other provider**: change `VPN_PROVIDER`, replace `OPENVPN_USER`/`OPENVPN_PASSWORD` in `.env.secrets` (provider's OpenVPN service credentials — an IVPN account needs its WireGuard/OpenVPN credentials generated in the IVPN customer portal; that is a user-supplied secret), adjust `SERVER_COUNTRIES` (must exist in the provider's Gluetun list), then:
+### qBittorrent must be bound to `tun0`
+
+Under WireGuard Gluetun keeps `eth0`'s main default route and routes the tunnel through a policy rule (fwmark `0xca6c` → table `51820`). An **unbound** qBittorrent sends tracker announces out `eth0`, the kill switch answers `EPERM` (`Operation not permitted`) and every torrent stalls at 0 %. The fix is a session setting: `Session\Interface=tun0` and `Session\InterfaceName=tun0` in `config/qbittorrent/qBittorrent/qBittorrent.conf` (qBittorrent UI: Options → Advanced → *Network interface* = `tun0`).
+
+It is applied automatically on every container start by the LinuxServer custom-init hook [`scripts/qbittorrent-init/90-bind-tun0.sh`](../scripts/qbittorrent-init/90-bind-tun0.sh), mounted read-only at `/custom-cont-init.d` on the `qbittorrent` service in `docker-compose.yml`. Verify: `docker logs qbittorrent | Select-String qbittorrent-init` → `Session\Interface -> tun0`; `curl` the WebUI API `/api/v2/app/preferences` → `current_network_interface == "tun0"`.
+
+### Switching provider (or rotating IVPN keys)
+
+1. Edit `.env.config` (`VPN_PROVIDER`, `VPN_PROTOCOL`) and `.env.secrets` (the `WIREGUARD_*` keys for IVPN; for NordVPN use `VPN_PROVIDER=nordvpn`, `VPN_PROTOCOL=openvpn`, `OPENVPN_USER`/`OPENVPN_PASSWORD` and `SERVER_COUNTRIES`).
+2. Recreate and verify:
 
 ```powershell
-docker compose --env-file .env.config up -d --force-recreate vpn
-docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate --no-deps --wait qbittorrent
-docker exec vpn wget -qO- https://ipinfo.io/ip
+docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate vpn
+docker inspect -f '{{.State.Health.Status}}' vpn            # healthy
+docker exec vpn wget -qO- https://ipinfo.io/ip                # provider exit IP, never the home WAN IP
+docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate --no-deps qbittorrent
 ```
 
-The last line must print the provider's exit IP (not the home WAN IP) and `docker inspect -f '{{.State.Health.Status}}' vpn` must be `healthy`. qBittorrent must be recreated (not just restarted) because it shares `vpn`'s namespace. Kill switch proof: stop `vpn` → qBittorrent has no network; start it again → connectivity returns.
+The last step is mandatory: qBittorrent shares `vpn`'s namespace and a plain restart does not re-attach it. On IVPN, `SERVER_CITIES` replaces `SERVER_COUNTRIES` (must exist in Gluetun's `servers/ivpn.json`: 89 cities incl. Zurich). Kill switch proof: throwaway Gluetun with a bogus `WIREGUARD_PRIVATE_KEY` → egress fetch times out (never reaches the host IP) and the log shows `restarting VPN because it failed to pass the healthcheck`; never stop `vpn` to "test" it on the live stack.
 
 ## Docker Compose profiles (as actually defined)
 
