@@ -91,10 +91,12 @@ holds no runbooks and no secrets. Its "Administration areas" subsections are the
 natural split points for child skills (e.g. `plex-admin-stack`,
 `plex-admin-networking`, `plex-admin-media-stack`, `plex-admin-storage`,
 `plex-admin-users`, `plex-admin-site`, `plex-admin-maintenance`) that live under
-`.opencode/skills/<name>/SKILL.md` and inherit the parent's shared conventions +
-golden rules instead of duplicating them. Keep it in sync: when a change touches
-behaviour described in `docs/`, update the doc first, then adjust the skill's
-pointers and summary.
+`.opencode/skills/<name>/SKILL.md` and inherit the parent's shared conventions,
+golden rules and **documentation loop** instead of duplicating them. Any admin
+skill keeps `docs/` current: behaviour changes update the affected `docs/` page
+in the same commit or an adjacent commit of the same push (see the skill's
+"Documentation loop" table). When a doc is added, renamed or deleted, adjust the
+skill's pointer map too.
 
 ## Possible Additions
 

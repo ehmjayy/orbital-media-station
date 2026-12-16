@@ -1,34 +1,39 @@
 ---
 name: plex-media-server-admin
-description: Administer the Cooper Station Plex stack on the Endurance host (repo C:\plex-server\ultimate-plex-stack). Use for any task touching Plex, Radarr, Sonarr, Prowlarr, Bazarr, Overseerr, qBittorrent, Gluetun/VPN, Buildarr, the Cloudflare Tunnel/Access edge, the landing/admin site, Docker Compose profiles, the Makefile, or the .env.config / .env.secrets files of this repo. Do NOT use for unrelated Docker projects, other Plex servers, or the inactive legacy folders in C:\plex-server (htpc-download-box, stardarr, New folder).
+description: Administer the Cooper Station Plex stack on the Endurance host (repo C:\plex-server\ultimate-plex-stack). Use for any task touching Plex, Radarr, Sonarr, Prowlarr, Bazarr, Overseerr, qBittorrent, Gluetun/VPN (IVPN WireGuard), Buildarr, the Cloudflare Tunnel/Access edge, the landing/admin site, Docker Compose profiles, the Makefile, the docs/ source of truth, or the .env.config / .env.secrets files of this repo. Do NOT use for unrelated Docker projects, other Plex servers, or the inactive legacy folders in C:\plex-server (htpc-download-box, stardarr, New folder).
 ---
 
 # Plex Media Server administration (Cooper Station) — parent skill
 
 This skill is the **entry point of a skills family and a router, not an
 encyclopedia**. **`docs/` is the single source of truth** — open the linked page
-in the repo root (`C:\plex-server\ultimate-plex-stack`) before acting. If this
+in the repo root (`C:\plex-server\ultimate-plex-stack`) before acting, and keep
+it current after any behaviour change (see *Documentation loop* below). If this
 skill and `docs/` disagree, `docs/` wins (and fix the skill).
 
-Entry point: [docs/README.md](../../../docs/README.md) (task index) ·
+Entry point: [docs/README.md](../../../docs/README.md) (task-oriented index) ·
 [docs/Architecture.md](../../../docs/Architecture.md) ·
 [docs/Services.md](../../../docs/Services.md) (per-container reference) ·
-[docs/Specs.md](../../../docs/Specs.md) (doc index).
+[docs/Command-Reference.md](../../../docs/Command-Reference.md) (make targets,
+scripts, copy-paste PowerShell) · [docs/Specs.md](../../../docs/Specs.md)
+(legacy index kept for links from `plans/`).
 
 ## Server at a glance
 
 - **Host** `Endurance` — Windows 11 Pro, Docker Desktop (WSL2), repo
   `C:\plex-server\ultimate-plex-stack`, remote `ehmjayy/ultimate-plex-stack`.
-- **Domain** `cooperstation.stream`. Public: apex landing page + `overseerr.`.
-  Admin hosts (`admin.`, `radarr.`, `sonarr.`, `prowlarr.`, `bazarr.`,
-  `qbittorrent.`, `npm.`) → Cloudflare Tunnel → **Cloudflare Access (Google)**.
-  Plex = native remote access only, never proxied. No router ports forwarded.
+- **Domain** `cooperstation.stream`. Public: apex landing page + `www` (301 at
+  origin) + `overseerr.`. Admin hosts (`admin.`, `radarr.`, `sonarr.`,
+  `prowlarr.`, `bazarr.`, `qbittorrent.`, `npm.`) → Cloudflare Tunnel →
+  **Cloudflare Access (Google, single email, 24 h)**. Plex = native remote
+  access only, never proxied. No router ports forwarded.
 - **Containers** on the external `proxy` network. Core (no profile): `vpn`
-  (Gluetun → NordVPN OpenVPN), `qbittorrent` (`network_mode: "service:vpn"`,
-  reach it at `vpn:8080`), `plex`, `radarr`, `sonarr`, `prowlarr`, `bazarr`,
-  `overseerr`, `npm`. `advanced` profile: `site`, `cloudflared` (daily use),
-  `tdarr` (paused), `buildarr` + `bazarr-config` (one-shot jobs).
-  `make up-d` starts core only — never `site`/`cloudflared`.
+  (Gluetun → **IVPN WireGuard, Zurich pool**), `qbittorrent`
+  (`network_mode: "service:vpn"`, reach it at `vpn:8080`, **bound to `tun0`**
+  by `scripts/qbittorrent-init/90-bind-tun0.sh`), `plex`, `radarr`, `sonarr`,
+  `prowlarr`, `bazarr`, `overseerr`, `npm`. `advanced` profile: `site`,
+  `cloudflared` (daily use), `tdarr` (paused), `buildarr` + `bazarr-config`
+  (one-shot jobs). `make up-d` starts core only — never `site`/`cloudflared`.
 - **Data** `MEDIA_ROOT`, `DOWNLOAD_ROOT`, `CONFIG_ROOT` = repo subfolders
   (`media/`, `downloads/`, `config/`). Phase 5 (move media to `D:` or NAS
   `Gargantua`) not started.
@@ -38,14 +43,14 @@ Entry point: [docs/README.md](../../../docs/README.md) (task index) ·
 
 ## Administration areas (one subsection per future child skill)
 
-Each area lists its docs and its first-line commands. A child skill (see
-[Skills family](#skills-family--future-split)) owns one area and links back
-here for the shared conventions rather than repeating them.
+Each area lists its docs and first-line commands. A child skill (see
+[Skills family](#skills-family--future-split)) owns one area, links back here
+for the shared conventions, and obeys the *Documentation loop*.
 
 ### 1. Stack, containers & health — `plex-admin-stack`
 - Docs: [docs/Command-Reference.md](../../../docs/Command-Reference.md) ·
-  [docs/Configuration.md](../../../docs/Configuration.md) §profiles ·
-  [docs/Health-Watch-List.md](../../../docs/Health-Watch-List.md) ·
+  [docs/Configuration.md](../../../docs/Configuration.md) §Docker Compose
+  profiles · [docs/Health-Watch-List.md](../../../docs/Health-Watch-List.md) ·
   [docs/Troubleshooting.md](../../../docs/Troubleshooting.md).
 - `make check` (env files complete, values never printed) · `make up-d` /
   `make down` (core only) · `make logs` or `docker logs <container>` ·
@@ -56,26 +61,34 @@ here for the shared conventions rather than repeating them.
   service. Never `docker compose down` the whole stack, never `make clean`.
 
 ### 2. Networking, remote access & Cloudflare — `plex-admin-networking`
-- Docs: [docs/Networking.md](../../../docs/Networking.md) ·
-  [docs/Configuration.md](../../../docs/Configuration.md) §VPN ·
-  [docs/Maintenance.md](../../../docs/Maintenance.md) §Secret rotation ·
-  [docs/Services.md](../../../docs/Services.md) (cloudflared, vpn, npm).
+- Docs: [docs/Networking.md](../../../docs/Networking.md) (public surface,
+  tunnel, Access, VPN + kill switch) · [docs/Configuration.md](../../../docs/Configuration.md)
+  §VPN (Gluetun) / §Switching provider · [docs/Maintenance.md](../../../docs/Maintenance.md)
+  §Secret rotation (Cloudflare Tunnel token, IVPN keys) ·
+  [docs/Services.md](../../../docs/Services.md) (`cloudflared`, `vpn`, `npm`).
 - `make tunnel-up` (the only way to (re)start `cloudflared`; recreates +
   verifies) · `make tunnel-check` (read-only) ·
   `.\scripts\set-cloudflare-tunnel-token.ps1` (token → `.env.secrets` only).
 - Tunnel routes are remotely managed in Zero Trust → Networks → Tunnels →
   `cooper-station`; dashboard is authoritative, `site/tunnel/config.yml` is a
-  reference copy. The three `site` routes (apex, `www`, `admin.`) need an
-  **HTTP Host Header** — the container answers `444` to unknown Hosts.
+  reference copy. The **three** `site` routes (apex, `www`, `admin.`) need an
+  **HTTP Host Header** — otherwise the site container answers `444`.
   `www` → 301 → apex; public paths other than `/` and `/assets/*` are 404.
 - Access-gated admin hosts must answer unauthenticated requests with **302 to
   the Access login**; a `200` without login is a misconfiguration — fix in the
-  dashboard immediately.
-- VPN: only `qbittorrent` routes through `vpn` (kill switch = qBittorrent
-  intentionally loses internet when the tunnel drops — correct).
+  dashboard immediately. NPM is LAN-only (no proxy hosts for tunnel hostnames).
+- VPN: **IVPN WireGuard, Zurich** (`VPN_PROVIDER=ivpn`, `VPN_PROTOCOL=wireguard`,
+  `SERVER_CITIES=Zurich`, `WIREGUARD_*` keys in `.env.secrets`). Only
+  `qbittorrent` routes through `vpn`; it **must stay bound to `tun0`** (the
+  custom-init hook sets `Session\Interface`), otherwise it announces out
+  `eth0` and the kill switch returns `EPERM` — every torrent stalls at 0 %.
+  Kill switch working = qBittorrent WebUI reachable but `docker exec vpn wget
+  -qO- https://ipinfo.io/ip` times out and peers are unreachable; that is
+  correct, fix the VPN, never bypass it. No port forwarding (IVPN has none).
+  Never attach qBittorrent to `proxy` or add `ports:` to it.
 - Never add a `plex.` route or proxy Plex through Cloudflare; never forward
-  router ports; never point NPM at tunnel hostnames; never put LAN IPs, ports,
-  keys or admin hostnames on the public landing page.
+  router ports; never put LAN IPs, ports, keys or admin hostnames on the public
+  landing page.
 
 ### 3. Media stack: Arrs, Bazarr, Overseerr, Buildarr — `plex-admin-media-stack`
 - Docs: [docs/Services.md](../../../docs/Services.md) ·
@@ -89,21 +102,22 @@ here for the shared conventions rather than repeating them.
   wizard → UI, verify against docs.
 - Quirks not to re-learn: Bazarr form-field API + repeated list fields (and
   `enabled_providers` currently only `[opensubtitlescom]` — Embedded Subtitles
-  missing); Overseerr `PATCH` 405 + thin admin flag; Buildarr shims; Cloudflare
-  Host header.
-- Open: real download → import → Plex scan not yet proven end-to-end; `make
-  buildarr-apply` / `make bazarr-apply` untested on this host (use fallback).
+  missing; OpenSubtitles.com needs an API key); Overseerr `PATCH` 405 + thin
+  admin flag; Buildarr shims; Cloudflare Host header.
+- Open: `make buildarr-apply` / `make bazarr-apply` untested on this host (use
+  the fallback); real subtitle download not yet proven; notifications deferred.
 
 ### 4. Storage & retention — `plex-admin-storage`
 - Docs: [docs/Storage.md](../../../docs/Storage.md) ·
   [docs/Storage-Management.md](../../../docs/Storage-Management.md) (research,
-  decision pending) · [docs/Health-Watch-List.md](../../../docs/Health-Watch-List.md)
+  decision pending) · [docs/Maintenance.md](../../../docs/Maintenance.md)
+  §Regular small jobs / §Stale TV purge · [docs/Health-Watch-List.md](../../../docs/Health-Watch-List.md)
   §Monthly.
 - Watch disk: > 15 % free on C:; `docker system df`; `downloads/`,
   `config/plex/` growth. Never `docker system prune -a --volumes` (kills the
   `transcode` volume and the `proxy` network). Phase 5 / NAS / Tdarr not started;
-  do not implement a cleanup engine or the TV auto-purge without the user's
-  decision (their scripts are another thread's untracked work).
+  the slow purge (`scripts/purge-stale-tv.ps1`) is **dry-run by default** — take
+  a backup first, no schedule unless the user asks.
 
 ### 5. Users & access — `plex-admin-users`
 - Docs: [docs/User-Management.md](../../../docs/User-Management.md) ·
@@ -128,15 +142,20 @@ here for the shared conventions rather than repeating them.
 
 ### 7. Maintenance, backups & secret rotation — `plex-admin-maintenance`
 - Docs: [docs/Maintenance.md](../../../docs/Maintenance.md) (backups, updates,
-  restart one service, logs, secret rotation, restore) ·
-  [docs/Decision-Log.md](../../../docs/Decision-Log.md) ·
+  restart one service, logs, secret rotation, secret hygiene, regular small
+  jobs) · [docs/Decision-Log.md](../../../docs/Decision-Log.md) ·
   [docs/Future.md](../../../docs/Future.md).
 - Updates are manual and explicit; back up before major updates; rotate the
-  tunnel token via `set-cloudflare-tunnel-token.ps1` then `make tunnel-up`.
-- This section **is** the "things to watch for and check" checklist; the full
-  weekly/monthly list and open watch items are in
-  [docs/Health-Watch-List.md](../../../docs/Health-Watch-List.md). Top items
-  (also the basis for a future scheduled health-maintenance agent):
+  tunnel token via `set-cloudflare-tunnel-token.ps1` then `make tunnel-up`;
+  rotate IVPN keys per Configuration §Switching provider (recreate `vpn`, then
+  re-attach `qbittorrent`).
+
+## Things to watch for and check
+
+This is the "things to watch for and check" checklist; the full weekly/monthly
+list and open watch items are in
+[docs/Health-Watch-List.md](../../../docs/Health-Watch-List.md). Top items
+(also the basis for a scheduled health-maintenance agent):
 
 1. `make check` passes (env files complete, token in `.env.secrets` only).
 2. `docker ps`: 9 core + `site` + `cloudflared` Up; `vpn` and `site` healthy.
@@ -147,13 +166,68 @@ here for the shared conventions rather than repeating them.
    change: apex `https://cooperstation.stream/` → **200**; `www` → 301 → apex;
    the 7 admin hosts → **302 → Access**; `overseerr.` → **307** `/login`
    (or 200 after sign-in).
-5. VPN egress: `docker exec vpn wget -qO- https://ipinfo.io/ip` → VPN exit IP,
-   never the home WAN IP. `docker inspect -f '{{.State.Health.Status}}' vpn`.
+5. VPN egress: `docker exec vpn wget -qO- https://ipinfo.io/ip` → IVPN exit IP
+   (CH), never the home WAN IP. `docker inspect -f '{{.State.Health.Status}}' vpn`
+   → `healthy`. `docker logs qbittorrent | Select-String qbittorrent-init` →
+   `Session\Interface -> tun0`.
 6. Disk: > 15 % free on C:; `docker system df`; `downloads/`, `config/plex/`
    growth.
-7. Open watch items: Bazarr `enabled_providers` only `opensubtitlescom`;
-   real download → import → Plex scan not yet proven; `make buildarr-apply` /
-   `make bazarr-apply` untested on this host; notifications deferred.
+7. Open watch items (full list in Health-Watch-List.md): Bazarr
+   `enabled_providers` only `opensubtitlescom`; `make buildarr-apply` /
+   `make bazarr-apply` untested on this host; container log growth (no
+   `max-size` log-opts); notifications deferred; Plex remote access stays green.
+
+## Documentation loop (mandatory — docs/ stays the source of truth)
+
+**Before changing anything:** open the docs page(s) for the area (map above)
+and any runbook you will follow; if the doc and the live stack disagree, fix
+the doc in the same change.
+
+**After changing behaviour, the docs update ships in the same commit or an
+adjacent commit of the same push.** Trigger = config that lives in git
+(`buildarr.yml`, `bazarr-config.sh`, `buildarr-entrypoint.sh`,
+`docker-compose.yml`, `.env.config` keys, Makefile targets, `scripts/`,
+`site/nginx.conf`, the tunnel route table, compose profiles, VPN
+provider/keys) · a decision, incident or lesson · a watch item that was
+resolved. Update whichever of these are affected (map: doc → what it holds):
+
+| Doc | Update when… |
+|---|---|
+| [Architecture.md](../../../docs/Architecture.md) | containers/profiles/edge/flow/VPN or anything "not here" changes |
+| [Services.md](../../../docs/Services.md) | a container's image, ports, volumes, env, config source or login changes |
+| [Configuration.md](../../../docs/Configuration.md) | env keys, source-of-truth wiring, automation scripts, VPN settings change |
+| [Networking.md](../../../docs/Networking.md) | routes, DNS, Access, tunnel, VPN, kill switch, NPM change |
+| [Storage.md](../../../docs/Storage.md) | paths, mounts, backups, NAS migration change |
+| [Maintenance.md](../../../docs/Maintenance.md) | backup/update/restart/rotation/small-job procedures change |
+| [Troubleshooting.md](../../../docs/Troubleshooting.md) | a new symptom/quirk is found or fixed |
+| [Decision-Log.md](../../../docs/Decision-Log.md) | a decision, incident or lesson — **dated entry: what, why, commit** |
+| [Health-Watch-List.md](../../../docs/Health-Watch-List.md) | a check changes, a watch item opens or is resolved |
+| [User-Management.md](../../../docs/User-Management.md) | policy, onboarding, overrides or removal change |
+| [Command-Reference.md](../../../docs/Command-Reference.md) | a make target, script or diagnostic changes |
+| [README.md](../../../docs/README.md) | a doc is added, renamed or deleted (index stays accurate) |
+
+Also update *this skill's* pointer map when a docs page is added, renamed or
+deleted. **Scratch/state is not docs:** `STATUS.md`, `plans/setup/*` and
+`config/*` / containers / Cloudflare dashboard / DB rows are history, roadmap
+or transient state — docs describe the intended current system. Docs are
+internal: never copy `STATUS.md` or secrets (key names only). Don't break
+relative links or anchors — verify them after editing. Writing to `docs/` needs
+no permission; it is part of the change, not a separate favour.
+
+## Skills family / future split
+
+This skill is the **parent/umbrella** (`plex-media-server-admin`) for the whole
+stack. If the family is split, child skills live beside it under
+`.opencode/skills/<name>/SKILL.md`, each scoped to one area above:
+`plex-admin-stack`, `plex-admin-networking`, `plex-admin-media-stack`,
+`plex-admin-storage`, `plex-admin-users`, `plex-admin-site`,
+`plex-admin-maintenance`. Each child reads the parent's *Shared conventions* +
+*Documentation loop* (this file, or a future `references/conventions.md` if the
+shared rules move there) and the same `docs/` pages — children add only
+area-specific steps, never duplicate golden rules or runbooks. Scheduled
+health-maintenance agents use this parent's checklist +
+`docs/Health-Watch-List.md` (read-only checks first, report what changed, then
+apply the Documentation loop for anything they fix).
 
 ## Shared conventions (golden rules — the one place children inherit)
 
@@ -175,29 +249,15 @@ here for the shared conventions rather than repeating them.
 - **Never `docker compose down` / `make down` the whole stack or `make clean`**
   for a one-service change — recreate only that service.
 - **Don't touch other threads' uncommitted/untracked work:** `site/assets/style.css`,
-  `gluetun-readme.md`, `scripts/purge-stale-tv.ps1`, `scripts/test-purge-stale-tv.ps1`,
-  `scripts/set-plex-local-token.ps1`, `docs/Maintenance.md` if modified by
-  another thread. Don't touch `site/` or `cloudflared` unless the task is about
-  them.
+  `gluetun-readme.md`, any untracked `scripts/*` or `.opencode/` files you do
+  not own. Don't touch `site/` or `cloudflared` unless the task is about them.
 - **Legacy folders** `C:\plex-server\{htpc-download-box,stardarr,New folder}`
   are inactive — leave untouched unless the user asks.
-- **Docs are the source of truth:** a behaviour change updates `docs/` in the
-  same change; then re-check this skill's pointers and summary.
+- **Docs are the source of truth:** see the *Documentation loop*; runnable
+  commands are written for PowerShell on Endurance + `make` (Git Bash);
+  public-page rule: no LAN IPs/ports/admin hostnames on `site/index.html`.
 - **Ask before anything destructive:** volume/DB deletes, legacy dirs, user
   data, media reorganisation, storage cleanup, `prune`.
-
-## Skills family / future split
-
-This skill is the **parent/umbrella** (`plex-media-server-admin`) for the whole
-stack. If the family is split, child skills live beside it under
-`.opencode/skills/<name>/SKILL.md`, each scoped to one area above:
-`plex-admin-stack`, `plex-admin-networking`, `plex-admin-media-stack`,
-`plex-admin-storage`, `plex-admin-users`, `plex-admin-site`,
-`plex-admin-maintenance`. Each child reads the parent's *Shared conventions*
-(this file, or a future `references/conventions.md` if the shared rules move
-there) and the same `docs/` pages — children add only area-specific steps,
-never duplicate golden rules or runbooks. Scheduled health-maintenance agents
-use this parent + `docs/Health-Watch-List.md` and read-only checks first.
 
 ## Layout
 
