@@ -1,5 +1,5 @@
 #!/bin/bash
-# Last leg of `make site-check` (kept out of the recipe so it works under
+# Last leg of `make site-check` (kept out of the recipe so it works unde
 # cmd.exe too): /admin.html must be 404 on the PUBLIC host.
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 1
