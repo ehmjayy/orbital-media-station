@@ -1,244 +1,131 @@
-# Networking and Security
+﻿# Networking and Security
 
-## Internal Networking
-- **Docker Network**: `proxy` (isolated bridge network)
-- **Service Discovery**: Container names for inter-service communication
-- **Port Exposure**: Only expose necessary ports to host
+**No router ports are forwarded.** The only way in from the internet is an outbound-only Cloudflare Tunnel. Plex keeps its own native remote access and is never proxied. Admin apps are published as `https://<service>.cooperstation.stream` hostnames behind **Cloudflare Access**.
 
-## External Access
+## Internal networking
 
-**No router ports are forwarded.** Public access is an outbound-only Cloudflare Tunnel; **every admin hostname is behind Cloudflare Access (Google sign-in)**. *Tailscale was dropped (2026-12-16)* — no tailnet is required. Plex uses its own remote access. See [Step 14](../plans/setup/14-reverse-proxy-routing.md) for the full procedure.
+| Thing | Value |
+|---|---|
+| Docker network | `proxy` — external bridge, created once with `docker network create proxy`; every container in `docker-compose.yml` is on it |
+| Service discovery | Container names on `proxy`: `plex`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `overseerr`, `npm`, `site`, `vpn` |
+| Special case | `qbittorrent` has `network_mode: "service:vpn"` — it has no address of its own. Reach it as **`vpn:8080`** from `proxy` services; `localhost:8080` from the host (published by `vpn`) |
+| Host-published ports | See the [port map](Services.md#quick-port-map-host--container). They are reachable from the LAN; nothing is forwarded on the router |
+| Host LAN address | fixed by a DHCP reservation on the router (Wi-Fi MAC `28-CD-C4-AB-7E-FD` → `192.168.1.124`; router `192.168.1.1`; see `plans/setup/02-network-planning.md`) — for LAN access only, never forwarded |
 
-### Domain Name Strategy
-- **Selected Domain**: `cooperstation.stream`
-- **DNS**: Cloudflare (authoritative), proxy enabled on the tunnel hostnames only.
+## Public surface
 
-| Hostname | Reached via | Auth | Notes |
+Domain: **`cooperstation.stream`**, DNS at Cloudflare (authoritative), proxied for the tunnel hostnames. **All** public hostnames and all admin hostnames are routes of the one tunnel `cooper-station`; the difference is whether Cloudflare Access is in front.
+
+| Hostname | Tunnel route → origin | Access | Notes |
 |---|---|---|---|
-| `cooperstation.stream` (+ `www`) | Cloudflare Tunnel → `site:8080` | none (public) | Landing page + setup guide. Links to Plex and Overseerr only. |
-| `overseerr.cooperstation.stream` | Cloudflare Tunnel → `overseerr:5055` | Overseerr / Plex sign-in | User requests. |
-| `admin.cooperstation.stream` | Cloudflare Tunnel → `site:8080` | **Cloudflare Access (Google)** | Admin page; buttons open `https://<service>.cooperstation.stream`. `Cache-Control: no-store`, `X-Robots-Tag: noindex`. |
-| Plex (`app.plex.tv` → server) | **Plex native remote access** | Plex account | Not proxied by Cloudflare (streaming is against their terms) and not by NPM. |
-| `radarr.`, `sonarr.`, `prowlarr.`, `bazarr.`, `qbittorrent.`, `npm.` | Cloudflare Tunnel → per-service container | **Cloudflare Access (Google)** — same policy as `admin.` | Each admin host is gated by Access (verified 302 → Access); each service keeps its own login as a second layer. Tailscale is not used. |
+| `cooperstation.stream` | `http://site:8080`, Host header `cooperstation.stream` | **public** | Landing page. `/` only; assets `/assets/*`, `/favicon.svg`, `/robots.txt`. Any other path (incl. `/admin`, `/admin.html`) is 404 by design. `Cache-Control: public, max-age=300` |
+| `www.cooperstation.stream` | `http://site:8080`, Host header `www.cooperstation.stream` | public | Origin answers **301 → `https://cooperstation.stream<path+query>`** (the `www` vhost in `site/nginx.conf`). Its own DNS record and its own tunnel route |
+| `overseerr.cooperstation.stream` | `http://overseerr:5055` | **public** — Overseerr's own Plex sign-in | The only non-Plex service meant for remote users. Unauthenticated requests 307 → `/login` |
+| `admin.cooperstation.stream` | `http://site:8080`, Host header `admin.cooperstation.stream` | **Cloudflare Access** | Admin page: `Cache-Control: no-store`, `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`. Unauthenticated → 302 to the Access login |
+| `radarr.cooperstation.stream` | `http://radarr:7878` | **Cloudflare Access** | Admin |
+| `sonarr.cooperstation.stream` | `http://sonarr:8989` | **Cloudflare Access** | Admin |
+| `prowlarr.cooperstation.stream` | `http://prowlarr:9696` | **Cloudflare Access** | Admin (plus Prowlarr's own forms login) |
+| `bazarr.cooperstation.stream` | `http://bazarr:6767` | **Cloudflare Access** | Admin (Bazarr itself: API key only) |
+| `qbittorrent.cooperstation.stream` | `http://vpn:8080` | **Cloudflare Access** | Admin (plus qBittorrent WebUI login) |
+| `npm.cooperstation.stream` | `http://npm:81` | **Cloudflare Access** | Admin (plus NPM login) |
+| `*.cooperstation.stream` (anything else) | `http_status:404` | — | Catch-all |
+| Plex (`app.plex.tv` → server) | **not a tunnel route** | Plex account | Plex native remote access only (`PublishServerOnPlexOnlineKey=1`). Never add a `plex.` route and never proxy Plex through Cloudflare — streaming over Cloudflare is against their terms |
 
-### DHCP Reservation
-- **Objective**: This system always receives the same LAN address, for LAN/Tailscale use (not for port forwarding).
-- **Device MAC Address (Wi-Fi)**: `28-CD-C4-AB-7E-FD`
-- **Reserved IP**: `192.168.1.124`
+Live verification (2026-12-16, from the host): apex 200; `www` 301 → apex; `admin|radarr|sonarr|prowlarr|bazarr|qbittorrent|npm` → 302 to the Access login; `overseerr` → 307 `/login`.
 
-### Cloudflare Tunnel
+### Cloudflare Access
 
-**Container:** `cloudflared` (`cloudflare/cloudflared:latest`, `advanced` profile, `proxy` network). Outbound-only connection to Cloudflare's edge, so there is nothing to scan from outside.
+- One Identity Provider: **Google** sign-in (Cloudflare Zero Trust team `summer-wood-3429` — the login URL is visible in redirects).
+- One self-hosted Access application per admin hostname (or a shared application covering the admin hostnames), each with an **Allow** policy listing the one admin email; session duration **24 h**; auto-redirect to Google if that IdP is the only one configured.
+- `cooperstation.stream`, `www` and `overseerr.cooperstation.stream` have **no** Access application (Overseerr authenticates with Plex itself).
+- A redirect to `https://<team>.cloudflareaccess.com/cdn-cgi/access/login/...` is the expected answer for an unauthenticated request to any admin host. `200` without a login means an Access app or policy is misconfigured — fix it in the dashboard immediately.
+- Access is the outer door only; several services also have their own login (Prowlarr forms, qBittorrent, NPM). Radarr/Sonarr/Bazarr rely on Access (they have no native auth enabled).
 
-- **Token**: `CLOUDFLARE_TUNNEL_TOKEN` - a secret. Store it with `scripts\set-cloudflare-tunnel-token.ps1` (hidden input; writes `.env.secrets`, which is gitignored). `make check` fails when the key is missing or empty (it reads both `.env.config` and `.env.secrets`, and never prints the value).
-- **Start/restart: `make tunnel-up` only** (or `bash scripts/tunnel-up.sh`). Do **not** hand-run `docker compose … up cloudflared`, and do not rely on the token being *exported* in your shell: `TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:-}` in `docker-compose.yml` is resolved by Compose from the `--env-file` list and the caller's process environment - **not** from the container's `env_file`, not from `.env.secrets` by itself and not from `./.env`. A shell without the variable used to produce an **empty** token, and the container stayed `Up` while the tunnel was dead. `make tunnel-up` therefore passes **both** `--env-file .env.config --env-file .env.secrets`, then checks the container itself (token length, and a `Registered tunnel connection` logged after its start) and exits non-zero if the tunnel is not really up.
-- **Verify (read-only):** `make tunnel-check` - proves that a shell with *nothing exported* interpolates every compose variable (including the token) from the two files. `make check` also fails when the token key exists in `.env.secrets` but is empty.
-- **Never** put the token in `.env.config` (committed) and never paste it into a command line or chat - `scripts\set-cloudflare-tunnel-token.ps1` refuses any other file.
-- **Routes**: the tunnel created in the dashboard is **remotely managed** — routes live in *Zero Trust → Networks → Tunnels → Public Hostnames*. [`site/tunnel/config.yml`](../site/tunnel/config.yml) is the reference copy of the same routes for a locally-managed tunnel.
-- **Origins are container names** on the `proxy` network (`site:8080`, `overseerr:5055`); nothing is published on the host.
-- **Status checks**: tunnel *Healthy* in the dashboard; `docker logs cloudflared`; `https://cooperstation.stream` from a private window.
-- **If the tunnel is down**: the landing page, Overseerr and the admin page are unreachable from the internet; Plex, LAN and Tailscale are unaffected. Start from `make tunnel-up` (it fails loudly); a container that is `Up` proves nothing on its own.
+### Cloudflare Tunnel (`cloudflared`)
 
-### Landing Page & Admin Page (`site/`)
+- **Remotely managed**: routes, DNS, and Access policies live in the Zero Trust dashboard → Networks → Tunnels → `cooper-station`. `cloudflared` runs with `tunnel --no-autoupdate run` and only needs the token. `site/tunnel/config.yml` is a **reference copy** of the routes for a locally-managed setup; it is not mounted or read by the container.
+- **Host header**: `cloudflared` sends the route's configured **HTTP Host Header** to the origin. The `site` container refuses unknown Hosts (`444`) and routes only by Host, so the three `site` routes must set it: `cooperstation.stream` (for apex), `www.cooperstation.stream` (for `www`), `admin.cooperstation.stream`. If a site path gives 502/444 from the internet while `make site-check` passes, check that setting in the dashboard. If cloudflared ever sends `Host: localhost` (or the route lacks the header for a new hostname), the `site` vhost will not match → 444.
+- **Token**: `CLOUDFLARE_TUNNEL_TOKEN` in `.env.secrets` only. Start or restart **only** with `make tunnel-up`, which passes both env files, recreates the container and then verifies the container (token present, fresh registered connection) — exits non-zero otherwise. `make tunnel-check` proves the interpolation read-only from a shell with nothing exported. See [Services § cloudflared](Services.md#cloudflared--cloudflare-tunnel) and [Decision Log](Decision-Log.md#tunnel-token-lesson-2026-12-15).
+- **Status**: Zero Trust dashboard tunnel list shows *Healthy*; `docker logs --tail 20 cloudflared` shows `Registered tunnel connection` lines; `make tunnel-check`.
+- **If the tunnel is down**: `cooperstation.stream`, `www`, `overseerr.` and every admin host are unreachable from the internet. Plex, LAN access, and the host-side ports are unaffected (existing streams from Plex don't touch the tunnel). Run `make tunnel-up` — a container that is `Up` proves nothing on its own.
+- **Recreate recipe (hand-run, only if `make` is unavailable)**: always pass both files — never rely on a shell variable being exported:
+  ```powershell
+  docker compose --env-file .env.config --env-file .env.secrets --profile advanced up -d --no-deps cloudflared
+  bash scripts/verify-tunnel-env.sh
+  ```
+  Do not run `docker compose up cloudflared` with `--env-file .env.config` only: `TUNNEL_TOKEN` interpolates to empty and the container stays `Up` with a dead tunnel.
 
-Static, dependency-free, responsive, no build step for content. Built into a small nginx image (`site/Dockerfile`, `cooperstation-site:latest`) so it does not depend on Windows bind-mount permissions.
+Live tunnel config (from `docker logs cloudflared`, 2026-12-16) shows routes for all eleven hostnames listed above, `httpHostHeader` set on the three `site` routes, and a catch-all `http_status:404`.
 
-- `site/index.html` — public page: nameplate, one status line ("All systems nominal" / *Captain's note* block, hidden by default), **Watch on Plex** and **Request something** buttons, onboarding steps. No personal names (invitation-only circle), no announcement log.
-- `site/admin.html` — admin page: same look; buttons for Radarr, Sonarr, Prowlarr, Bazarr, qBittorrent, Overseerr, NPM pointing at the Cloudflare-Access-protected hostnames `https://<service>.cooperstation.stream` (commit `506b893`; container names still work on the home LAN).
-- `site/nginx.conf` — picks the vhost by `Host` header:
-  - `cooperstation.stream`: `index.html` at `/` only (cache 5 min), assets (1 h). **Any other path is 404 by design** — the landing page is single-route; `/some/path` is not a regression. `/admin` and `/admin.html` are **404** too.
-  - `www.cooperstation.stream`: **301 → `https://cooperstation.stream$request_uri`** (keeps path and query). `www` has its own DNS record *and its own tunnel route* (`Host: www…`), so it never reaches the apex vhost; the redirect lives here rather than in a Cloudflare edge rule.
-  - `admin.cooperstation.stream`: `admin.html`; every response carries `Cache-Control: no-store, no-cache, must-revalidate, private` and `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet` — including assets, since asset paths are shared with the public page.
-  - any other `Host`: connection refused (`444`).
-- **Edit → publish**: change files in `site/`, then `make site-build` (rebuild + recreate). `make site-check` asserts public 200, admin `no-store`, `/admin.html` 404 on the public host.
-- **Verifying the live site** (checklist): `curl -L https://www.cooperstation.stream/` → 200 at the apex; `curl -I https://www.cooperstation.stream/assets/style.css` → 301 to `https://cooperstation.stream/assets/style.css`. Do **not** use an invented path for the end-to-end check — the apex 404s anything but `/` and `/assets/*`, so `/some/path` ending at 404 after the redirect is correct, not a failure.
+### Landing page and admin page (`site/`)
 
-**Security rule for the public page:** never add LAN IPs, ports, API keys or admin hostnames to `index.html`. The only public destinations are `https://app.plex.tv/desktop` and `https://overseerr.cooperstation.stream`.
+Static files in `site/`, packaged into `cooper-station-site:latest` (nginx-unprivileged, uid 101, port 8080) and reachable only on `proxy`.
 
-### Admin Access (Cloudflare Access — Tailscale dropped 2026-12-16)
+- `index.html` — public: nameplate, status line, *Watch on Plex* (`https://app.plex.tv/desktop`) and *Request something* (`https://overseerr.cooperstation.stream`), first-time guide. No personal names, no admin links, no LAN details.
+- `admin.html` — admin: buttons to `https://{radarr,sonarr,prowlarr,bazarr,qbittorrent,npm}.cooperstation.stream`, Overseerr at its public host (settings behind its own login), and a short "sign in once" guide. Root only; `/admin` is 404 on the admin host too (nginx serves `/` and the assets).
+- `nginx.conf` — vhost selected by `Host`: apex (public root, `/` only, 404 everywhere else), `www` (301 to apex), admin (admin root, `no-store` + `noindex` on every response including assets), default `444`. `etag off; if_modified_since off;` — files are served unconditionally with `Cache-Control` deciding freshness, so a rebuild can never yield a stale 304 (see [Decision Log](Decision-Log.md#stale-cache-fix-2026-12-15)).
+- `init.sh` — entrypoint hook that splits `/site` into `/srv/public` (admin page excluded) and `/srv/admin` on every container start.
+- **Edit → publish**: change files in `site/` → `make site-build` → `make site-check` (asserts public 200, admin `no-store`, `/admin.html` 404 on the public host — no Cloudflare needed).
+- **Verifying the live site**: `curl -I https://cooperstation.stream/` → 200; `curl -L -o NUL -w "%{http_code} %{url_effective}" https://www.cooperstation.stream/` → 200 at `https://cooperstation.stream/`; `curl -I https://www.cooperstation.stream/assets/style.css` → 301 to the apex path. The apex 404s anything but `/` and `/assets/*`, so an invented path ending in 404 after the redirect is correct, not a failure.
+- **Cache**: the apex HTML is `max-age=300`, assets `max-age=3600` at the origin. If the browser holds an old stylesheet, Cloudflare's edge TTL/cache rule for `/assets/*` is dashboard-side (not in the repo) — purge the asset in Cloudflare or wait out the TTL.
+- **Security rule for the public page**: `index.html` carries no LAN IPs, ports, API keys, admin hostnames or internal links. Only Plex and Overseerr.
 
-Admin tools are never published unauthenticated. Each admin service is a Cloudflare Tunnel hostname behind the same **Cloudflare Access (Google)** policy as `admin.cooperstation.stream`:
+### Admin access model (summary)
 
-1. Open `https://admin.cooperstation.stream` → Google sign-in (Access session, 24 h) → the buttons open `https://radarr.cooperstation.stream`, `https://sonarr.cooperstation.stream`, etc. (each goes through Access again if the session is missing).
-2. On the home LAN the container names (`http://radarr:7878`, …) still work directly.
-3. Optional second layer: the services' own auth (`PROWLARR_AUTH_*` is already applied; qBittorrent and NPM have logins).
-4. **Tailscale / tailnet is not used** — nothing in compose, the site, the tunnel, or the router depends on it. The old "Tailscale for admin" section was dropped.
+1. **Cloudflare Access** (Google, one email, 24 h) on `admin.` and every `<service>.` admin host.
+2. **Service logins** where they exist: Prowlarr forms auth, qBittorrent WebUI, NPM admin, Overseerr (Plex sign-in; the admin is user 1).
+3. **LAN**: the same services on `http://localhost:<port>` / `http://<host-LAN-IP>:<port>` without Access.
+4. **NPM** is kept for LAN TLS only (see below). **Tailscale is not used** (dropped 2026-12-15).
 
-### Nginx Proxy Manager (kept, no longer the public entry point)
+## VPN integration
 
-`npm` remains in the core stack for LAN/Tailscale TLS termination, but **Cloudflare Tunnel + Cloudflare Access replace it as the internet-facing edge**. No proxy hosts should be created for the tunnel routes; the tunnel talks to container names directly. See *Reverse Proxy (NPM)* below for its remaining role.
+Only the torrent path runs through the VPN. Everything else talks to the internet directly (Plex metadata, Prowlarr indexer searches, Bazarr subtitle downloads, Overseerr metadata, Cloudflare tunnel, site).
 
-## VPN Integration
+| | |
+|---|---|
+| Container | `vpn` (Gluetun), healthcheck `/gluetun-entrypoint healthcheck` |
+| Provider / protocol | NordVPN, OpenVPN over TCP (`VPN_SERVICE_PROVIDER`, `VPN_TYPE` interpolated from `.env.config`) |
+| Servers | `SERVER_COUNTRIES=Panama,Switzerland` — Switzerland (CH) was the live exit at the last check |
+| Credentials | `OPENVPN_USER` / `OPENVPN_PASSWORD` (service credentials) in `.env.secrets`, injected to the container via `env_file` |
+| Tunnel interface | `tun0` inside the `vpn` namespace |
+| DNS | Provided by the OpenVPN push (the `VPN_DNS` key in `.env.config` is not consumed) |
+| Health | `docker inspect -f '{{.State.Health.Status}}' vpn` → `healthy` |
+| Exit IP check | `docker exec vpn wget -qO- https://ipinfo.io/ip` → must be the provider's IP, never the home WAN IP |
 
-**VPN is used exclusively for content acquisition clients to protect download traffic.**
+### Services using the VPN
 
-### VPN Configuration
-- **Provider:** NordVPN
-- **Protocol:** WireGuard (switched from OpenVPN for better performance)
-- **Authentication:** Service Credentials
-- **Server Preference:** Panama (primary), Switzerland (fallback)
-- **Container:** gluetun (qmcgaw/gluetun:latest)
-- **Status:** ✅ Active and verified
+- **qBittorrent** (only) — `network_mode: "service:vpn"`. It has no network stack of its own: all its sockets live in the `vpn` container. Protection is infrastructure-level, not client configuration.
 
-### Connection Details
-- **Current Server:** Switzerland (Zurich region)
-- **Verified Public IP:** 185.255.128.57 (Masked through NordVPN)
-- **Connection Type:** WireGuard UDP
-- **Tunnel Interface:** tun0
-- **DNS:** Cloudflare (via gluetun built-in DNS)
-- **Health Status:** ✅ Healthy
+### Services not using the VPN
 
-### Services Using VPN
-- **qBittorrent** (torrent client) - ✅ **DEPLOYED**: Routes ALL traffic through VPN
-- **NZBGet** (usenet client) - PLANNED: Routes ALL traffic through VPN
+`plex`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `overseerr`, `npm`, `site`, `cloudflared`, `tdarr`, and the one-shot jobs. They are on the `proxy` bridge with a normal route to the internet. `radarr`/`sonarr`/`bazarr` reach qBittorrent by calling `http://vpn:8080` on `proxy` (the firewall allows Docker subnets `172.16.0.0/12`).
 
-### Services NOT Using VPN (Direct Internet Connection)
-- **Plex Media Server** - Direct connection for streaming
-- **Radarr, Sonarr** - Direct connection for indexer searches and metadata
-- **Prowlarr** - Direct connection for indexer management
-- **Bazarr** - Direct connection for subtitle providers
-- **Tdarr** - Direct connection (no external traffic typically)
-- **Overseerr** - Direct connection for user requests
-- **Nginx Proxy Manager** - Direct connection for LAN reverse proxy
-- **cloudflared** - Outbound tunnel to Cloudflare's edge (public entry point)
-- **site** - Static landing/admin pages, reached only by `cloudflared` on `proxy`
+### Kill switch
 
-### Kill Switch Implementation
+- **How**: Gluetun's built-in firewall (iptables) in the `vpn` namespace. It allows outbound traffic only through `tun0` plus the `FIREWALL_OUTBOUND_SUBNETS` (`172.16.0.0/12`, `192.168.0.0/16`, so Docker networking and the LAN still work), and drops everything else. If the OpenVPN tunnel drops, `tun0` loses its route and qBittorrent's internet stops until the tunnel is re-established.
+- **Auto-recovery**: `OPENVPN_FLAGS=--ping-restart 60` makes OpenVPN re-establish the tunnel after ~60 s of silence.
+- **Symptom of a working kill switch**: `qbittorrent` WebUI reachable, `docker exec vpn wget -qO- https://ipinfo.io/ip` times out or errors, qBittorrent shows no peers/trackers reachable. That is **correct**, not a fault — fix the VPN (see [Troubleshooting § VPN](Troubleshooting.md#vpn-qbittorrent-downloads)), don't bypass it.
+- **Never** attach qBittorrent to `proxy` or map its WebUI with `ports:` on the qBittorrent service — either breaks the guarantee (and `docker-compose.yml` uses `network_mode`, so it cannot also have `ports:`).
 
-**Critical Security Feature**: The kill switch ensures torrent and usenet clients **CANNOT access the internet** if the VPN connection drops. This prevents any possibility of IP address leaks during downloads.
+## Nginx Proxy Manager (LAN only)
 
-**Implementation Method**: Infrastructure-level protection via gluetun's built-in firewall - **NOT client configuration**
+- Container `npm`, `jc21/nginx-proxy-manager:latest`, on `proxy`, host ports `80`, `443`, `81`. Admin UI `http://localhost:81`.
+- **Not** the public entry point. **Do not create proxy hosts** for `cooperstation.stream`, `www.`, `overseerr.`, `admin.`, `plex.` or any tunnel hostname — the tunnel routes directly to container names. No Let's Encrypt host is needed for the public domain (Cloudflare terminates TLS at the edge).
+- Remaining use: optional local TLS for LAN names (for example `radarr.home.arpa` → `radarr:7878` with a local CA certificate) and local DNS if you set that up at the router.
+- NPM hosts: `config/npm/data` (`database.sqlite`, logs), `config/npm/letsencrypt`. Login is the NPM admin account; it sits behind Cloudflare Access on its public hostname like the other admin apps.
 
-**Status:** ✅ Enabled by default in gluetun
+## Authentication overview
 
-**Firewall Rules:**
-- Allows outbound traffic only through tun0 (VPN tunnel)
-- Allows local network communication: 172.16.0.0/12, 192.168.0.0/16
-- Blocks ALL other traffic if VPN disconnects
-- Automatic enforcement - no manual iptables required
+| Service | Own auth | Access gate | Notes |
+|---|---|---|---|
+| Plex | Plex account (required) | — | invited friends only; Plex "Manage access" is the user list of record |
+| Overseerr | Plex sign-in (`newPlexLogin: true`), local login allowed | none (public host) | new users auto-provision with the default policy; see [User Management](User-Management.md) |
+| Radarr, Sonarr | none enabled | Access + LAN | reachable on `localhost:7878/8989` only on the host/LAN |
+| Bazarr | API key only (`BAZARR_API_KEY`) | Access + LAN | |
+| Prowlarr | forms login (`PROWLARR_AUTH_*`, applied by Buildarr) | Access + LAN | |
+| qBittorrent | WebUI username/password (PBKDF2 in `qBittorrent.conf`) | Access + LAN | |
+| NPM | admin account | Access + LAN | |
+| Tdarr | none configured | not exposed | paused; no tunnel hostname |
+| `site` admin page | none (static) | **Access** | the page itself lists only Access-gated links |
 
-**How It Works**:
-1. **Docker Network Management**: Clients use `network_mode: "service:vpn"` to share VPN container's network stack
-2. **Forced VPN Routing**: Clients have NO direct network access - they inherit VPN container's network interface
-3. **iptables Kill Switch**: Rules on VPN container block all non-VPN traffic
-4. **Automatic Enforcement**: If VPN disconnects, tunnel interface disappears and iptables blocks everything
-5. **No Client Configuration Needed**: Protection is enforced at infrastructure level, clients cannot bypass it
-6. **IP Leak Prevention**: NO traffic can reach your real IP address - mathematically impossible with this setup
-
-**Key Advantages**:
-- ✅ Clients cannot bypass VPN (they don't have their own network stack)
-- ✅ No client configuration required (works with default settings)
-- ✅ Infrastructure-level security (more reliable than client-level settings)
-- ✅ Automatic protection (no manual setup per client)
-
-### Network Architecture
-- **Torrent/Usenet containers** use `network_mode: "service:vpn"` to route through VPN
-  - This is **Docker Compose configuration**, not client application settings
-  - Clients inherit VPN container's entire network stack automatically
-- **All other services** use standard Docker bridge networking (no VPN)
-- **Kill switch** completely blocks internet access for torrent/usenet if VPN disconnects
-  - Enforced at infrastructure level (iptables on VPN container)
-  - Clients have no ability to bypass this protection
-
-## Access Control
-
-### Authentication Overview
-Each service in the stack requires individual authentication configuration. The stack is designed with security-first defaults, requiring explicit setup of credentials for all web interfaces.
-
-**User Access Patterns:**
-- **End Users**: Primarily access Plex (streaming) and Overseerr (content requests)
-- **Administrators**: Access all management services (Radarr, Sonarr, Bazarr, Tdarr, Prowlarr)
-- **Services without native authentication** are never public without Cloudflare Access (admin hostnames sit behind Access; LAN access stays direct)
-
-### Service Authentication Details
-
-**Plex Media Server**
-- **Authentication**: Native - Required, uses Plex account integration
-- **Setup**: Claim token required during initial setup
-- **User Management**: Plex account users, family sharing support
-- **Remote Access**: Configurable through Plex account settings
-
-**Overseerr**
-- **Authentication**: Native - Required
-- **Methods**: Plex account integration (recommended) or local accounts
-- **Setup**: Must configure authentication during initial setup
-- **Integration**: Seamlessly integrates with Plex user management
-
-**Management Services (Radarr, Sonarr, Bazarr, Prowlarr)**
-- **Authentication**: Network isolation (no native auth for Radarr/Sonarr)
-- **Default State**: Admin hostname `https://<service>.cooperstation.stream` behind Cloudflare Access; never unauthenticated
-- **Prowlarr**: built-in auth enabled (`PROWLARR_AUTH_*` from `.env.secrets`, applied via Buildarr)
-- **Access**: `admin.cooperstation.stream` page (behind Cloudflare Access) → per-service Access-protected hostnames; container names on the home LAN
-
-**Tdarr**
-- **Authentication**: Optional native auth available
-- **Default State**: No authentication
-- **Setup**: Configure in web interface or secure via reverse proxy
-
-**Content Acquisition (qBittorrent, NZBGet)**
-- **Authentication**: Required
-- **Setup**: Configure strong username/password during initial setup
-- **Security Note**: These services handle sensitive download operations
-
-**Tdarr**
-- **Authentication**: Optional
-- **Default State**: No authentication
-- **Setup**: Configure in web interface if needed
-
-**Nginx Proxy Manager**
-- **Authentication**: Required for admin interface
-- **Setup**: Configure admin credentials during initial setup
-- **Purpose**: Manages SSL certificates and routing
-
-### Authentication Best Practices
-- **Strong Passwords**: Use complex passwords for all services
-- **Unique Credentials**: Different passwords for each service
-- **Plex Integration**: Leverage Plex's built-in user management where possible
-- **Network Security**: Combine authentication with network restrictions
-- **Regular Updates**: Change default passwords immediately after setup
-- **VPN Protection**: Torrent and usenet clients are automatically protected via VPN gateway
-
-### Admin Access Model
-
-Admin services are **never public without Cloudflare Access**. Each admin host is a tunnel hostname behind the same Google sign-in policy:
-
-1. **Cloudflare Access** (primary): `admin.cooperstation.stream` is the admin page (`no-store`/`noindex`); its buttons open `https://<service>.cooperstation.stream`, each gated by the same Access policy. *Tailscale was dropped 2026-12-16.*
-2. **LAN** (home only): container names / host ports still work directly (`http://radarr:7878`, …).
-3. **NPM** is kept for LAN-side TLS if wanted (e.g. `radarr.home.arpa` → `radarr:7878` with a local certificate). It is **not** exposed to the internet.
-
-## Reverse Proxy (NPM) — LAN only
-
-**NPM is no longer the public entry point.** The internet-facing edge is the Cloudflare Tunnel; NPM remains available for local TLS and routing.
-
-**Deployment Details:**
-- **Container**: `jc21/nginx-proxy-manager:latest`
-- **Service Name**: `npm`
-- **Status**: ✅ Deployed and running
-- **Admin Interface**: `http://localhost:81` (local access only)
-- **Host Ports**: 80 (HTTP), 443 (HTTPS) — bound to the host, **not forwarded on the router**
-
-**Configuration:**
-- **Data Directory**: `./config/npm/data` - Stores configuration, SSL certificates, and proxy hosts
-- **Let's Encrypt Directory**: `./config/npm/letsencrypt` - Stores Let's Encrypt certificates and keys
-- **Network**: Connected to `proxy` network for internal service communication
-- **Environment Variables**: Standard PUID/PGID and timezone configuration
-
-**Security Features:**
-- **SSL Termination**: Automatic SSL certificate management via Let's Encrypt (needs a public DNS challenge or local CA)
-- **Access Control**: Per-proxy-host authentication and IP restrictions
-- **Rate Limiting**: Built-in protection against abuse
-
-**Do not:**
-- Create proxy hosts for `plex.`, `overseerr.`, `admin.` or `cooperstation.stream` — the tunnel routes those directly to containers.
-- Forward ports 80/443 on the router.
-
-**Optional next steps (LAN only):**
-- Local DNS names (e.g. Pi-hole / router DNS) for `radarr.home.arpa` etc.
-- A local CA certificate in NPM for HTTPS on the LAN
-
-### Multi-User Considerations
-- **Plex Accounts**: Primary user management system
-- **Overseerr Integration**: Provides request management with user authentication
-- **Access Levels**: Configure appropriate permissions for different users
-- **Family Sharing**: Plex supports multiple user accounts with different access levels
-
+Best practices: unique strong passwords per service (qBittorrent, NPM, Prowlarr), the Access policy kept to the single admin email, and no secrets in `site/`.

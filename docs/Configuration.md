@@ -1,199 +1,159 @@
-# Configuration Management
+﻿# Configuration Management
 
-## Configuration Overview
+Three layers of configuration live side by side. Know which layer a setting belongs to before changing it.
 
-This stack separates **non‑secret configuration**, **secrets**, and **app‑level config/state**:
+| Layer | Where | Committed? | Changed by |
+|---|---|---|---|
+| Non-secret settings | `.env.config` (+ `.env.config.example`) | **yes** — must stay keyless | edit the file, then re-create the affected container |
+| Secrets | `.env.secrets` (+ `.env.secrets.example`) | no (gitignored) | helper scripts only — hidden input, never echo, never paste into a command line or chat |
+| Runtime state and per-app settings | `config/<service>/` | no (gitignored) | the apps themselves; to make a change permanent use the source of truth in the table below |
 
-- **`.env.config`**: non‑secret, environment‑specific settings (paths, timezone, domain, VPN provider flags, feature toggles).  
-  - Loaded with: `docker compose --env-file .env.config …`
-- **`.env.secrets`**: sensitive values (passwords, API keys, claim tokens, VPN credentials).  
-  - Never committed; referenced from `docker-compose.yml` via `env_file: .env.secrets`.
-- **`.env`**: informational stub only – Docker Compose is **not** expected to read real values from this file anymore.
-- **`docker-compose.yml`**: defines services, ports, volumes, and which environment variables each container consumes (via `${VAR}` and `env_file`).
-- **`buildarr.yml`**: configuration‑as‑code for Prowlarr/Radarr/Sonarr (root folders, quality profiles, indexers, qBittorrent linkage, etc.).
-- **`config/` directory** (e.g., `config/radarr`, `config/sonarr`, `config/prowlarr`, `config/qbittorrent`, `config/plex`, `config/tdarr`, `config/npm`, `config/vpn/servers.json`): per‑service runtime configuration and state created/managed by the applications themselves or by Buildarr.
+`.env` in the repo root is an informational stub: Compose does **not** read it. Never rely on it; every compose command passes `--env-file .env.config` (and the tunnel helper adds `--env-file .env.secrets`).
 
-- **Example templates** (tracked in git, safe to share):
-  - `.env.config.example`: example non‑secret configuration.
-  - `.env.secrets.example`: example list of required secret keys (with placeholder values only).
+## `.env.config` — tracked, keyless
 
-- **Setup plan reference**:
-  - For the high‑level implementation plan and where configuration fits into the overall rollout, see `plans/setup/00-SETUP.md`.
+Validated by `make check` (`scripts/env-check.sh`): every key must exist and be non-empty; every variable `docker-compose.yml` interpolates must be supplied by the two env files; `CLOUDFLARE_TUNNEL_TOKEN` must **not** have a value here.
 
-## Environment Variables (.env.config and .env.secrets)
+| Key | Current value / control | Used by | How to change |
+|---|---|---|---|
+| `PUID`, `PGID` | `1000`, `1000` | every LinuxServer.io container, `vpn` | edit → recreate affected containers. File ownership mismatches on `config/`/`media/` follow the next owner change |
+| `TZ` | `America/Denver` | all containers | edit → recreate; container logs/schedules follow |
+| `MEDIA_ROOT` | `C:/plex-server/ultimate-plex-stack/media` | `plex`, `radarr`, `qbittorrent`, `bazarr`, `tdarr` | edit → recreate those services. Moving the media itself = [Storage § NAS migration](Storage.md#nas-migration-media-only) |
+| `DOWNLOAD_ROOT` | `C:/plex-server/ultimate-plex-stack/downloads` | `qbittorrent`, `radarr`, `sonarr` | edit → recreate those three (they must keep the identical `/downloads` mount) |
+| `CONFIG_ROOT` | `C:/plex-server/ultimate-plex-stack/config` | every service (mounts), named volume `transcode` (`${CONFIG_ROOT}/../transcode`) | edit → recreate all; also move the data |
+| `VPN_PROVIDER` | `nordvpn` → `VPN_SERVICE_PROVIDER` | `vpn` | edit → `docker compose --env-file .env.config up -d vpn` then restart `qbittorrent` |
+| `VPN_PROTOCOL` | `openvpn` → `VPN_TYPE` | `vpn` | keep `openvpn`: the credentials keys are `OPENVPN_USER`/`OPENVPN_PASSWORD`. Switching to WireGuard needs `WIREGUARD_PRIVATE_KEY` in `.env.secrets` and flag changes — see [§ VPN](#vpn-gluetun) |
+| `OPENVPN_FLAGS` | `--ping-restart 60` → `OPENVPN_FLAGS` | `vpn` | edit → recreate `vpn` |
+| `VPN_DNS`, `VPN_PORT`, `VPN_ENABLED`, `VPN_KILL_SWITCH` | `103.86.96.100,103.86.99.100`, `443`, `true`, `true` | **nothing** — kept for `make check` and the example file; not passed by `docker-compose.yml` | leave alone. Kill switch is Gluetun's built-in default; DNS is the provider's |
+| `DOMAIN` | `cooperstation.stream` | nothing in compose (reference for humans/scripts) | change only with a domain move: DNS zone, Tunnel hostnames, `site/nginx.conf`, `.env.secrets` token, `applicationUrl` in the Overseerr policy script |
+| `ACME_EMAIL` | Let's Encrypt contact | NPM certificates (if NPM is used for LAN TLS) | edit |
+| `PUBLIC_SITE_HOST`, `PUBLIC_ADMIN_HOST`, `PUBLIC_OVERSEERR_HOST` | `cooperstation.stream`, `admin.cooperstation.stream`, `overseerr.cooperstation.stream` | nothing in compose (reference) | keep in sync with the tunnel routes and `site/` |
 
-```bash
-# .env.config  → non‑secret configuration
+Rules: no secrets, no token, no password. After any change run `make check` and `make tunnel-check`; then recreate the services that read the value (see [Command Reference](Command-Reference.md#restart--recreate-one-service)).
 
-# User/Group IDs
-PUID=1000
-PGID=1000
+## `.env.secrets` — gitignored, never printed
 
-# Timezone
-TZ=America/Denver  # Mountain Time
+The tracked `.env.secrets.example` lists every key with placeholder values. `make check` requires the first block to be present and non-empty; the optional block is presence-checked by the helper scripts.
 
-# Media Paths (Windows absolute paths)
-MEDIA_ROOT=C:/plex-server/ultimate-plex-stack/media
-DOWNLOAD_ROOT=C:/plex-server/ultimate-plex-stack/downloads
-CONFIG_ROOT=C:/plex-server/ultimate-plex-stack/config
+| Key | Controls | Set it with | Where it is consumed |
+|---|---|---|---|
+| `OPENVPN_USER`, `OPENVPN_PASSWORD` | NordVPN *service* credentials | edit by hand or a hidden prompt — never in shell history | `vpn` (`env_file: .env.secrets`) |
+| `PLEX_CLAIM` | Plex claim code for first-time claiming (~4 min validity); **already claimed**, keep for a re-claim | `https://www.plex.tv/claim` right before a recreate | `plex` environment (`${PLEX_CLAIM}`) — only used on an unclaimed server |
+| `PROWLARR_API_KEY` | Prowlarr API key | copy from Prowlarr → Settings → General; keep in sync with `config/prowlarr/config.xml` | `buildarr` |
+| `PROWLARR_AUTH_USERNAME`, `PROWLARR_AUTH_PASSWORD` | Prowlarr forms-login | choose → `make buildarr-apply` | `buildarr` (creates/updates the login) |
+| `RADARR_API_KEY`, `SONARR_API_KEY` | Radarr/Sonarr API keys | copy from each Arr's Settings → General | `buildarr`, `bazarr-config` / `bazarr-apply.ps1` |
+| `BAZARR_API_KEY` | Bazarr API key | copy from Bazarr → Settings → General | `bazarr-config` / `bazarr-apply.ps1` |
+| `QBITTORRENT_USERNAME`, `QBITTORRENT_PASSWORD` | qBittorrent WebUI login for the API | set the password in qBittorrent UI, then mirror it here (`qBittorrent.conf` stores only the hash) | `buildarr` (download client for both Arrs) |
+| `OPENSUBTITLES_USERNAME`, `OPENSUBTITLES_PASSWORD` *(optional)* | OpenSubtitles.com account | `scripts\set-opensubtitles-secret.cmd` (hidden prompt, atomic rewrite, part of `.env.secrets`) | `bazarr-config` / `bazarr-apply.ps1` → Bazarr provider `opensubtitlescom` |
+| `CLOUDFLARE_TUNNEL_TOKEN` *(required for the public edge)* | Cloudflare Tunnel `cooper-station`, remotely managed | `scripts\set-cloudflare-tunnel-token.ps1` (hidden prompt; refuses any file but `.env.secrets`); clipboard variant `python scripts/set-cloudflare-tunnel-token.py --target secret` | Compose interpolation of `TUNNEL_TOKEN` in `cloudflared` — only when started via `make tunnel-up` / both `--env-file`s |
+| `PLEX_ADMIN_TOKEN` *(optional, unused today)* | Plex server owner's account token, only for the reference script `scripts/overseerr-plex-users.ps1` | `scripts\set-plex-admin-token.ps1` | that script only |
 
-# VPN Configuration (NordVPN with WireGuard/OpenVPN)
-VPN_PROVIDER=nordvpn
-VPN_ENABLED=true
-VPN_DNS=103.86.96.100,103.86.99.100
-VPN_PROTOCOL=wireguard
-VPN_PORT=443
-VPN_KILL_SWITCH=true
-OPENVPN_FLAGS=--ping-restart 60  # Extra OpenVPN CLI flags (space-separated)
+**Handling rules**
 
-# Domain (for reverse proxy)
-DOMAIN=cooperstation.stream
-ACME_EMAIL=your_email@example.com  # For Let's Encrypt SSL notifications
+- Never `Get-Content .env.secrets` in a session that logs output. To check presence, search for key names only:
+  ```powershell
+  Select-String -Path .env.secrets -Pattern '^\s*[A-Z_]+=' | ForEach-Object { ($_.Line -split '=')[0] }
+  ```
+- Never paste a token into a command line (PowerShell history) or a chat. Use the hidden-input scripts. If a secret lands in `PSReadLine` history (`(Get-PSReadLineOption).HistorySavePath`), clear it there.
+- Never put any secret in `.env.config` (tracked). `make check` fails if the tunnel token has a value there.
+- Rotating the tunnel token: [Maintenance § Secret rotation](Maintenance.md#secret-rotation); why: [Decision Log](Decision-Log.md#tunnel-token-lesson-2026-12-15).
+
+## Source of truth by service
+
+| Service | Source of truth | Apply / edit |
+|---|---|---|
+| Prowlarr, Radarr, Sonarr | `buildarr.yml` | edit → `make buildarr-apply` (or `.\scripts\…` not needed — works on this host) |
+| Bazarr | `bazarr-config.sh` (container) / `scripts/bazarr-apply.ps1` (Windows) | edit the script → **`.\scripts\bazarr-apply.cmd`** (or `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\bazarr-apply.ps1`) |
+| Overseerr default policy | `scripts/overseerr-user-policy.ps1` | `.\scripts\overseerr-user-policy.ps1 -WhatIf` then without `-WhatIf` |
+| Overseerr wizard / per-user overrides | Overseerr UI (`config/overseerr/settings.json`, DB) | UI |
+| qBittorrent | `config/qbittorrent/qBittorrent/qBittorrent.conf` (UI) | UI; keep `QBITTORRENT_USERNAME/PASSWORD` in `.env.secrets` in sync |
+| Plex | Plex UI (`config/plex`) | UI |
+| `site/` | files in `site/` | edit → `make site-build` → `make site-check` |
+| Cloudflare Tunnel routes, Access policies, DNS, cache rules | **Cloudflare Zero Trust dashboard** (remotely managed) | dashboard; `site/tunnel/config.yml` is a reference copy only |
+| VPN provider / credentials | `.env.config` + `.env.secrets` + `docker-compose.yml` | see [§ VPN](#vpn-gluetun) |
+
+The service UIs stay fine **to verify** what the code applied and for experiments; if you change a code-managed setting in a UI, port the change to the file or the next apply reverts it (for `enabled_integrations`/`enabled_providers` Bazarr resets to whatever the applier sends; for indexers with `delete_unmanaged: false` UI additions survive but are undocumented).
+
+## Automation-as-code
+
+### `buildarr.yml` (Prowlarr, Radarr, Sonarr)
+
+- Run with `make buildarr-apply` → `docker compose --env-file .env.config --profile advanced run --rm buildarr`.
+- `buildarr-entrypoint.sh` (mounted `/config/buildarr-entrypoint.sh`) installs `buildarr`, `buildarr-prowlarr`, `buildarr-radarr`, `buildarr-sonarr` by pip every run, renders `${VAR}` references in `buildarr.yml` from the container environment (which is `.env.secrets`), applies compatibility patches, then runs `buildarr run`.
+- `buildarr.watch_config: false` — it is never a daemon.
+- Model: Prowlarr connectivity + forms auth + 3 indexers (`The Pirate Bay`, `LimeTorrents`, `YTS`, sync profile `Standard`) + 2 apps (`Radarr`, `Sonarr`, `full-sync`, `delete_unmanaged: false`); Radarr root `/movies` + profiles `HD-1080p`/`Ultra-HD` + qBittorrent at `vpn:8080` category `movies`; Sonarr root `/tv` + `HD-1080p` + qBittorrent at `vpn:8080` category `tv`.
+- Known upstream incompatibilities handled by the entrypoint (do not remove the patches when touching the script): `SecretStr` serialization, `minUpgradeFormatScore >= 1`, `HostConfigResource` password confirmation/logSizeLimit, Prowlarr v2's duplicate `Other` category (`0` → rewritten to `8000`), `NabCategory.OTHER = 8000`. Full list with symptoms: [Troubleshooting § Buildarr](Troubleshooting.md#buildarr).
+- Test: after a change run `make buildarr-apply` again — it must be a no-op (idempotent). Errors look like `… API request failed`; read the last lines of the container output.
+
+### `bazarr-config.sh` / `scripts/bazarr-apply.ps1` (Bazarr)
+
+Bazarr has no Buildarr plugin and ignores environment variables, so a one-shot applier posts to its own settings API (`POST /api/system/settings`, the same form the UI submits).
+
+- **On this host (Windows, no POSIX shell for `make` in cmd.exe):** run `scripts\bazarr-apply.cmd` (wrapper: `powershell -NoProfile -ExecutionPolicy Bypass -File`, so it works under `AllSigned`/`Restricted` policy for that one invocation). Or `python`-free directly: `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\bazarr-apply.ps1` (params `-EnvFile`, `-BazarrUrl http://localhost:6767`, `-Profile English`, `-Langs en`).
+- **Container path (`make bazarr-apply`)** runs the same writes from `bazarr-config` on the `proxy` network; `make` on this host runs recipes through `cmd.exe` and a bare `bash` may resolve to WSL without Docker, so treat the `.cmd` as the supported route.
+- What is sent: links (`radarr`/`sonarr` hosts + keys), `use_radarr`/`use_sonarr`, default profile `English` for both, `enabled_integrations=[radarr,sonarr]`, `enabled_providers=[embedsubtitles(+opensubtitlescom)]` and (when credentials exist) `opensubtitlescom` username/password. Lists are sent as **repeated fields** — never as a JSON literal. The script reads back `enabled_providers`/`enabled_integrations` and warns if either came back nested.
+- The language profile is created only when no profile with that name exists (Bazarr 1.5.3 re-saving bug). To change languages later: rename/delete the profile in the Bazarr UI first, or create a new profile name and pass `-Profile`/`-Langs`.
+- After applying: **restart Bazarr once** (`docker compose --env-file .env.config restart bazarr`) so it reloads the changed add-on settings.
+
+### `scripts/overseerr-user-policy.ps1` (Overseerr default user policy)
+
+Reads the admin key from `config/overseerr/settings.json` and `POST`s the four policy fields (`defaultPermissions`, `globalMovieLimit`, `globalSeriesLimit`, `applicationUrl`), merging everything else untouched. `-WhatIf` shows the diff. Uses `POST /api/v1/settings/main` — PATCH answers 405 on 1.34 and the read-only `apiKey` must be omitted. Never touches existing users.
+
+### `site/` and the tunnel
+
+- `site/` → `make site-build` rebuilds the image and recreates `site`; `make site-check` asserts the vhost rules on the `proxy` network.
+- Tunnel routes and Access policies are dashboard state. If a route is missing after someone edits the dashboard, copy it back from the table in [Services § cloudflared](Services.md#cloudflared--cloudflare-tunnel) or `site/tunnel/config.yml`.
+
+### Make targets on this host
+
+`make` runs with `SHELL=cmd.exe` from Git for Windows; every recipe is a single plain program call and the shell logic lives in `scripts/*.sh` (pinned to LF by `.gitattributes`). Verified on this host 2026-12-16: `make check` passes; `bash` resolves to Git Bash (`/usr/bin/docker`), which is what the recipes expect. If `make` prints `bash: command not found` or a bare `bash` resolves to WSL's bash (no Docker CLI), use the direct command from the [Command Reference](Command-Reference.md) instead. Run all commands from the repo root (`C:\plex-server\ultimate-plex-stack`).
+
+| Target | Does |
+|---|---|
+| `make check` | validates `.env.config` / `.env.secrets` keys, fails on empty/missing, token must be in `.env.secrets` only, interpolation proves the two files supply every compose variable (prints no values) |
+| `make tunnel-check` | read-only: `docker compose config` from the two env files with no warnings, plus a clean-environment (`env -i`) run proving `TUNNEL_TOKEN` interpolates (lengths only) |
+| `make tunnel-up` | passes both env files, recreates `cloudflared`, then verifies container token length ≥ 100 and a fresh `Registered tunnel connection`; exits non-zero otherwise |
+| `make site-build` | build `site` image + `up -d --no-deps --force-recreate site` |
+| `make site-check` | starts `site`, curls it from the `proxy` network: public `/` 200, admin host `Cache-Control: no-store`, `/admin.html` 404 on the public host |
+| `make buildarr-apply` | one-shot Buildarr run (`advanced`) |
+| `make bazarr-apply` | one-shot Bazarr applier container (`advanced`) |
+| `make up-d` / `make up` | core services (no `advanced` profile) detached / attached |
+| `make down` | stop + remove the core containers (no `-v`; data stays) |
+| `make restart` | restart the core containers — **not** `site` or `cloudflared` |
+| `make logs` | follow logs of the core containers |
+| `make pull` / `make build` | pull images / build local images (core only; `cloudflared` and `site` are `advanced`) |
+| `make clean` | ⚠ `down -v --remove-orphans` — **also removes the `transcode` volume**; does not touch `config/` on the host, but don't run it casually |
+
+Stop and restart detail per service: [Command Reference](Command-Reference.md#restart--recreate-one-service).
+
+## VPN (Gluetun)
+
+| Setting | Value | Changed in |
+|---|---|---|
+| Provider | NordVPN (`VPN_SERVICE_PROVIDER=${VPN_PROVIDER}`) | `.env.config` `VPN_PROVIDER` |
+| Protocol | OpenVPN over TCP, port 443 built into the Gluetun default (`VPN_TYPE=${VPN_PROTOCOL}` = `openvpn`; `OPENVPN_PROTOCOL=tcp`) | `.env.config` `VPN_PROTOCOL`; compose line if a different transport is wanted |
+| Servers | `SERVER_COUNTRIES=Panama,Switzerland` (Panama primary, Switzerland fallback) | `docker-compose.yml` environment of `vpn` |
+| Extra flags | `OPENVPN_FLAGS=${OPENVPN_FLAGS}` → `--ping-restart 60` | `.env.config` |
+| Outbound firewall exceptions | `FIREWALL_OUTBOUND_SUBNETS=172.16.0.0/12,192.168.0.0/16` (Docker bridge + LAN; lets qBittorrent serve the WebUI to the host/Docker and Arrs reach `vpn:8080`) | `docker-compose.yml` |
+| Credentials | `OPENVPN_USER`, `OPENVPN_PASSWORD` (**service credentials**, not the account login) | `.env.secrets` |
+| Kill switch | Gluetun built-in firewall, always on in `openvpn` mode: no tunnel → no internet for `qbittorrent` | compose only (not `VPN_KILL_SWITCH`) |
+| Server lists | refreshed every `UPDATER_PERIOD=24h` into `/gluetun/servers.json` (`config/vpn/servers.json`) | automatic; runtime-written, not tracked (`git ls-files config` is empty) |
+
+Switch to **IVPN or any other provider**: change `VPN_PROVIDER`, replace `OPENVPN_USER`/`OPENVPN_PASSWORD` in `.env.secrets` (provider's OpenVPN service credentials — an IVPN account needs its WireGuard/OpenVPN credentials generated in the IVPN customer portal; that is a user-supplied secret), adjust `SERVER_COUNTRIES` (must exist in the provider's Gluetun list), then:
+
+```powershell
+docker compose --env-file .env.config up -d --force-recreate vpn
+docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate --no-deps --wait qbittorrent
+docker exec vpn wget -qO- https://ipinfo.io/ip
 ```
 
-```bash
-# .env.secrets → sensitive values (never commit this file)
+The last line must print the provider's exit IP (not the home WAN IP) and `docker inspect -f '{{.State.Health.Status}}' vpn` must be `healthy`. qBittorrent must be recreated (not just restarted) because it shares `vpn`'s namespace. Kill switch proof: stop `vpn` → qBittorrent has no network; start it again → connectivity returns.
 
-# VPN Credentials (NordVPN service credentials for gluetun/OpenVPN)
-OPENVPN_USER=your_nordvpn_service_username
-OPENVPN_PASSWORD=your_nordvpn_service_password
+## Docker Compose profiles (as actually defined)
 
-# Plex Configuration
-PLEX_CLAIM=your_plex_claim_here  # Get from https://www.plex.tv/claim (valid ~4 minutes)
+| Profile | Services |
+|---|---|
+| *(none — core)* | `vpn`, `qbittorrent`, `plex`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `overseerr`, `npm` |
+| `advanced` | `site`, `cloudflared`, `tdarr`, `buildarr`, `bazarr-config` |
 
-# Buildarr / Arr API keys & credentials
-PROWLARR_API_KEY=your_prowlarr_api_key_here
-PROWLARR_AUTH_USERNAME=your_prowlarr_auth_username_here
-PROWLARR_AUTH_PASSWORD=your_prowlarr_auth_password_here
-RADARR_API_KEY=your_radarr_api_key_here
-SONARR_API_KEY=your_sonarr_api_key_here
-QBITTORRENT_USERNAME=your_qbittorrent_username_here
-QBITTORRENT_PASSWORD=your_qbittorrent_password_here
-```
-
-**Usage summary:**
-
-- **Non‑secret settings** (paths, timezone, IDs, domain, VPN provider and behavior) → `.env.config`.
-- **Secrets** (VPN credentials, Plex claim token, API keys, usernames/passwords, tokens) → `.env.secrets`.
-- Compose commands should always specify `.env.config`, and services that need secrets also load `.env.secrets`:
-  - `docker compose --env-file .env.config up -d`
-  - `docker compose --env-file .env.config --profile advanced run --rm buildarr` (or `make buildarr-apply`)
-- **`${VAR}` values come from `--env-file` + the calling shell**, never from the container's `env_file`. So the Cloudflare Tunnel must be started with **both** files - `make tunnel-up` does that and verifies the result; see [`Networking.md`](Networking.md#cloudflare-tunnel).
-
-Additionally:
-
-- `.env.config.example` and `.env.secrets.example` are tracked templates you can copy from:
-  - `cp .env.config.example .env.config`
-  - `cp .env.secrets.example .env.secrets`
-- Run `make check` to validate that both env files exist, that every variable compose interpolates is supplied, and that the expected keys have non-empty values (values are not printed).
-
-## Buildarr Configuration (`buildarr.yml`)
-
-- **Purpose**: Configuration-as-code for the Arr ecosystem (Prowlarr, Radarr, Sonarr, optionally Bazarr).
-- **Location**: `buildarr.yml` in the project root (kept under version control).
-- **Scope**:
-  - **Prowlarr**: connectivity, authentication, indexers, and App integrations (Radarr/Sonarr).
-  - **Radarr**: connectivity, `/movies` root folder, quality profiles, and download client linkage (qBittorrent).
-  - **Sonarr**: connectivity, `/tv` root folder, quality profiles, and download client linkage (qBittorrent).
-  - **Bazarr**: optional stub (documented preferences only until a stable Buildarr plugin is available).
-- **Secrets handling**:
-  - API keys and credentials are **never** hard‑coded in `buildarr.yml`.
-  - Instead, `buildarr.yml` references environment variables (e.g. `${PROWLARR_API_KEY}`) that are defined only in `.env.secrets`.
-- **Execution**:
-  - Buildarr is run as a **one-shot Docker tool** under the `advanced` profile when configuration changes:
-    - `make buildarr-apply` (or `docker compose --env-file .env.config --profile advanced run --rm buildarr`)
-  - `buildarr.watch_config` is set to `false`; Buildarr does not run continuously.
-- **Design Principle**:
-  - Treat `buildarr.yml` as the **source of truth** for Arr/Prowlarr configuration.
-  - Use the Arr/Prowlarr UIs mainly to **verify** that YAML has been applied, not as the primary way to configure services.
-
-Example (high-level) structure:
-
-```yaml
-buildarr:
-  watch_config: false
-
-prowlarr:
-  hostname: prowlarr
-  port: 9696
-  protocol: http
-  api_key: "${PROWLARR_API_KEY}"
-  settings:
-    # general.security, indexers.indexers, and apps (Standard sync profile + Radarr/Sonarr)
-
-radarr:
-  hostname: radarr
-  port: 7878
-  protocol: http
-  api_key: "${RADARR_API_KEY}"
-  settings:
-    media_management:
-      root_folders:
-        definitions:
-          - /movies
-    download_clients:
-      definitions:
-        qBittorrent:
-          type: qbittorrent
-          hostname: vpn
-          port: 8080
-
-sonarr:
-  hostname: sonarr
-  port: 8989
-  protocol: http
-  api_key: "${SONARR_API_KEY}"
-  settings:
-    media_management:
-      root_folders:
-        - /tv
-    download_clients:
-      definitions:
-        qBittorrent:
-          type: qbittorrent
-          host: vpn
-          port: 8080
-```
-
-## VPN Configuration Details
-
-- **Behavioral settings** (provider, protocol, DNS, kill switch) live in `.env.config`:
-  - `VPN_PROVIDER`, `VPN_ENABLED`, `VPN_DNS`, `VPN_PROTOCOL`, `VPN_PORT`, `VPN_KILL_SWITCH`, `OPENVPN_FLAGS`.
-  - `OPENVPN_FLAGS` accepts raw OpenVPN CLI arguments (space-separated). Example: `--ping-restart 60` pairs with Gluetun's default `--ping` so the tunnel automatically re-establishes if the remote peer stops responding.
-- **Credentials and secrets** for the VPN live only in `.env.secrets`:
-  - `OPENVPN_USER`, `OPENVPN_PASSWORD`, and any additional provider‑specific secret values.
-- **Static server configuration** (if used) lives in `config/vpn/servers.json`:
-  - This file can define preferred servers, countries, or other advanced routing preferences.
-- For step‑by‑step deployment and verification of the VPN gateway (Gluetun), see `plans/setup/05-vpn-gateway-deployment.md`.
-
-## Docker Compose Profiles
-
-```yaml
-services:
-  # Core services (always running)
-  plex:
-    profiles: ["core"]
-  radarr:
-    profiles: ["core"]
-  sonarr:
-    profiles: ["core"]
-
-  # Advanced services (optional)
-  tdarr:
-    profiles: ["advanced"]
-  bazarr:
-    profiles: ["advanced"]
-
-  # VPN gateway (for content acquisition only)
-  vpn:
-    profiles: ["vpn"]
-  
-  # Acquisition services (route through VPN)
-  qbittorrent:
-    profiles: ["torrent"]
-    network_mode: "service:vpn"
-  nzbget:
-    profiles: ["usenet"]
-    network_mode: "service:vpn"
-```
-
+`make up-d` never starts `advanced` services. `site` and `cloudflared` get their own targets (`make site-build`, `make tunnel-up`). `tdarr` is defined but not configured; `buildarr` and `bazarr-config` are one-shot jobs. (The old "core / vpn / torrent / usenet" profiles shown in earlier docs were never implemented in `docker-compose.yml`.)

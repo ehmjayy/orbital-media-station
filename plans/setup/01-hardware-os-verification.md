@@ -46,7 +46,7 @@ This document details the verification steps for the host hardware and operating
 5.  **Update Documentation** [PLANNED]
     *   Once all preceding steps in this document are `[COMPLETE]`:
     *   Update `docs/` with any new findings or configuration details.
-    *   Reflect any hardware or OS specifics in `docs/Specs.md` or `docs/Deployment.md`.
+    *   Reflect any hardware or OS specifics in `docs/Specs.md` or `docs/Architecture.md`.
     *   Update the status of this sub-step to `[COMPLETE]`.
 
 6.  **Mark Step as Complete** [PLANNED]

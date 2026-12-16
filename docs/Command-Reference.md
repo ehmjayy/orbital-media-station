@@ -1,0 +1,158 @@
+# Command Reference
+
+Everything runnable on Endurance from `C:\plex-server\ultimate-plex-stack` (PowerShell). Compose commands always pass `--env-file .env.config`; the tunnel helper adds `--env-file .env.secrets`. None of these print secret values.
+
+## Make targets
+
+| Target | Under the hood | Notes |
+|---|---|---|
+| `make check` | `bash scripts/env-check.sh` | key validation + interpolation + token location; prints no values; the main pre-flight |
+| `make tunnel-check` | `bash scripts/tunnel-up.sh --config` then `bash scripts/fresh-shell-check.sh` | read-only; proves the tunnel token interpolates from a clean shell (lengths only) |
+| `make tunnel-up` | `bash scripts/tunnel-up.sh` → compose `up -d --no-deps cloudflared` (both env files, `advanced`) → `bash scripts/verify-tunnel-env.sh` | the **only** supported way to start/restart the tunnel; exits non-zero with `ERROR:` if not connected |
+| `make site-build` | compose `build site` + `up -d --no-deps --force-recreate site` (`--env-file .env.config`, `advanced`) | after editing `site/` |
+| `make site-check` | starts `site`; curls on `proxy`: public `/` 200, admin `no-store`, `scripts/site-check.sh` asserts `/admin.html` 404 on the public host | no Cloudflare needed |
+| `make buildarr-apply` | compose `run --rm buildarr` | one-shot; pip-installs plugins each run |
+| `make bazarr-apply` | compose `run --rm bazarr-config` | container path for Bazarr; on Windows use the `.cmd` below (see note) |
+| `make up-d` | compose `up -d` (core only) | does not start `site`/`cloudflared`/`tdarr` |
+| `make up` | compose `up` (core, attached) | |
+| `make down` | compose `down` (core; no `-v`) | data in `config/` stays |
+| `make restart` | compose `restart` (core) | not `site`/`cloudflared` |
+| `make logs` | compose `logs -f` (core) | |
+| `make pull` | compose `pull` (core) | then recreate; see [Maintenance § Updates](Maintenance.md#updates) |
+| `make build` | compose `build` (core) | `site` is built by `make site-build` |
+| `make clean` | compose `down -v --remove-orphans` | ⚠ removes the `transcode` volume and orphans; not routine |
+
+Note on `make` on this host: recipes run through `cmd.exe`; `make check`, `make tunnel-*`, `make site-*` work (Git Bash provides `bash` + Docker CLI). If `make bazarr-apply` or `make buildarr-apply` fails under cmd.exe, run the compose command directly (below).
+
+## Direct compose commands
+
+Written out for copy-paste (the `--env-file .env.config` flag is always explicit).
+
+```powershell
+# Core stack
+docker compose --env-file .env.config up -d
+docker compose --env-file .env.config ps
+docker compose --env-file .env.config restart radarr
+docker compose --env-file .env.config up -d --force-recreate sonarr
+
+# VPN recreate, then re-attach qBittorrent (it lives in vpn's namespace)
+docker compose --env-file .env.config up -d --force-recreate vpn
+docker inspect -f '{{.State.Health.Status}}' vpn          # wait for "healthy"
+docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate --no-deps qbittorrent
+
+# Advanced services
+docker compose --env-file .env.config --profile advanced up -d --no-deps site
+docker compose --env-file .env.config --env-file .env.secrets --profile advanced up -d --no-deps cloudflared   # prefer: make tunnel-up
+bash scripts/verify-tunnel-env.sh                           # after the line above
+docker compose --env-file .env.config --profile advanced run --rm buildarr
+docker compose --env-file .env.config --profile advanced run --rm bazarr-config
+docker compose --env-file .env.config --profile advanced up -d tdarr    # only when Step 17 is ready (paused)
+
+# Logs
+docker logs --tail 100 -f radarr
+docker logs --since 24h cloudflared
+```
+
+## Scripts
+
+| Script | Run | What it does |
+|---|---|---|
+| `scripts/env-check.sh` | via `make check` | validates `.env.config` + `.env.secrets`; fails on missing/empty keys, token in `.env.config`, or any compose variable neither file supplies |
+| `scripts/tunnel-up.sh` | via `make tunnel-up` (or `bash scripts/tunnel-up.sh --config` read-only) | starts `cloudflared` with both env files, then verifies |
+| `scripts/verify-tunnel-env.sh` | `bash scripts/verify-tunnel-env.sh` (`--wait 40` optional) | checks the `cloudflared` container: running, `TUNNEL_TOKEN` length ≥ 100, a `Registered tunnel connection` logged since container start |
+| `scripts/fresh-shell-check.sh` | via `make tunnel-check` | `env -i` run of `docker compose config`; asserts `TUNNEL_TOKEN` length ≥ 100 and 0 unset-variable warnings |
+| `scripts/site-check.sh` | via `make site-check` | `/admin.html` on the public Host header must be 404 |
+| `scripts/set-cloudflare-tunnel-token.ps1` | `.\scripts\set-cloudflare-tunnel-token.ps1` | hidden prompt → rewrites `CLOUDFLARE_TUNNEL_TOKEN` in `.env.secrets` atomically (keeps BOM/EOL); refuses `.env.config`; prints only the length |
+| `scripts/set-cloudflare-tunnel-token.py` | `python scripts/set-cloudflare-tunnel-token.py --target secret [--stdin]` | clipboard variant: extracts the token from the dashboard's `docker run … --token` snippet and stores it in `.env.secrets`; `--stdin` for a hidden prompt. Default `--target config` exists only for upstream use — don't use it here |
+| `scripts/set-opensubtitles-secret.cmd` / `.ps1` | double-click the `.cmd`, or `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\set-opensubtitles-secret.ps1` | hidden prompt for `OPENSUBTITLES_USERNAME`/`OPENSUBTITLES_PASSWORD`; atomic rewrite of `.env.secrets`; never echoed |
+| `scripts/bazarr-apply.cmd` / `.ps1` | `.\scripts\bazarr-apply.cmd` (or `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\bazarr-apply.ps1 [-EnvFile …] [-BazarrUrl http://localhost:6767] [-Profile English] [-Langs en]`) | pushes links/keys/profile/providers from `.env.secrets` to Bazarr via `POST /api/system/settings`; never prints secrets; verifies `signalr:` and the language profile; warns if lists are nested. Then restart Bazarr |
+| `scripts/overseerr-user-policy.ps1` | `.\scripts\overseerr-user-policy.ps1 -WhatIf` then without `-WhatIf` | sets `defaultPermissions=288`, movie 10/7d, series 5/7d, `applicationUrl`; POST + read-back + assert; user 1 untouched |
+| `scripts/overseerr-plex-users.ps1` | `.\scripts\overseerr-plex-users.ps1 -PlexUrl http://localhost:32400` (dry run) / `-Apply` | reference only: reports Overseerr users no longer shared on Plex; `-Apply` disables them; needs `PLEX_ADMIN_TOKEN` |
+| `scripts/set-plex-admin-token.ps1` | `.\scripts\set-plex-admin-token.ps1` | hidden prompt → `PLEX_ADMIN_TOKEN` in `.env.secrets` (only for the reference script) |
+
+## Health and diagnostics (PowerShell)
+
+```powershell
+# Who is up (and healthy)
+docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+docker inspect -f '{{.Name}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' vpn site
+
+# VPN egress (IP only) and exit country
+docker exec vpn wget -qO- https://ipinfo.io/ip
+docker exec vpn wget -qO- https://ipinfo.io/country
+docker inspect -f '{{.State.Health.Status}}' vpn
+
+# Tunnel health
+bash scripts/verify-tunnel-env.sh
+docker logs --since 24h cloudflared 2>&1 | Select-String 'Registered tunnel connection|ERR|WRN'
+make tunnel-check
+
+# Public endpoints
+curl.exe -s -o NUL -w "apex %{http_code}`n" https://cooperstation.stream/
+curl.exe -s -o NUL -w "www  %{http_code} -> %{redirect_url}`n" https://www.cooperstation.stream/
+curl.exe -s -o NUL -w "overseerr %{http_code} -> %{redirect_url}`n" https://overseerr.cooperstation.stream/
+foreach ($h in 'admin','radarr','sonarr','prowlarr','bazarr','qbittorrent','npm') {
+  curl.exe -s -o NUL -w "$h %{http_code} -> %{redirect_url}`n" "https://$h.cooperstation.stream/"   # expect 302 -> cloudflareaccess.com
+}
+
+# Disk and Docker footprint
+Get-PSDrive C,D | Select-Object Name,@{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}},@{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}
+foreach ($d in 'config','media','downloads','transcode') { $s = (Get-ChildItem $d -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum; '{0}: {1:N1} GB' -f $d, ($s/1GB) }
+docker system df
+
+# Container log sizes (top 5)
+Get-ChildItem "$env:LOCALAPPDATA\Docker\wsl" -Recurse -Filter *-json.log -ErrorAction SilentlyContinue | Sort-Object Length -Descending | Select-Object -First 5 FullName,@{n='MB';e={[math]::Round($_.Length/1MB,1)}}
+
+# Key names in .env.secrets (names only, never values)
+Select-String -Path .env.secrets -Pattern '^\s*[A-Z_]+=' | ForEach-Object { ($_.Line -split '=')[0] }
+
+# Recent Arr/Bazarr/Prowlarr backup zips
+Get-ChildItem config\radarr\Backups\scheduled,config\sonarr\Backups\scheduled,config\prowlarr\Backups\scheduled -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 6 Directory,Name,LastWriteTime
+```
+
+### API read-backs (keys supplied by PowerShell itself, values never printed)
+
+```powershell
+# Load keys into variables without echoing anything
+$sec = @{}; Get-Content .env.secrets | Where-Object { $_ -match '^\s*([A-Z0-9_]+)=(.*)$' } | ForEach-Object { $sec[$Matches[1]] = $Matches[2].Trim().Trim('"') }
+
+# Radarr / Sonarr / Prowlarr versions and wiring
+(Invoke-RestMethod http://localhost:7878/api/v3/system/status -Headers @{ 'X-Api-Key' = $sec.RADARR_API_KEY }).version
+(Invoke-RestMethod http://localhost:7878/api/v3/rootfolder -Headers @{ 'X-Api-Key' = $sec.RADARR_API_KEY }) | Select-Object path,accessible
+(Invoke-RestMethod http://localhost:7878/api/v3/downloadclient -Headers @{ 'X-Api-Key' = $sec.RADARR_API_KEY }) | Select-Object name,enable
+(Invoke-RestMethod http://localhost:7878/api/v3/indexer -Headers @{ 'X-Api-Key' = $sec.RADARR_API_KEY }) | Select-Object name,enableAutomaticSearch,priority
+(Invoke-RestMethod http://localhost:8989/api/v3/indexer -Headers @{ 'X-Api-Key' = $sec.SONARR_API_KEY }) | Select-Object name,enableAutomaticSearch,priority
+(Invoke-RestMethod http://localhost:9696/api/v1/applications -Headers @{ 'X-Api-Key' = $sec.PROWLARR_API_KEY }) | Select-Object name,syncLevel
+(Invoke-RestMethod http://localhost:9696/api/v1/indexer -Headers @{ 'X-Api-Key' = $sec.PROWLARR_API_KEY }) | Select-Object name,enable,priority
+
+# Bazarr: signalr badges, language profiles, provider list (flat?)
+Invoke-RestMethod http://localhost:6767/api/badges -Headers @{ 'X-API-KEY' = $sec.BAZARR_API_KEY }
+Invoke-RestMethod http://localhost:6767/api/system/languages/profiles -Headers @{ 'X-API-KEY' = $sec.BAZARR_API_KEY } | Select-Object profileId,name
+$j = Invoke-RestMethod http://localhost:6767/api/system/settings -Headers @{ 'X-API-KEY' = $sec.BAZARR_API_KEY }
+$j.general | Select-Object enabled_integrations,enabled_providers,use_radarr,use_sonarr,movie_default_profile,serie_default_profile
+
+# Overseerr: default policy (admin key from its own settings.json)
+$ov = Get-Content config/overseerr/settings.json -Raw | ConvertFrom-Json
+$ov.main | Select-Object defaultPermissions,newPlexLogin,localLogin,globalMovieLimit,globalSeriesLimit,applicationUrl
+(Invoke-RestMethod http://localhost:5055/api/v1/user/1 -Headers @{ 'X-Api-Key' = $ov.main.apiKey }) | Select-Object id,displayName,permissions
+
+# qBittorrent: login with .env.secrets credentials, list categories
+$q = Invoke-WebRequest -Uri http://localhost:8080/api/v2/auth/login -Method Post -Body @{ username = $sec.QBITTORRENT_USERNAME; password = $sec.QBITTORRENT_PASSWORD; referer = 'http://localhost:8080' } -SessionVariable qs
+Invoke-RestMethod http://localhost:8080/api/v2/torrents/categories -WebSession $qs
+
+# Plex identity (XML, version only)
+([xml](Invoke-WebRequest http://localhost:32400/identity -UseBasicParsing).Content).MediaContainer.version
+```
+
+`config/overseerr/settings.json` contains the API key — never `Get-Content` it raw into a transcript; the first line above loads it into a variable only.
+
+## Restart / recreate one service
+
+| Goal | Command |
+|---|---|
+| restart (same config) | `docker compose --env-file .env.config restart <svc>` |
+| recreate (pick up `.env.config` or compose change) | `docker compose --env-file .env.config up -d --force-recreate <svc>` |
+| recreate vpn and re-attach qBittorrent | see the two-line block above |
+| tunnel | `make tunnel-up` |
+| site | `make site-build` |
+| verify nothing is missing from env | `make check` |

@@ -1,128 +1,39 @@
-# Ultimate Plex Media Stack - Technical Specifications
+# Documentation Index
 
-## Overview
+The server documentation now lives in the topic files listed below. This page is kept so links from `plans/` and older notes keep working; **[README.md](README.md) is the entry point**.
 
-This specification defines a comprehensive personal media server stack built with Docker Compose, providing automated media management, streaming, and content acquisition capabilities. The stack is designed to be initially deployed on local storage with easy migration paths to NAS systems.
+## System design
 
-This repository includes complete configuration for serving the Plex stack securely via your own custom domain name, with automatic SSL certificate management, reverse proxy setup, and remote access capabilities.
+| Document | Covers |
+|---|---|
+| [README.md](README.md) | Start here: what the server is, how to run it, who to ask for what |
+| [Architecture.md](Architecture.md) | Components, data flow (request → stream), host facts, profiles, what is not running |
+| [Services.md](Services.md) | Per-container reference: images, ports, volumes, env, source of truth, login/access, where state lives |
+| [Networking.md](Networking.md) | `proxy` network, Cloudflare Tunnel routes, Cloudflare Access, public page rule, VPN egress and kill switch, NPM, authentication model |
+| [Storage.md](Storage.md) | Host layout and paths inside containers, what grows, backups, NAS migration procedure |
+| [Configuration.md](Configuration.md) | `.env.config` / `.env.secrets` key-by-key, source of truth per service, automation-as-code, VPN config, profiles |
 
-## Documentation Structure
+## Operations
 
-This specification is organized into focused sections for easy navigation and reference. Each section provides detailed information about specific aspects of the stack:
+| Document | Covers |
+|---|---|
+| [Maintenance.md](Maintenance.md) | Backups, updates, restarting one service, logs, secret rotation, secret hygiene |
+| [Health-Watch-List.md](Health-Watch-List.md) | Prioritized weekly / monthly checks + open watch items |
+| [Troubleshooting.md](Troubleshooting.md) | Symptom → cause → fix tables, known API quirks, end-to-end verification |
+| [Command-Reference.md](Command-Reference.md) | Make targets, scripts, copy-paste diagnostics |
+| [User-Management.md](User-Management.md) | Provisioning model, default policy, overrides, removal |
+| [Decision-Log.md](Decision-Log.md) | Phases, decisions that hold, incidents and lessons |
+| [Future.md](Future.md) | Planned and deferred work |
+| [Storage-Management.md](Storage-Management.md) | Research on storage-management options (decision pending; owned by another thread) |
 
-### 📐 [Architecture Overview](Architecture.md)
-High-level system design, component relationships, and network topology. Start here to understand how the stack is structured and how services interact.
+## Quick facts
 
-**Key Topics:**
-- Core component layout
-- Network architecture diagram
-- VPN usage strategy
-
-### 🔧 [Service Specifications](Services.md)
-Complete details for each Docker container in the stack, including ports, volumes, environment variables, and configuration notes.
-
-**Services Covered:**
-- Media Server: Plex
-- Content Management: Radarr, Sonarr, Readarr, Lidarr, Prowlarr, Bazarr, Overseerr, Plex Meta Manager, Plex Auto Languages, Membarr, Wizarr, Recyclarr
-- Processing: Tdarr, Unpackerr
-- Acquisition: qBittorrent, Autobrr, Cross Seed
-- Infrastructure: Flaresolverr, Dozzle (Note: VPN functionality is integrated with qBittorrent. Nginx Proxy Manager is external but implied by network configuration.)
-
-### 💾 [Storage Architecture](Storage.md)
-Hybrid storage strategy, volume mappings, and migration paths between local and NAS storage.
-
-**Key Topics:**
-- Local vs NAS storage strategy
-- Directory structure and layouts
-- Volume mapping patterns
-- Storage requirements and recommendations
-- NAS migration procedures
-
-### 🌐 [Networking and Security](Networking.md)
-Network configuration, VPN integration, kill switch implementation, and access control policies.
-
-**Key Topics:**
-- Internal Docker networking
-- VPN integration (download clients only)
-- Kill switch implementation and behavior
-- Authentication strategies per service
-- Reverse proxy security
-- Multi-user access control
-
-### ⚙️ [Configuration Management](Configuration.md)
-Environment variables, Docker Compose profiles, and configuration patterns.
-
-**Key Topics:**
-- `.env` file structure
-- Docker Compose profiles for different deployment scenarios
-- Configuration best practices
-
-### 🚀 [Deployment Instructions](Deployment.md)
-Step-by-step setup procedures from initial installation to NAS migration.
-
-**Key Topics:**
-- Prerequisites and requirements
-- Initial setup steps
-- Service integration procedures
-- NAS migration guide
-- VPN configuration workflow
-
-### 🔧 [Maintenance and Monitoring](Maintenance.md)
-Ongoing operations, backup strategies, monitoring solutions, and troubleshooting procedures.
-
-**Key Topics:**
-- Backup strategies
-- Monitoring and health checks
-- Update procedures
-- Troubleshooting common issues
-
-### 🔮 [Future Enhancements](Future.md)
-Planned features, potential integrations, and scalability options.
-
-**Key Topics:**
-- Additional service integrations
-- Advanced features (GPU transcoding, CDN)
-- Scalability and orchestration options
-
-## Quick Reference
-
-### Key Design Principles
-
-1. **Hybrid Storage**: Application data stays local (fast), media libraries on NAS (capacity)
-2. **Selective VPN**: Only torrent/usenet clients route through VPN with kill switch protection
-3. **Security First**: Multi-layer authentication, infrastructure-level VPN enforcement
-4. **Modular Design**: Docker Compose profiles for flexible deployment scenarios
-5. **Migration Ready**: Easy path from local storage to NAS without service reconfiguration
-
-### Technology Stack
-
-- **Containerization**: Docker & Docker Compose
-- **Media Server**: Plex Media Server
-- **Automation**: Radarr, Sonarr, Prowlarr, Bazarr
-- **Downloads**: qBittorrent (torrents), NZBGet (usenet)
-- **Processing**: Tdarr (transcoding)
-- **Requests**: Overseerr
-- **Networking**: Nginx Proxy Manager, WireGuard/OpenVPN
-- **Platform**: Windows 11 Pro with Docker Desktop
-
-### Critical Security Features
-
-- **VPN Kill Switch**: Torrent and usenet clients completely blocked if VPN disconnects
-- **Infrastructure-Level Protection**: VPN enforcement via Docker networking (not client config)
-- **Reverse Proxy Authentication**: Secure admin services behind authenticated proxy
-- **Isolated Networks**: Dedicated Docker bridge network for service isolation
-
-## Getting Started
-
-1. **New Users**: Start with [Deployment Instructions](Deployment.md) → [Architecture Overview](Architecture.md) → [Service Specifications](Services.md)
-2. **Migration Planning**: Review [Storage Architecture](Storage.md) → [Deployment Instructions](Deployment.md#nas-migration)
-3. **Security Setup**: Read [Networking and Security](Networking.md) for VPN and authentication configuration
-4. **Troubleshooting**: Check [Maintenance and Monitoring](Maintenance.md#troubleshooting)
-
-## Contributing
-
-This is a personal media server project. If you're using this as a template for your own setup, feel free to fork and customize to your needs.
-
-## License
-
-See [LICENSE](../LICENSE) for details.
+| | |
+|---|---|
+| Host | `Endurance` — Windows 11 Pro, Docker Desktop (WSL2) |
+| Repo | `C:\plex-server\ultimate-plex-stack` → `github.com/ehmjayy/ultimate-plex-stack` (`main`) |
+| Containers | 9 core (`vpn`, `qbittorrent`, `plex`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `overseerr`, `npm`) + `advanced` (`site`, `cloudflared`, `tdarr` paused, `buildarr`/`bazarr-config` one-shot) |
+| Public edge | Cloudflare Tunnel `cooper-station` → `cooperstation.stream`, `www`, `overseerr.cooperstation.stream` public; `admin.` + 6 admin hostnames behind Cloudflare Access (Google) |
+| VPN | NordVPN OpenVPN, egress via `vpn` (Gluetun) shared by qBittorrent only; kill switch built in |
+| Domain | `cooperstation.stream` (Cloudflare DNS) |
+| Setup roadmap | [`plans/setup/00-SETUP.md`](../plans/setup/00-SETUP.md) |

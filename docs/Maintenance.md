@@ -1,126 +1,145 @@
-# Maintenance and Monitoring
+﻿# Maintenance
 
-## Backup Strategy
-- **Configurations**: Daily backup of `/config` directories
-- **Media**: Weekly incremental backups
-- **Automation**: Cron jobs for automated backups
+Routine operations for the running stack. Every command is written for PowerShell on Endurance from `C:\plex-server\ultimate-plex-stack`. For the full command list see [Command Reference](Command-Reference.md); for the prioritized check schedule see [Health Watch-List](Health-Watch-List.md).
 
-## Monitoring
-- **Health Checks**: Docker health checks for all services
-- **Logs**: Centralized logging with Dozzle or similar
-- **Metrics**: Uptime monitoring with Uptime Kuma
+## Backups
+
+| What | How | Where | When |
+|---|---|---|---|
+| Arr apps (Radarr, Sonarr, Prowlarr) | built-in scheduled backup (Settings → General → Backup; zips in `Backups/scheduled`) | `config/{radarr,sonarr,prowlarr}/Backups/scheduled/` | daily, automatic |
+| Bazarr | built-in backup (weekly, 31 retained) | `config/bazarr/backup/` | weekly, automatic |
+| Overseerr DB + settings, qBittorrent conf, NPM data, Gluetun state, Plex DB/metadata/prefs | host copy | off-C: location (choose one; e.g. `D:\backup\plex-config`) | after config changes, and monthly |
+| `.env.secrets` | manual offline copy in a password manager (never in Git, never in the repo) | password manager | after any rotation |
+| Repo files (`buildarr.yml`, `bazarr-config.sh`, `scripts/`, `site/`) | Git | GitHub (`ehmjayy/ultimate-plex-stack`) | on change (push to `main`) |
+| Media | not automatic. `D:\media` or NAS later | — | — |
+
+Consistent config backup (stop-dependent; the `transcode` volume and `Cache` trees are skipped):
+
+```powershell
+$dst = 'D:\backup\plex-config\2026-12-16'
+robocopy config $dst /E /XD cache Cache "Codecs" "Crash Reports" /XF *.log *.log.* /R:1 /W:1 /NFL /NDL
+```
+
+For a fully consistent copy of SQLite-backed state (Plex library DB, Overseerr, NPM) stop the stack first (`make down`; `docker compose --env-file .env.config --profile advanced stop site cloudflared`), copy, then start again. A copy while running is fine for the Arrs and Bazarr (they have their own zips) but a WAL-mode DB copied mid-write can be corrupt.
+
+**Restore in one line each**
+
+- Radarr/Sonarr/Prowlarr: pick a zip and use their own UI (System → Backup → Restore) or stop the container, replace `config/<app>` contents with the zip's, start.
+- Bazarr: stop, unpack the zip into `config/bazarr/`, start.
+- Overseerr: stop, restore `config/overseerr/settings.json` + `db/db.sqlite3` (delete `-wal`/`-shm` first), start.
+- Plex: stop, restore `config/plex/`, start (library metadata lives in `Plug-in Support/Databases/`).
+- Whole `config/`: stop everything, `robocopy D:\backup\plex-config\<date> config /E`, start with `make up-d`, then `make tunnel-up`.
 
 ## Updates
-- **Automated**: Watchtower for container updates
-- **Manual**: Test updates in staging environment
-- **Backup**: Always backup before major updates
 
-## Troubleshooting
-- **Logs**: `make logs` or `docker compose logs <service>`
-- **Network**: `docker network inspect plex-stack`
-- **Disk Space**: Monitor storage usage
-- **VPN**: Verify kill switch functionality - if qBittorrent/NZBGet are not working, check VPN connection status
-- **VPN Kill Switch**: Torrent/usenet clients intentionally stop working when VPN disconnects (this is correct behavior)
-- **Stop Services**: `make down`
-- **Restart Services**: `make restart`
-- **Site / tunnel**: `docker logs site`, `docker logs cloudflared`, `make site-check` (public 200, admin `no-store`, admin page 404 on the public host). After editing files in `site/`, run `make site-build`.
-- **Landing page unreachable from the internet but fine on LAN**: the tunnel is down — check that the Cloudflare dashboard shows it *Healthy*, then `make tunnel-up` (it reads the token from `.env.secrets`, needs nothing exported, and fails with an `ERROR:` line if the container has no/empty token or never registers a connection). `make check` fails if the token key is missing or empty. Plex is unaffected.
+No watchtower; updates are manual and explicit. The images are `:latest` except the local `site` build.
 
-## End-to-End Verification
+### Routine monthly image update
 
-Run this when diagnosing "a request never showed up" or after VPN/Arr/Compose changes. Every check is read-only.
+1. Back up first: `config/` copy (above) + note current versions:
+   `docker ps --format "table {{.Names}}\t{{.Image}}\t{{.Status}}"`.
+2. Pull: `docker compose --env-file .env.config pull` (core 9). Then `make tunnel-up` (it pulls the cloudflared image if needed) and `make site-build`.
+3. Recreate, one group at a time, checking after each:
+   - `docker compose --env-file .env.config up -d vpn` → `docker inspect -f '{{.State.Health.Status}}' vpn` → healthy, `docker exec vpn wget -qO- https://ipinfo.io/ip` returns the VPN IP. Then recreate qBittorrent so it re-attaches: `docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate --no-deps qbittorrent`.
+   - `docker compose --env-file .env.config up -d plex overseerr` → open the UIs.
+   - `docker compose --env-file .env.config up -d radarr sonarr prowlarr bazarr npm`.
+4. Post-update smoke: `make check`; `make tunnel-check`; `make site-check`; each Arr UI → System → Status shows the version and no error banner; Radarr/Sonarr **Test** the download client; Prowlarr → Indexers → Test All; Bazarr → Radarr/Sonarr badges live; Overseerr loads and a request page lists a movie; Plex plays something.
+5. If Bazarr lost its links after an update: `.\scripts\bazarr-apply.cmd` then restart Bazarr. If Overseerr lost its defaults: `.\scripts\overseerr-user-policy.ps1`.
+6. If a new image breaks an Arr/Prowlarr API: `make buildarr-apply` may now fail or need a patch change — see [Troubleshooting § Buildarr](Troubleshooting.md#buildarr) and the patches in `buildarr-entrypoint.sh`. Pin (`radarr:lscr.io/linuxserver/radarr:x.y.z`) or roll back with a previous image tag if needed.
 
-1. **VPN egress** — `docker exec vpn wget -qO- https://ipinfo.io/ip` must return the NordVPN exit IP, never the home WAN IP. If it fails, qBittorrent has no internet (kill switch working as designed).
-2. **Download client** — Radarr/Sonarr → Settings → Download Clients → Test, or `GET /api/v3/downloadclient` shows host `vpn`, port `8080`, category `movies`/`tv`. qBittorrent UI: <http://localhost:8080>.
-3. **Indexers** — `GET http://localhost:9696/api/v1/applications` (Prowlarr) shows Radarr/Sonarr as `fullSync`; `GET http://localhost:7878/api/v3/indexer` lists all three indexers with RSS + auto + interactive search enabled.
-4. **Search** — Radarr movie page → *Manual Search*. An empty list usually means profile rejection, not indexer failure: `GET http://localhost:7878/api/v3/release?movieId=<id>` and read `rejections` (e.g. "Quality for release in queue already meets cutoff", custom-format score, size).
-5. **Grab → download** — Radarr → Activity → Queue shows the item with a progress bar; qBittorrent (`/api/v2/torrents/info`) shows the same hash in the `movies` category.
-6. **Import** — on completion Radarr logs `ImportDecision` → "Moved 1 file"; History shows *Moved* — `Get-ChildItem media/movies`. `/downloads` is mounted identically (`DOWNLOAD_ROOT:/downloads`) in qBittorrent, Radarr and Sonarr, so no remote path mapping exists or should be needed.
-7. **Plex** — Plex *Movies* library picks the file up on its periodic scan (or ↻ *Scan Library Files*); Overseerr's "Plex Recently Added Scan" then flips the request to Available.
+Do **not** run an automated updater against `vpn`/`qbittorrent` alone — the kill switch depends on the namespace being re-attached cleanly after a vpn recreate.
 
-## Adding and removing users
+### In-app updates
 
-**Model:** Plex is the identity source. Overseerr creates the matching account on the friend's first Plex sign-in; nothing is created by hand. The station is invitation-only.
+- LinuxServer.io images self-update the app inside the container on restart, and the apps' own "Check for updates" (Plex, the Arrs) update inside their config volume. That's supported; backups are what protect you. The version in `docker ps` image name may then lag the app version shown in the UI.
 
-### Default policy (set 2026-12-15, `scripts/overseerr-user-policy.ps1`)
+### When an app version bumps the API (rare)
 
-| Setting | Value | Meaning |
+Buildarr plugins are pinned loosely in `buildarr-entrypoint.sh`; the compatibility patches there were needed for Radarr v6 / Sonarr v4.0.16 / Prowlarr v2.0. If a new major breaks `make buildarr-apply`, read the error (usually a schema/field mismatch), patch `buildarr-entrypoint.sh` the same way as the existing blocks, and re-test idempotency.
+
+## Restarting one service
+
+Always from the repo root. Restarting `qbittorrent` alone is safe. If you **recreate `vpn`**, qBittorrent must be recreated afterwards too — it runs in `vpn`'s network namespace and does not get a fresh one from a plain restart.
+
+| I want to… | Command |
+|---|---|
+| Restart Radarr/Sonarr/Prowlarr/Bazarr/Overseerr/Plex/NPM | `docker compose --env-file .env.config restart radarr` |
+| Restart qBittorrent only | `docker compose --env-file .env.config restart qbittorrent` |
+| Recreate after an `.env.config` change | `docker compose --env-file .env.config up -d --force-recreate <service>` |
+| Recreate `vpn` (config/credential change) then re-attach qBittorrent | `docker compose --env-file .env.config up -d --force-recreate vpn` → wait healthy → `docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate --no-deps qbittorrent` |
+| Restart the public edge | `make tunnel-up` (recreates and verifies `cloudflared`) — not `docker restart cloudflared` |
+| Rebuild + restart the site | `make site-build` then `make site-check` |
+| Start an advanced service | `docker compose --env-file .env.config --profile advanced up -d site` (or `cloudflared`, but use `make tunnel-up` for that) |
+| Start everything core | `make up-d` |
+| See logs of one service | `docker logs --tail 100 -f radarr` |
+| Deleted a service container by mistake | `docker compose --env-file .env.config up -d <service>` recreates it from the same config/volume |
+
+`make restart` restarts the **core** containers only — it does not touch `site` or `cloudflared`.
+
+## Logs
+
+| Source | Where |
+|---|---|
+| Docker stdout/stderr of a container | `docker logs --tail 200 <name>` (grows until container recreate — check `docker ps -s` / `docker inspect` LogPath sizes for `LogConfig` type `json-file` with no max-size limit) |
+| Plex | `config/plex/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log` (+ `.1`…`.5`), *PMS Plugin Logs/*, Logs → Troubleshooting in the UI |
+| Overseerr | `docker logs overseerr`; file logs in `config/overseerr/logs/` |
+| Bazarr | `docker logs bazarr`; `config/bazarr/log/` |
+| Radarr/Sonarr/Prowlarr | System → Events in the UI; `docker logs` |
+| Gluetun | `docker logs vpn --tail 100` (look for `Tunnel is up and running`, `public IP address is`, `openvpn` warnings) |
+| cloudflared | `docker logs cloudflared --tail 50` (look for `Registered tunnel connection`, `Updated to new configuration`, `errors`) |
+| site (nginx access log) | `docker logs site --tail 50` (each line has the Host and status; 444 = unknown Host) |
+| qBittorrent | WebUI → Execution Log; `docker logs qbittorrent` |
+
+Container log growth: trimming the Docker log files needs a container recreate; the practical fix is a Docker Desktop `daemon.json` log-opts default (`{"log-driver":"json-file","log-opts":{"max-size":"10m","max-file":"3"}}`) if logs become large — see [Health Watch-List](Health-Watch-List.md).
+
+## Secret rotation
+
+### Cloudflare Tunnel token
+
+Use when the token is exposed, after rotating it in the dashboard, or moving to a new tunnel. Done once on 2026-12-15 (see [Decision Log](Decision-Log.md#tunnel-token-lesson-2026-12-15)).
+
+1. Cloudflare dashboard → Zero Trust → Networks → Tunnels → `cooper-station` → Configure → **Refresh token** (or create a new tunnel and copy the Docker install snippet's token).
+2. Store it without echo (hidden input, writes `.env.secrets` only, prints a character count):
+   ```powershell
+   .\scripts\set-cloudflare-tunnel-token.ps1
+   ```
+   (Clipboard variant, extracts the token from the `docker run … --token …` snippet: `python scripts/set-cloudflare-tunnel-token.py --target secret`. The script refuses anything but `.env.secrets`.)
+3. Apply: `make tunnel-up` → expect `tunnel OK: cloudflared running, TUNNEL_TOKEN length …, N connection(s) registered`; exit code non-zero plus `ERROR:` lines otherwise.
+4. Verify: `make check`; `make tunnel-check`; `curl -I https://cooperstation.stream/` → 200; `curl -I https://admin.cooperstation.stream/` → 302 to the Access login; Overseerr → 307 `/login`.
+5. If the token was ever on a command line or in `PSReadLine` history, delete those history entries (`Clear-Host; (Get-PSReadLineOption).HistorySavePath`).
+6. Old token is dead the moment the dashboard refreshes it; a running `cloudflared` with the old token drops until step 3.
+
+### Other secrets
+
+| Secret | Rotate where | Then |
 |---|---|---|
-| `newPlexLogin` | `true` | A Plex friend's first **Sign in with Plex** self-provisions an Overseerr user. |
-| `localLogin` | `true` | Email/password accounts also possible (not used by the runbook). |
-| `defaultPermissions` | `288` = `REQUEST` (32) + `AUTO_APPROVE` (256) | New users can request **and** bypass approval. |
-| `globalMovieLimit` | `10` per `7` days | Applies to every user without a personal override. |
-| `globalSeriesLimit` | `5` per `7` days | Series quotas count **seasons**, so this is generous for binge-watching. |
-| `applicationUrl` | `https://overseerr.cooperstation.stream` | Correct links in notifications. |
+| `OPENVPN_USER/PASSWORD` | VPN account portal (service credentials) | edit `.env.secrets` (hidden input is not scripted for this; do not echo), recreate `vpn`, recreate `qbittorrent`, verify egress |
+| `PROWLARR_AUTH_USERNAME/PASSWORD` | `.env.secrets` → `make buildarr-apply` | log in to Prowlarr with the new pair |
+| `PROWLARR_API_KEY` / `RADARR_API_KEY` / `SONARR_API_KEY` / `BAZARR_API_KEY` | the app's Settings → General (regenerate), copy into `.env.secrets` | `make buildarr-apply`; `.\scripts\bazarr-apply.cmd` + restart Bazarr; note Overseerr has its own copies of the Radarr/Sonarr keys in its DB — update them in Overseerr → Settings → Services if regenerated |
+| `QBITTORRENT_USERNAME/PASSWORD` | qBittorrent WebUI → Options → Web UI (changes the hash) | mirror in `.env.secrets`; `make buildarr-apply` |
+| `OPENSUBTITLES_USERNAME/PASSWORD` | OpenSubtitles.com account | `.\scripts\set-opensubtitles-secret.cmd` → `.\scripts\bazarr-apply.cmd` → restart Bazarr |
+| `PLEX_CLAIM` | `https://www.plex.tv/claim` (valid ~4 minutes) | only needed if the server is ever unclaimed again |
+| `PLEX_ADMIN_TOKEN` | Plex account settings | `.\scripts\set-plex-admin-token.ps1` |
 
-The usual permissions for new users: 288 (request + auto-approve). Add `4` (MANAGE_REQUESTS) only if someone should handle other people's requests.
+After any secret change: `make check` (presence only) and the service's own test (download-client test, indexer test, egress check).
 
-Re-apply after an Overseerr reset or upgrade that loses settings:
+## Secret hygiene checklist
 
-```powershell
-.\scripts\overseerr-user-policy.ps1 -WhatIf   # show the diff
-.\scripts\overseerr-user-policy.ps1           # write, read back and assert
-```
+- `.env.secrets` is in `.gitignore` (`**/*.env*`, `**/*.secrets*`); confirm it is untracked: `git check-ignore -v .env.secrets` → prints a match, and `git ls-files | Select-String 'env.secrets$'` → nothing.
+- `.env.config` is tracked (`!.env.config` in `.gitignore`); only non-secret values. `make check` fails if `CLOUDFLARE_TUNNEL_TOKEN` has a value there.
+- Config backups contain secrets (qBittorrent hash, Plex token, Overseerr API key, NPM keys, Bazarr/Arr API keys). Treat `config/` and its backups as sensitive; don't put them in a public cloud folder.
+- The docs name keys, never values. Don't add example tokens that look real.
+- `docker inspect` with `{{json .Labels}}` prints the compose project's env-file contents verbatim (secrets included). Use `docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' <c>` and filter for `KEY=` prefixes; never pipe raw env dumps into a log.
 
-Notes: Overseerr 1.34 rejects `PATCH /api/v1/settings/main` (405); the script uses `POST` and omits the read-only `apiKey`. Existing users (incl. the admin) keep their own permissions and quotas - the script never touches them.
+## Regular small jobs
 
-### Invite (onboarding)
+| Job | When | How |
+|---|---|---|
+| `make check` | after any env or compose change | validates keys and interpolation without printing values |
+| `make tunnel-check` | weekly / after any env change | read-only proof token interpolation is complete |
+| `make site-check` | after editing `site/` | vhost assertions on `proxy` |
+| Verify sync: `make buildarr-apply` is a no-op | monthly / after Arr UI experiments | output should show no changes |
+| Re-apply user policy after DB restore | after restoring Overseerr | `.\scripts\overseerr-user-policy.ps1 -WhatIf` then write |
+| Reference: removed-user report (not used) | optional | `.\scripts\overseerr-plex-users.ps1 -PlexUrl http://localhost:32400` (needs `PLEX_ADMIN_TOKEN`) — the chosen process is manual, see [User Management](User-Management.md#removal-checklist-manual-by-choice) |
 
-1. **Plex** → *Settings → Manage access* → invite the person by Plex account (or share the library). They accept the invite email.
-2. **They open `https://cooperstation.stream`** and press **Request something**.
-3. **Their first Plex sign-in on Overseerr** creates their account automatically with the defaults above. No admin action needed.
-4. Tell them what they get: requests auto-approved, **10 movies and 5 series seasons per week**.
-
-### Per-user overrides
-
-Overseerr UI → *Settings → Users* → pick the user → *Permissions* (or *Quotas* tab). Quotas left empty fall back to the global limits above. Common cases:
-
-- **More/less requests:** set *Movie/Series quota* on that user (empty = global).
-- **Require approval for one person:** untick *Auto-Approve* on their permissions (request stays *Pending* until approved).
-- **Trusted co-admin:** grant *Manage Requests*; for a full admin, grant *Admin* (do this deliberately).
-- **Block requests:** untick *Request*.
-
-The same values can be set via `POST /api/v1/user/<id>` with `X-Api-Key`; the UI is the normal path.
-
-### Removal checklist
-
-1. **Plex** → *Manage access* → remove the friend / unshare all libraries. (Do this first: it is the source of truth.)
-2. **Overseerr** → *Settings → Users* → the user → **Delete**. Manual, on purpose (decided 2026-12-15): the list is small and a script that disables accounts is more risk than it saves. Deleting also removes their request history; use **Disable** instead if you want to keep it.
-3. Done. New sessions are already refused by the login-time Plex check.
-
-**What removal does and does not do**
-
-- **Does:** a removed Plex user cannot start a **new** Overseerr session - Overseerr re-checks Plex access at login (since 1.29).
-- **Does not:** anything about a session already issued. It keeps working until it expires (default JWT expiry ~30 days). Accepted by the user 2026-12-15: with a small, known user list this window is not worth an automation.
-- There is no "delete user when removed from Plex" setting or job in 1.34. *Media Availability Sync* is about titles, not people.
-- Editing their own permissions/quotas is what *overrides* the global defaults; deleting the user is the only "revoke" that really stops access.
-
-### Optional: automated removed-user check (not used)
-
-Kept in the repo for reference only - the manual step above is the chosen process.
-
-`scripts/overseerr-plex-users.ps1` compares the server's Plex share list with Overseerr's users and **reports only** unless `-Apply` is passed.
-
-```powershell
-.\scripts\set-plex-admin-token.ps1        # once: hidden input -> PLEX_ADMIN_TOKEN in .env.secrets
-.\scripts\overseerr-plex-users.ps1 -PlexUrl http://localhost:32400            # dry run
-.\scripts\overseerr-plex-users.ps1 -PlexUrl http://localhost:32400 -Apply     # disable removed users
-```
-
-- Plex only answers the share list for the **server owner's** token, so `PLEX_ADMIN_TOKEN` is required. It is read in memory and never printed.
-- Never touched: user 1, anyone with ADMIN or MANAGE_USERS, already-disabled users.
-- `-Apply` does exactly what **Disable** does in the UI (username `-`, email cleared). One log line per removal - redirect output to a log file if scheduling.
-- Aborts if Plex reports **zero** shared users, so a stale token cannot silently disable everyone.
-- **Caveat:** a Plex friend who was invited but never accepted the invite is absent from the share list; give new invites a day before treating "missing" as "removed".
-- Scheduling is opt-in: Task Scheduler → weekly, action `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\overseerr-plex-users.ps1 -PlexUrl http://localhost:32400 -Apply >> removals.log`. Review the dry run once before enabling.
-
-### Known quirks
-
-- **Bazarr API** — the UI saves through the same `POST /api/system/settings` endpoint. Send settings as **form fields named `settings-<section>-<key>`** (e.g. `settings-radarr-use_radarr=true`); the key for "use Radarr/Sonarr" is `settings-general-use_radarr`, not `settings-radarr-use_radarr`. JSON bodies are silently ignored.
-- **Overseerr first admin** — if the wizard is driven through the API (`POST /api/v1/auth/plex` with your Plex token), the first user is created with the `ADMIN` flag **only** (value `2`), not the full admin bitmask (`2 | 8 | 16`, …), so most `/api/v1/settings*` endpoints return 403 until you sign in through the browser wizard (or the user is granted full admin permissions).
-- **Bazarr settings caching** — Bazarr's add-ons (Radarr/Sonarr endpoint or API-key fields) are ignored by an API `POST /api/system/settings` unless the matching `settings-general-use_radarr` / `settings-general-use_sonarr` field is included in the same request; after changing them, restart Bazarr once.
-- **Bazarr 1.5.3 language-profile re-save** — re-sending `languages-profiles` once every language is already enabled makes Bazarr re-apply the full enabled list and then re-insert profile 1 → `UNIQUE constraint failed: table_languages_profiles.profileId` (HTTP 500). The profile is therefore only created when its name is missing; to change languages later, delete/rename the profile in the UI first.
-- **Bazarr list settings must be repeated fields** — send `settings-general-enabled_providers=embedsubtitles` *and* `…=opensubtitlescom` as separate form keys. A JSON literal (`["embedsubtitles","opensubtitlescom"]`) is stored as a one-element *nested* list (`enabled_providers: [ - - embedsubtitles`) and Bazarr then refuses to load — only the last provider survives the next restart. Both appliers were fixed for this (2026-12-15) and the running config is flat: `- embedsubtitles`, `- opensubtitlescom`.
-- **Bazarr config source of truth** — `make bazarr-apply` (`bazarr-config.sh` → `bazarr-config` container) pushes `.env.secrets` values (Radarr/Sonarr links + keys, default subtitle profile, optional `OPENSUBTITLES_USERNAME`/`OPENSUBTITLES_PASSWORD`) into Bazarr. On Windows, where there is no POSIX shell and Docker Desktop does not expose the API on TCP, use `.\scripts\bazarr-apply.ps1` (`-EnvFile`, `-BazarrUrl`, `-Profile`, `-Langs`) instead — same writes, same idempotency.
-- **OpenSubtitles.com credentials without exposing them** — run `scripts\set-opensubtitles-secret.cmd` (or `.\scripts\set-opensubtitles-secret.ps1` if scripts are allowed); it prompts with hidden input (`Read-Host -AsSecureString`), rewrites only the two `OPENSUBTITLES_*` lines in `.env.secrets` (atomically, keeping BOM/line endings) and prints only character counts. Then `scripts\bazarr-apply.cmd`. The `.cmd` wrappers call PowerShell with `-ExecutionPolicy Bypass` for one invocation only, which is what works on machines whose policy is `AllSigned`/`Restricted` — nothing is changed system-wide. Don't have the script fed by an agent/harness that echoes stdin — that would defeat it.
-
+See the prioritized cadence in [Health Watch-List](Health-Watch-List.md).

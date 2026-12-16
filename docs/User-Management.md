@@ -1,0 +1,79 @@
+# User Management
+
+**Model:** Plex is the identity source and the invitation gate. Overseerr creates the matching account on the friend's first Plex sign-in. Nothing is created by hand. The station is **invitation-only**; there is no public sign-up.
+
+## Default policy
+
+Set 2026-12-15 by `scripts/overseerr-user-policy.ps1`; stored in Overseerr's DB (`config/overseerr`), not in env files.
+
+| Setting | Value | Meaning |
+|---|---|---|
+| `newPlexLogin` | `true` | A Plex friend's first **Sign in with Plex** self-provisions an Overseerr user |
+| `localLogin` | `true` | Email/password accounts are possible in Overseerr (not used by this runbook) |
+| `defaultPermissions` | `288` = `REQUEST` (32) + `AUTO_APPROVE` (256) | New users can request **and** bypass approval |
+| `globalMovieLimit` | `10` per `7` days | Applies to every user without a per-user override |
+| `globalSeriesLimit` | `5` per `7` days | Series quotas count **seasons**, so 5 seasons/week is generous for binge-watching |
+| `applicationUrl` | `https://overseerr.cooperstation.stream` | Correct links in notifications |
+| Admin (user 1) | `ADMIN` flag only (value 2) | Settings API works for it; if a settings page ever returns 403, grant full admin permissions in Settings → Users |
+
+Re-apply after an Overseerr reset, a DB restore, or an upgrade that loses settings (never touches existing users' own permissions/quotas):
+
+```powershell
+.\scripts\overseerr-user-policy.ps1 -WhatIf   # show the diff only
+.\scripts\overseerr-user-policy.ps1           # POST, read back, assert
+```
+
+Script notes: reads the admin key from `config/overseerr/settings.json` (never prints it); uses `POST /api/v1/settings/main` because Overseerr 1.34 answers `PATCH` with 405; omits the read-only `apiKey`; keeps every other settings field as stored; prints a verified summary and asserts user 1 is unchanged.
+
+## Invite (onboarding)
+
+1. **Plex** → Settings → Manage access → invite the person by Plex account (or share the library). They accept the invite email and install a Plex client.
+2. They open **`https://cooperstation.stream`** and press **Request something** (goes to `https://overseerr.cooperstation.stream`).
+3. Their first **Sign in with Plex** on Overseerr creates their account with the defaults above. No admin action needed.
+4. Tell them what they get: requests are auto-approved; **10 movies and 5 series seasons per week**; they watch on Plex (`https://app.plex.tv/desktop` or an app → *Cooper Station* under *More*).
+5. Optional: check Overseerr → Settings → Users — the new account should appear with permissions 288.
+
+## Per-user overrides
+
+Overseerr UI → **Settings → Users** → pick the user → **Permissions** (or the **Quotas** section). Empty quota fields fall back to the global limits.
+
+| I want… | Do |
+|---|---|
+| More/less requests for one person | set *Movie quota* / *Series quota* on that user (empty = global) |
+| Require approval for one person | untick **Auto-Approve** in their permissions (their requests stay Pending until approved) |
+| Trusted co-admin | grant **Manage Requests** (4); a full admin is **Admin** — do this deliberately |
+| Block requests | untick **Request** (32) |
+| Disable a request account but keep history | **Disable** on the user (username `-`, email cleared) |
+
+The same values can be set via `POST /api/v1/user/<id>` with `X-Api-Key` (the UI is the normal path). Editing a user's own permissions/quotas is what *overrides* the global defaults.
+
+## Removal checklist (manual, by choice)
+
+Decided 2026-12-15: the user list is small and a script that disables accounts is more risk than it saves.
+
+1. **Plex** → Settings → Manage access → remove the friend / unshare all libraries. (Do this first — Plex is the source of truth.)
+2. **Overseerr** → Settings → Users → the user → **Delete**. Deleting also removes their request history; use **Disable** instead if you want to keep it.
+3. Done. New sessions are already refused by the login-time Plex check.
+
+**What removal does and does not do**
+
+- **Does:** a removed Plex user cannot start a **new** Overseerr session — Overseerr re-checks Plex access at login.
+- **Does not:** anything about a session already issued. It keeps working until it expires (default JWT expiry ~30 days). Accepted risk for a small, known user list.
+- There is no "delete the Overseerr user when removed from Plex" setting or job in 1.34. *Media Availability Sync* is about titles, not people.
+
+### Optional: automated removed-user report (not used)
+
+Kept in the repo for reference only: `scripts/overseerr-plex-users.ps1` compares the server's Plex share list with Overseerr users and **reports only**, unless `-Apply` is passed.
+
+```powershell
+.\scripts\set-plex-admin-token.ps1                                        # once: hidden input -> PLEX_ADMIN_TOKEN in .env.secrets
+.\scripts\overseerr-plex-users.ps1 -PlexUrl http://localhost:32400        # dry run (table of users + action)
+.\scripts\overseerr-plex-users.ps1 -PlexUrl http://localhost:32400 -Apply # disable users no longer shared on Plex
+```
+
+- Plex answers the share list only for the **server owner's** account token → `PLEX_ADMIN_TOKEN` (or environment variable of the same name). Read in memory, never printed.
+- Never touched: user 1, anyone with ADMIN or MANAGE_USERS, already-disabled users.
+- `-Apply` does exactly what the UI **Disable** does (username `-`, email cleared). Never deletes; one log line per action.
+- Aborts if Plex reports **zero** shared users (a stale token must not disable everyone).
+- Caveat: a friend who was invited but never accepted is absent from the share list — give new invites a day before treating "missing" as "removed".
+- Scheduling is opt-in (Task Scheduler, weekly). Review the dry run once before enabling; redirect output to a log file.

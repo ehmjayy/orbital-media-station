@@ -1,0 +1,93 @@
+# Decision Log — what changed and why
+
+Concise record of the choices that shape the stack today. Git history has the blow-by-blow; `plans/setup/` has the build steps. Dates are 2025-12 for the upstream baseline and 2026-12 for this deployment.
+
+## Phases and current status
+
+| Phase / step | Status | Outcome |
+|---|---|---|
+| 1–2 Preparation, network plan, env files, directories | done | Windows 11 + Docker Desktop; `proxy` network; `.env.config` / `.env.secrets` split |
+| 3 VPN gateway (Gluetun) | done | NordVPN OpenVPN/TCP, kill switch by default, `qbittorrent` shares its namespace |
+| 4–8 Core services (NPM, Plex, qBittorrent, Prowlarr, Buildarr, Radarr/Sonarr/Bazarr, Overseerr) | done | core 9 containers on `proxy`; Plex claimed; libraries Movies + TV |
+| 9–10.1 Configuration as code | done | `buildarr.yml` + patched `buildarr-entrypoint.sh` apply Prowlarr/Radarr/Sonarr |
+| 11–13 Arrs, Overseerr, interlinking | done | Bazarr ↔ Arrs (SignalR live), Overseerr → Radarr/Sonarr, identical `/downloads` |
+| 14 Public access, landing, admin | **done** (updated 2026-12-16) | Cloudflare Tunnel + Access; Tailscale dropped; landing page live |
+| 15 System verification | **partial** | LAN request → search → VPN download verified; the test release was 10.4 GB and deleted; first real import → Plex → Overseerr Available awaiting a real download |
+| 16 NAS migration / 17 Tdarr | planned | nothing moved; Tdarr defined, paused |
+| Storage management / TV auto-purge, IVPN switch, notifications | separate threads / deferred | not in this docs pass |
+
+## Decisions that still hold
+
+| Decision | Why |
+|---|---|
+| **Selective VPN**: only `qbittorrent` in `vpn`'s network namespace; everything else direct | torrent privacy without slowing/breaking metadata, indexers, streaming |
+| **No router port-forwarding**; outbound-only Cloudflare Tunnel is the only public path | nothing scanned from outside; ISP/CGNAT independent |
+| **Plex native remote access**, never proxied through Cloudflare or NPM | streaming via Cloudflare violates their terms; Plex app.plex.tv handles punch-through/relay |
+| **Public surface = landing + Overseerr**; admin hosts behind Cloudflare Access (Google, single email, 24 h) | minimal public exposure; admin convenience; no second network to join |
+| **Tailscale dropped** (2026-12-15) | Access-gated hostnames replaced it; nothing depends on a tailnet |
+| **NPM kept, LAN only** (2026-12-16) | still useful for local TLS names; not the public edge; no proxy hosts for tunnel hostnames |
+| **Bazarr configured by script, not Buildarr** | no Buildarr plugin for Bazarr; settings live in env → API applier |
+| **Template repo origin** (DonMcD/ultimate-plex-stack) | `basic-compose.yaml` / `advanced-compose.yml` remain as upstream reference only; the real compose file is `docker-compose.yml` |
+| **Single maintainer, direct to `main`** | no branches or PRs; commit per topic |
+| **Docs structure**: topic files + `README` index in `docs/` | flat folder with an index is enough at this size; no subfolders |
+| **Secrets only in `.env.secrets`**; `.env.config` tracked and keyless | a blank token in the committed `.env.config` was the root cause of the tunnel incident (below) |
+| **Manual user removal** (Dec 2026-12-15) | small known list; a disabling script was more risk than value; `overseerr-plex-users.ps1` kept as reference only |
+| **Default user policy 288 + 10 movies / 5 series-seasons per 7 days, auto-approve** | friends request freely without admin approval; quotas stop runaway queues |
+| **Storage stays on C: for now**; Phase 5 = media only to `D:/media` (Gargantua) or NAS | NVMe keeps DB/downloads fast; media growth is the only reason to move |
+
+## Incidents and lessons (concise)
+
+### Tunnel token lesson (2026-12-15)
+
+- **What happened:** the landing page and admin hosts were unreachable from the internet while `cloudflared` showed `Up`. The token was empty in the running container.
+- **Root causes (two):**
+  1. A token value had been stored in the **committed** `.env.config` (`5d7fe7f` moved it out; `set-cloudflare-tunnel-token.ps1` now refuses any target except `.env.secrets`).
+  2. `TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:-}` in `docker-compose.yml` is a Compose **interpolation** variable — resolved from `--env-file` files and the calling process environment, never from the container `env_file`. Any plain `compose up cloudflared` from a shell without the value exported started a token-less, silently dead tunnel (`979d941`).
+- **What changed:** token rotated (dashboard); `make tunnel-up` (`scripts/tunnel-up.sh`) always passes both `--env-file .env.config --env-file .env.secrets`, then `scripts/verify-tunnel-env.sh` inspects the container itself (token length ≥ 100, fresh `Registered tunnel connection` since start) and exits non-zero otherwise; `make tunnel-check` / `scripts/fresh-shell-check.sh` prove interpolation from a clean environment; `make check` fails if the token is missing/empty or lives in `.env.config`. Verified live twice from a clean shell (248-char token, 2–4 connectors).
+- **Also learned:** a Cloudflare dashboard "copy" gives the whole `docker run … --token …` snippet, not just the token → `scripts/set-cloudflare-tunnel-token.py --target secret` extracts it from the clipboard without echo. Tunnel tokens are long `eyJ…` strings; the team login host is `summer-wood-3429.cloudflareaccess.com`. Do not paste a token into a command line or chat (history).
+
+### Stale-cache fix (2026-12-15)
+
+- **What happened:** after the SpaceTrekk restyle, returning visitors still saw the old stylesheet although the image had the new file (`4189fe3`). A browser-held pre-restyle ETag/Last-Modified got a 304 whose body came from the old build, and Cloudflare served the old asset `public, max-age=14400` regardless of nginx.
+- **Fix (`ac04f58`):** `site/nginx.conf` sets `etag off; if_modified_since off;` — files are served unconditionally with `Cache-Control` deciding freshness. Verified: stale validators → 200 + new bytes.
+- **Also:** the stylesheet has zero `var()` in declarations and no `@layer`/nesting (plain hex/rgba with fallbacks; `:root` tokens kept) — `4a7393b`, because the integrated browser rendered old rules that weren't in the file (viewer-layer artifact; still, plain CSS is safer). Starfield is ~30 `box-shadow` dots on pseudo-elements (`320cb03`); `repeating-gradient` tiles paint nothing in the embedded browser.
+- **Left open:** Cloudflare's cache TTL for `/assets/*` is a dashboard setting (not in the repo) — purge or wait out the TTL.
+
+### Bazarr `enabled_providers` nested-list bug (2026-12-15, `0d19529`)
+
+- **What happened:** a JSON-literal `enabled_providers` was stored as a one-element nested list and Bazarr silently dropped all but the last provider on restart (config.yaml became `[ - - embedsubtitles ]` on a single line).
+- **Fix:** both Bazarr appliers send repeated form fields and the PowerShell applier verifies the lists are flat (warns if nested). Running value today is flat: `[opensubtitlescom]` — see [Services § Bazarr](Services.md#bazarr--subtitles) for the still-open embedded-subtitles gap.
+- **Creating profile 1:** Bazarr creates profile 1 only when a `languages-enabled` field accompanies `languages-profiles`; re-saving an all-enabled profile makes it re-insert profile 1 → `UNIQUE constraint failed` (HTTP 500). Appliers therefore only create a profile when its name is missing.
+
+### Buildarr vs. newer Arr versions (2026-12-14, `0dca114`)
+
+- Radarr v6 / Sonarr v4.0.16 / Prowlarr v2.0 ship API shapes that upstream `buildarr-*` plugins (radarr 0.2.6, sonarr 0.6.4, prowlarr 0.5.3) do not fully match. Rather than pin old apps, `buildarr-entrypoint.sh` monkey-patches the clients at run time: `SecretStr` unwrapping, `minUpgradeFormatScore >= 1`, `HostConfigResource` password confirmation + `logSizeLimit`, Prowlarr v2 duplicate `Other` category (0 → 8000), `NabCategory.OTHER = 8000` (LimeTorrents). `delete_unmanaged: false` everywhere so UI additions survive.
+- Live apply is idempotent (second run: no changes).
+
+### Overseerr 1.34 admin + user policy (2026-12-14/15, `7d812a8`, `6578e76`)
+
+- Driving the first-admin login through the API creates user 1 with the `ADMIN` flag only (value 2) — enough for settings APIs once the browser wizard has also been completed. If a settings page 403s, grant full admin permissions in the UI.
+- The settings endpoint answers `PATCH` with 405; `scripts/overseerr-user-policy.ps1` uses `POST /api/v1/settings/main`, omits the read-only `apiKey`, merges the rest of the settings object, reads back and asserts. Sets 288 (REQUEST+AUTO_APPROVE), 10 movies / 5 series-seasons per 7 days, applicationUrl. `newPlexLogin` was already true.
+- Removal is manual: unshare in Plex, then Delete the Overseerr user (expired sessions accepted). `overseerr-plex-users.ps1` (dry-run default, disable not delete, aborts on 0 sharers) is unused reference.
+
+### Windows entry points (2026-12-14, `5580863`, `b89a35d`, `09151fa`)
+
+- No POSIX shell for `make` in cmd.exe and Docker Desktop not exposed on TCP → `scripts\set-opensubtitles-secret.ps1` (hidden input, atomic rewrite) and `scripts\bazarr-apply.ps1` (PowerShell port of the container applier). `.cmd` wrappers bypass ExecutionPolicy for one invocation only. `$PSScriptRoot` is resolved at runtime because it is empty inside `param()` defaults when started with `-File`.
+
+### Docker Desktop stability (2026-12-15)
+
+- Docker Desktop crashed repeatedly; cause was a BOM-corrupted `settings-store.json`; cleaned and Docker updated 4.53 → 4.103. Stable since. Not a plex-server repo concern — don't store config edits in a way that reintroduces a BOM.
+
+### Cloudflare Tunnel setup quirks (2026-12-15/16)
+
+- Tunnel `cooper-station` is **remotely managed** (token install): dashboard Public Hostnames are authoritative; `site/tunnel/config.yml` is a reference copy only.
+- `site` refuses unknown Hosts (444) and routes by Host; cloudflared sends `Host: localhost` unless the route sets **HTTP Host Header** → the three `site` routes (`cooperstation.stream`, `www.cooperstation.stream`, `admin.cooperstation.stream`) need it.
+- `www` is its own route + proxied DNS record so Cloudflare's "www → apex" redirect rule never fires; the 301 lives in `site/nginx.conf`.
+- The landing page is single-route: `/` 200, everything else 404 (incl. `/admin`, `/admin.html`); `admin.html` carries `no-store` + `noindex`; `www` 301 → apex; unknown host 444. `make site-check` asserts this without Cloudflare.
+- Public hostnames: apex, `www`, `overseerr.` public; `admin.` + `radarr./sonarr./prowlarr./bazarr./qbittorrent./npm.` Access-gated (Google, one allowed email, 24 h).
+
+## 2026-12-16 docs pass
+
+- Audited every file in `docs/` against the live stack and `docker-compose.yml`; rewrote stale/contradictory material (VPN WireGuard, NZBGet, Tailscale, NPM as public entry, fake profiles, wrong mounts/ports/images, `MOVIES_PATH`/`TV_PATH`, duplicated specs) and added the missing operations pages (watch-list, troubleshooting/quirks, user management, command reference, decision log).
+- Found and documented the Bazarr `enabled_providers` gap (unresolved in config — out of scope for a docs commit).
+- No service configuration was changed by this pass.

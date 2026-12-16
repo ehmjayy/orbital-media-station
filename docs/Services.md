@@ -1,259 +1,255 @@
-# Service Specifications
+﻿# Service Reference
 
-## Media Server Core
+One section per container in `docker-compose.yml`. Everything here was checked against the live stack on 2026-12-16 unless marked *(not verified live)*.
 
-### Plex Media Server
-- **Purpose**: Primary media streaming and library management
-- **Image**: `lscr.io/linuxserver/plex:latest`
-- **Status**: ✅ **DEPLOYED AND CONFIGURED**
-- **Access**: http://localhost:32400/web
-- **Ports**:
-  - `32400/tcp` - Plex Web UI and streaming
-- **Volumes**:
-  - `/config` - Plex configuration and metadata
-  - `/movies` - Movie library (mapped to `MEDIA_ROOT/movies`)
-  - `/tv` - TV show library (mapped to `MEDIA_ROOT/tv`)
-  - `/transcode` - Temporary transcoding files
-- **Environment Variables**:
-  - `PLEX_CLAIM` - Plex account claim token (used for initial setup)
-  - `PUID` - User ID for file permissions
-  - `PGID` - Group ID for file permissions
-  - `TZ` - Timezone
-  - `VERSION` - Docker versioning
-- **Libraries Configured**:
-  - Movies: `/movies` folder
-  - TV Shows: `/tv` folder
-- **Network**: Direct internet connection (NOT via VPN)
-- **Notes**:
-  - Remote access not yet configured (will be added in Step 14)
-  - Hardware transcoding disabled (no GPU passthrough on Windows)
+**Conventions used below**
 
-## Content Management Services
+- Host paths: `CONFIG_ROOT` = `C:/plex-server/ultimate-plex-stack/config`, `MEDIA_ROOT` = `…/media`, `DOWNLOAD_ROOT` = `…/downloads` (from `.env.config`).
+- "Configured by" names the **source of truth**. Changing a service through its UI is fine for experiments; to make it permanent, change the named file/script and re-apply (see [Configuration](Configuration.md)).
+- Every long-running service has `restart: unless-stopped`.
 
-### Radarr (Movie Automation)
-- **Purpose**: Automated movie downloading and management
-- **Image**: `lscr.io/linuxserver/radarr:latest` (running v6.0.4)
-- **Status**: ✅ **DEPLOYED AND CONFIGURED (Buildarr)**
-- **Access**: http://localhost:7878
-- **Network**: Direct internet connection (NOT via VPN); attached to the `proxy` network
-- **Ports**: `7878/tcp`
-- **Volumes**:
-  - `/config` - Radarr configuration (`CONFIG_ROOT/radarr`)
-  - `/downloads` - qBittorrent's download tree, **same path as qBittorrent and Sonarr** (`DOWNLOAD_ROOT`)
-  - `/movies` - Final movie library (`MEDIA_ROOT/movies`)
-- **Environment Variables**:
-  - `PUID` - User ID for file permissions
-  - `PGID` - Group ID for file permissions
-  - `TZ` - Timezone
-- **Configuration** (source of truth = `buildarr.yml`):
-  - Root folder `/movies`; quality profiles `HD-1080p`, `Ultra-HD`
-  - Download client: qBittorrent at `vpn:8080`, category `movies`
-  - Indexers: synced from Prowlarr (`fullSync`) — The Pirate Bay, LimeTorrents, YTS
-  - Naming: `{Movie Title} ({Release Year}) {Quality Full}`
-  - API key: `.env.secrets` `RADARR_API_KEY`
+## Quick port map (host → container)
 
-### Sonarr (TV Show Automation)
-- **Purpose**: Automated TV show downloading and management
-- **Image**: `lscr.io/linuxserver/sonarr:latest` (running v4.0.16)
-- **Status**: ✅ **DEPLOYED AND CONFIGURED (Buildarr)**
-- **Access**: http://localhost:8989
-- **Network**: Direct internet connection (NOT via VPN); attached to the `proxy` network
-- **Ports**: `8989/tcp`
-- **Volumes**:
-  - `/config` - Sonarr configuration (`CONFIG_ROOT/sonarr`)
-  - `/downloads` - qBittorrent's download tree, **same path as qBittorrent and Radarr**
-  - `/tv` - Final TV library (`MEDIA_ROOT/tv`)
-- **Environment Variables**:
-  - `PUID` - User ID for file permissions
-  - `PGID` - Group ID for file permissions
-  - `TZ` - Timezone
-- **Configuration** (source of truth = `buildarr.yml`):
-  - Root folder `/tv`; quality profile `HD-1080p`
-  - Download client: qBittorrent at `vpn:8080`, category `tv`
-  - Indexers: synced from Prowlarr (`fullSync`)
-  - Naming: `{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}`, folders `Season {season}`
-  - API key: `.env.secrets` `SONARR_API_KEY`
+| Host | → Container | What |
+|---|---|---|
+| `localhost:32400` | `plex:32400` | Plex Web UI / API |
+| `localhost:7878` | `radarr:7878` | Radarr UI / API |
+| `localhost:8989` | `sonarr:8989` | Sonarr UI / API |
+| `localhost:9696` | `prowlarr:9696` | Prowlarr UI / API |
+| `localhost:6767` | `bazarr:6767` | Bazarr UI / API |
+| `localhost:5055` | `overseerr:5055` | Overseerr UI / API |
+| `localhost:8080` | `vpn:8080` → `qbittorrent:8080` | qBittorrent WebUI |
+| `localhost:8694` tcp+udp | `vpn:8694` → `qbittorrent:8694` | Torrent port (listening; not port-forwarded) |
+| `localhost:6789` | `vpn:6789` | Reserved for NZBGet — **nothing listens** |
+| `localhost:81` | `npm:81` | Nginx Proxy Manager admin |
+| `localhost:80`, `:443` | `npm:80`, `:443` | NPM proxy ports (LAN only; no proxy hosts configured for the tunnel) |
 
-### Bazarr (Subtitle Management)
-- **Purpose**: Automated subtitle downloading and management
-- **Image**: `lscr.io/linuxserver/bazarr:latest` (running v1.5.3)
-- **Status**: ✅ **DEPLOYED; LINKED TO RADARR/SONARR** (no external subtitle provider yet)
-- **Access**: http://localhost:6767
-- **Network**: `proxy` (direct internet, NOT via VPN)
-- **Ports**: `6767/tcp`
-- **Volumes**:
-  - `/config` - Bazarr configuration (`CONFIG_ROOT/bazarr`)
-  - `/movies` - Movie library (`MEDIA_ROOT/movies`) — same internal path as Radarr
-  - `/tv` - TV library (`MEDIA_ROOT/tv`) — same internal path as Sonarr
-- **Environment Variables**:
-  - `PUID` - User ID for file permissions
-  - `PGID` - Group ID for file permissions
-  - `TZ` - Timezone
-- **Configuration** (no Buildarr plugin → applied from env with `make bazarr-apply` / `.\scripts\bazarr-apply.ps1`, see `bazarr-config.sh`):
-  - Sonarr `sonarr:8989` and Radarr `radarr:7878`, API keys from `.env.secrets`; SignalR feeds `LIVE`
-  - Language profile **English** (non-forced), default for both series and movies
-  - Providers: **Embedded Subtitles** + **OpenSubtitles.com** (enabled when `OPENSUBTITLES_USERNAME`/`OPENSUBTITLES_PASSWORD` are in `.env.secrets`; free tier = 5 downloads/day)
-  - No path mappings (library paths already match the Arrs)
+`site` (8080) and nothing else are reachable only on the `proxy` network. `cloudflared`, `buildarr`, `bazarr-config`, `tdarr` (8265/8266) publish no host ports.
 
-### Prowlarr (Indexer Manager)
-- **Purpose**: Centralized indexer management for Radarr/Sonarr
-- **Image**: `lscr.io/linuxserver/prowlarr:latest`
-- **Status**: ✅ **DEPLOYED AND CONFIGURED**
-- **Access**: http://localhost:9696
-- **Ports**: `9696/tcp`
-- **Volumes**:
-  - `/config` - Prowlarr configuration (mapped to `CONFIG_ROOT/prowlarr`)
-- **Environment Variables**:
-  - `PUID` - User ID for file permissions
-  - `PGID` - Group ID for file permissions
-  - `TZ` - Timezone
-- **Network**: Direct internet connection (NOT via VPN)
-- **Authentication**: Currently set to none (local access only)
-- **API Key**: Configured (available in Prowlarr settings)
-- **Notes**:
-  - Indexers can be added through the web interface
-  - Supports both public and private torrent trackers
-  - FlareSolverr integration available for Cloudflare-protected sites (not currently configured)
+---
 
-### Overseerr (Request Management)
-- **Purpose**: User request management and media discovery
-- **Image**: `lscr.io/linuxserver/overseerr:latest` (running v1.34.0)
-- **Status**: ✅ **DEPLOYED AND INITIALIZED** (`initialized: true`)
-- **Access**: http://localhost:5055 (later exposed externally as `overseerr.cooperstation.stream` in Step 14 — the only non-Plex service meant for remote users)
-- **Network**: `proxy` (direct internet, NOT via VPN)
-- **Ports**: `5055/tcp`
-- **Volumes**:
-  - `/config` - Overseerr configuration + SQLite DB (`CONFIG_ROOT/overseerr`)
-- **Environment Variables**:
-  - `PUID` - User ID for file permissions
-  - `PGID` - Group ID for file permissions
-  - `TZ` - Timezone
-- **Configuration**:
-  - Plex server: `plex:32400` (`Cooper`, machineId `8c226572…`), libraries `Movies` and `TV` both enabled
-  - Radarr: `radarr:7878`, profile `HD-1080p`, root `/movies`, default instance
-  - Sonarr: `sonarr:8989`, profile `HD-1080p`, root `/tv`, default instance, season folders on
-  - API key: `config/overseerr/settings.json` → `main.apiKey` (local file, never committed)
-  - Admin: user 1 (`Ehmjayy`, Plex ID 5261995) — browser Plex sign-in confirmed working 2026-12-14; still carries only the `ADMIN` flag (value `2`), which is compatible with Overseerr 1.34 settings endpoints. If a settings page ever 403s, grant full admin permissions in Settings → Users.
+## Core services
 
-## Automation & Configuration
+### `vpn` — Gluetun VPN gateway
 
-### Buildarr (Arr Configuration-as-Code)
-- **Purpose**: Declarative configuration for Prowlarr, Radarr, Sonarr (and optionally Bazarr) via `buildarr.yml`.
-- **Image**: `ghcr.io/buildarr/buildarr:latest`
-- **Status**: ✅ **AVAILABLE (ONE-SHOT TOOL)**
-- **Invocation**: Run on demand from the project root:
-  - `make buildarr-apply` (or `docker compose --env-file .env.config --profile advanced run --rm buildarr`)
-- **Configuration**:
-  - Reads `buildarr.yml` from the project root (mounted into the container).
-  - `buildarr.watch_config` is disabled; Buildarr runs once and exits.
-- **Scope**:
-  - Prowlarr connectivity, authentication, indexers, and App definitions for Radarr/Sonarr.
-  - Radarr/Sonarr connectivity, root folders (`/movies`, `/tv`), quality profiles, and download clients (qBittorrent).
-  - Optional Bazarr preferences (documented in YAML until a first-class Buildarr plugin is available).
-- **Network**: Attached to the `proxy` network so it can reach Arr/Prowlarr containers.
-- **Notes**:
-  - Treat `buildarr.yml` as the source of truth; Arr/Prowlarr UIs are primarily for verification and diagnostics.
-  - When making changes to Arr or Prowlarr configuration, prefer **editing `buildarr.yml` + re-running Buildarr** over manual UI edits.
+| | |
+|---|---|
+| Image | `qmcgaw/gluetun:latest` (adds `NET_ADMIN`, maps `/dev/net/tun`) |
+| Network | `proxy`; **provides the network namespace for `qbittorrent`** |
+| Ports | `8080`, `8694/tcp+udp`, `6789` (published from the VPN namespace) |
+| Volumes | `${CONFIG_ROOT}/vpn:/gluetun` (runtime state; server lists are regenerated every `UPDATER_PERIOD=24h`) |
+| Env (from `.env.config` unless noted) | `VPN_SERVICE_PROVIDER=${VPN_PROVIDER}` (`nordvpn`), `VPN_TYPE=${VPN_PROTOCOL}` (`openvpn`), `SERVER_COUNTRIES=Panama,Switzerland`, `OPENVPN_PROTOCOL=tcp`, `OPENVPN_FLAGS=${OPENVPN_FLAGS}` (`--ping-restart 60`), `FIREWALL_OUTBOUND_SUBNETS=172.16.0.0/12,192.168.0.0/16`, `TZ`, `PUID`, `PGID`, `LOG_LEVEL=info`, `UPDATER_PERIOD=24h`; credentials `OPENVPN_USER`/`OPENVPN_PASSWORD` from `.env.secrets` via `env_file` |
+| Health | Docker healthcheck = `/gluetun-entrypoint healthcheck` every 60 s (3 retries, 60 s start period) → `docker inspect -f '{{.State.Health.Status}}' vpn` must be `healthy` |
+| Live facts | Connected via OpenVPN; exit country `CH` (Switzerland) at last check |
 
-## Content Processing
+**Not wired (cosmetic):** `VPN_ENABLED`, `VPN_DNS`, `VPN_PORT`, `VPN_KILL_SWITCH` are in `.env.config` and validated by `make check`, but `docker-compose.yml` does not pass them to Gluetun. The effective behaviour is: provider `nordvpn`, type `openvpn`, built-in firewall (kill switch always on in Gluetun), DNS from the VPN provider. Do not "fix" a VPN problem by editing those three keys — change the compose environment instead.
 
-### Tdarr (Media Transcoding)
-- **Purpose**: Automated media transcoding and optimization
-- **Image**: `haveagitgat/tdarr:latest`
-- **Ports**:
-  - `8265/tcp` - Web UI
-  - `8266/tcp` - Server
-- **Volumes**:
-  - `/config` - Tdarr configuration
-  - `/logs` - Tdarr logs
-  - `/media` - Media library for processing
-  - `/temp` - Temporary processing files
-- **Environment Variables**:
-  - `PUID` - User ID for file permissions
-  - `PGID` - Group ID for file permissions
-  - `TZ` - Timezone
-  - `NVIDIA_VISIBLE_DEVICES` - GPU device ID (if using GPU transcoding)
+Changing provider/protocol, credentials, or the kill switch: see [Configuration § VPN](Configuration.md#vpn-gluetun). Verification steps: [Troubleshooting § VPN](Troubleshooting.md#vpn-qbittorrent-downloads).
 
-## Content Acquisition
+### `qbittorrent` — torrent client
 
-**Note**: These are the ONLY services that route through VPN. All other services use direct internet connection.
+| | |
+|---|---|
+| Image | `lscr.io/linuxserver/qbittorrent:latest` (v5.1.4) |
+| Network | `network_mode: "service:vpn"` — **no own network stack**; everything goes through the Gluetun firewall, so it has no internet at all when the VPN is down |
+| Depends on | `vpn` healthy |
+| Ports | none of its own. Reachable on `localhost:8080` (WebUI) because `vpn` publishes 8080. Other containers reach it as `vpn:8080` on `proxy` |
+| Volumes | `${CONFIG_ROOT}/qbittorrent:/config`, `${DOWNLOAD_ROOT}:/downloads`, `${MEDIA_ROOT}:/media` |
+| Env | `PUID`, `PGID`, `TZ`, `WEBUI_PORT=8080`, `TORRENTING_PORT=8694` |
+| Login | WebUI password stored as a PBKDF2 hash in `config/qbittorrent/qBittorrent/qBittorrent.conf` (`WebUI\Password_PBKDF2`); the username is `QBITTORRENT_USERNAME` in `.env.secrets` (same credential Buildarr uses for the API) |
+| Save paths | Default save path `/downloads/`; categories `movies` → `/downloads/movies/`, `tv` → `/downloads/tv/` (empty `savePath` = category folder under the default path). Live categories: `movies`, `tv` |
+| Listening port | 8694 (`Session\Port=8694`), **not port-forwarded anywhere** (no router forwards; Gluetun is not configured for port forwarding). Seeding connectivity is therefore limited to peers that can reach the tunnel — acceptable, not a bug |
 
-### Torrent Client (qBittorrent)
-- **Purpose**: BitTorrent downloading
-- **Image**: `lscr.io/linuxserver/qbittorrent:latest`
-- **Status**: ✅ **DEPLOYED AND CONFIGURED**
-- **Network Mode**: `service:vpn` - ALL traffic routes through VPN gateway
-- **Ports**: `8080/tcp` (Web UI, exposed via VPN container)
-- **Access**: http://localhost:8080 (static password configured via config file)
-- **Volumes**:
-  - `/config` - qBittorrent configuration (mapped to `CONFIG_ROOT/qbittorrent`)
-  - `/downloads` - Download directory (mapped to `DOWNLOAD_ROOT`)
-- **Environment Variables**:
-  - `PUID` - User ID for file permissions
-  - `PGID` - Group ID for file permissions
-  - `TZ` - Timezone
-  - `WEBUI_PORT` - Web UI port (8080)
-  - `TORRENTING_PORT` - Torrent connection port (8694)
-- **VPN Protection**: Kill switch **completely blocks ALL internet access** if VPN disconnects - client cannot operate without active VPN connection
-- **Configuration Note**: VPN protection is enforced via Docker networking - **no VPN configuration needed in qBittorrent settings**
-- **Password Configuration**: Static password set via PBKDF2 hash in `qBittorrent.conf` (not environment variable)
-- **Download Paths**:
-  - Default Save Path: `/downloads`
-  - Categories: `movies` → `/downloads/movies`, `tv` → `/downloads/tv` (used by Radarr/Sonarr)
-- **Network**: Routes through the `vpn` container (NordVPN OpenVPN). Verified egress IP `187.14.103.2`
+Never add `ports:` to this service, and never attach it to `proxy` directly: both would break the VPN-only guarantee. qBittorrent's traffic must only exist in `vpn`'s namespace.
 
-### Usenet Client (NZBGet)
-- **Purpose**: Usenet downloading
-- **Image**: `linuxserver/nzbget:latest`
-- **Network Mode**: `service:vpn` - ALL traffic routes through VPN gateway
-- **Ports**: `6789/tcp` (exposed via VPN container)
-- **Volumes**:
-  - `/config` - NZBGet configuration
-  - `/downloads` - Download directory
-- **Environment Variables**:
-  - `PUID` - User ID for file permissions
-  - `PGID` - Group ID for file permissions
-  - `TZ` - Timezone
-- **VPN Protection**: Kill switch **completely blocks ALL internet access** if VPN disconnects - client cannot operate without active VPN connection
-- **Configuration Note**: VPN protection is enforced via Docker networking - **no VPN configuration needed in NZBGet settings**
+### `plex` — Plex Media Server
 
-## Network Security
+| | |
+|---|---|
+| Image | `lscr.io/linuxserver/plex:latest` (`VERSION=docker`) |
+| Network | `proxy` + host port `32400` |
+| Volumes | `${CONFIG_ROOT}/plex:/config`, `${MEDIA_ROOT}/tv:/tv`, `${MEDIA_ROOT}/movies:/movies`, named volume `transcode:/transcode` (→ `${CONFIG_ROOT}/../transcode` = `C:/plex-server/ultimate-plex-stack/transcode`) |
+| Env | `PUID`, `PGID`, `TZ`, `VERSION=docker`, `PLEX_CLAIM=${PLEX_CLAIM}` (claim token from `.env.secrets` — only used for claiming; already claimed) |
+| Libraries | **Movies** → `/movies`, **TV Shows** → `/tv` |
+| Remote access | **Plex native remote access** via Plex account (`PublishServerOnPlexOnlineKey="1"` in `Preferences.xml`); never proxied through Cloudflare or NPM, no router port-forward |
+| Hardware transcoding | Disabled — no GPU passthrough into the container on Windows |
+| Settings | `config/plex/Library/Application Support/Plex Media Server/Preferences.xml` (Plex UI writes this; not managed as code) |
+| Logs | `config/plex/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log` |
+| Access | `http://localhost:32400/web` on the LAN; `https://app.plex.tv/desktop` from anywhere |
 
-### VPN Gateway (WireGuard/OpenVPN)
-- **Purpose**: Secure gateway **exclusively for torrent and usenet traffic**
-- **Image**: `linuxserver/wireguard:latest` or `dperson/openvpn-client:latest`
-- **Ports**:
-  - `51820/udp` - WireGuard
-  - `1194/udp` - OpenVPN (alternative)
-- **Volumes**:
-  - `/config` - VPN configuration files
-- **Environment Variables**:
-  - `PUID` - User ID for file permissions
-  - `PGID` - Group ID for file permissions
-  - `TZ` - Timezone
-  - `VPN_ENDPOINT` - VPN server endpoint
-  - `VPN_USERNAME` - VPN username
-  - `VPN_PASSWORD` - VPN password
-- **Kill Switch Configuration**: iptables rules to **completely block all traffic** when VPN disconnects
-- **Kill Switch Behavior**: If VPN connection drops, torrent/usenet clients lose ALL internet access and stop working (intentional security feature to prevent IP leaks)
-- **Implementation**: Docker `network_mode: "service:vpn"` - clients share VPN container's network stack
-- **Configuration Location**: VPN is configured in **this container only** - download clients require NO VPN settings
-- **Services Using VPN**: qBittorrent and NZBGet ONLY (via network_mode)
-- **Services NOT Using VPN**: Plex, Radarr, Sonarr, Bazarr, Prowlarr, Overseerr, Tdarr, Nginx Proxy Manager
+`:/config` is owned by the Plex account; back it up as a whole (see [Maintenance § Backups](Maintenance.md#backups)). Do not edit `Preferences.xml` while Plex is running.
 
-### Reverse Proxy (Nginx Proxy Manager)
-- **Purpose**: SSL termination and traffic routing
-- **Image**: `jc21/nginx-proxy-manager:latest`
-- **Ports**:
-  - `80/tcp` - HTTP
-  - `81/tcp` - Admin interface
-  - `443/tcp` - HTTPS
-- **Volumes**:
-  - `/config` - NPM configuration
-  - `/data` - SSL certificates and data
-  - `/letsencrypt` - Let's Encrypt certificates
-- **Environment Variables**:
-  - `PUID` - User ID for file permissions
-  - `PGID` - Group ID for file permissions
-  - `TZ` - Timezone
+### `radarr` — movies
 
+| | |
+|---|---|
+| Image | `lscr.io/linuxserver/radarr:latest` (live v6.0.4.10291) |
+| Network | `proxy` + host port `7878` |
+| Volumes | `${CONFIG_ROOT}/radarr:/config`, `${DOWNLOAD_ROOT}:/downloads`, `${MEDIA_ROOT}/movies:/movies` |
+| Configured by | **`buildarr.yml` → `radarr:`** (apply with `make buildarr-apply`) |
+| Root folder | `/movies` (accessible) |
+| Quality profiles | `HD-1080p` (upgrades on, until Bluray-1080p), `Ultra-HD` (upgrades on, until Remux-2160p); both allow only 1080p / 2160p tiers respectively. Apply-time defaults also exist (`Any`, `SD`, `HD-720p`, `HD - 720p/1080p`) and are managed with `delete_unmanaged: false` |
+| Download client | qBittorrent, host `vpn`, port `8080`, no SSL, category `movies`, username/password `QBITTORRENT_*` |
+| Indexers | synced from Prowlarr (`fullSync`): LimeTorrents, The Pirate Bay, YTS — RSS, automatic and interactive search on, priority 25 |
+| Naming | default template; `buildarr.yml` does not set naming *(not verified live)* |
+| API | `http://localhost:7878/api/v3/…`, header `X-Api-Key: <RADARR_API_KEY>` |
+| Backups | `config/radarr/Backups/scheduled/` (built-in scheduled backup) |
+
+### `sonarr` — TV
+
+| | |
+|---|---|
+| Image | `lscr.io/linuxserver/sonarr:latest` (live v4.0.16.2944) |
+| Network | `proxy` + host port `8989` |
+| Volumes | `${CONFIG_ROOT}/sonarr:/config`, `${DOWNLOAD_ROOT}:/downloads`, `${MEDIA_ROOT}/tv:/tv` |
+| Configured by | **`buildarr.yml` → `sonarr:`** |
+| Root folder | `/tv` (accessible) |
+| Quality profile | `HD-1080p` (upgrades on, until Bluray-1080p) — 1080p tiers only |
+| Download client | qBittorrent, host `vpn`, port `8080`, no SSL, category `tv` |
+| Indexers | synced from Prowlarr: LimeTorrents, The Pirate Bay (YTS does not index TV, so Prowlarr does not push it) |
+| API | `http://localhost:8989/api/v3/…`, header `X-Api-Key: <SONARR_API_KEY>` |
+| Backups | `config/sonarr/Backups/scheduled/` |
+
+Both Arrs use the **same** `/downloads` path as qBittorrent and each other, so imports are local moves/hardlinks. Do not introduce a Remote Path Mapping; if you see one, something is misconfigured.
+
+### `prowlarr` — indexer manager
+
+| | |
+|---|---|
+| Image | `lscr.io/linuxserver/prowlarr:latest` (live v2.3.0.5236) |
+| Network | `proxy` + host port `9696` |
+| Volumes | `${CONFIG_ROOT}/prowlarr:/config` |
+| Configured by | **`buildarr.yml` → `prowlarr:`** |
+| Authentication | Forms login required; `PROWLARR_AUTH_USERNAME` / `PROWLARR_AUTH_PASSWORD` from `.env.secrets` |
+| Indexers | The Pirate Bay, LimeTorrents, YTS (all public, priority 25, sync profile `Standard`: RSS + automatic + interactive search, min 1 seeder). `delete_unmanaged: false` — indexers added in the UI are preserved |
+| Applications | Radarr `http://radarr:7878`, Sonarr `http://sonarr:8989`, both `full-sync`. Sync categories include `Other` (8000) which LimeTorrents needs for its keyword-less RSS test |
+| API | `http://localhost:9696/api/v1/…`, header `X-Api-Key: <PROWLARR_API_KEY>` |
+| Backups | `config/prowlarr/Backups/scheduled/` |
+
+Adding an indexer: prefer adding it under `indexers.indexers.definitions` in `buildarr.yml` and re-applying; a UI-only indexer survives (`delete_unmanaged: false`) but is not in Git. Private trackers with a Prowlarr login are a UI job until modelled in YAML.
+
+### `bazarr` — subtitles
+
+| | |
+|---|---|
+| Image | `lscr.io/linuxserver/bazarr:latest` (live v1.5.3) |
+| Network | `proxy` + host port `6767` (API key only) |
+| Volumes | `${CONFIG_ROOT}/bazarr:/config`, `${MEDIA_ROOT}/movies:/movies`, `${MEDIA_ROOT}/tv:/tv` |
+| Configured by | **`bazarr-config.sh`** (container `bazarr-config`, `make bazarr-apply`) or **`scripts/bazarr-apply.ps1`** on Windows. Bazarr has no Buildarr plugin; its real settings are in `config/bazarr/config/config.yaml` |
+| Links | Radarr `radarr:7878`, Sonarr `sonarr:8989`, API keys from `.env.secrets`; **SignalR** `LIVE` for both (badges: `sonarr_signalr=LIVE`, `radarr_signalr=LIVE`) |
+| Language profile | `English` (one language `en`, not forced, not HI), default for movies and series. Created only if a profile with that name is missing (re-saving trips a UNIQUE constraint — see [Troubleshooting](Troubleshooting.md#bazarr)) |
+| Providers | **Embedded Subtitles** (`embedsubtitles`) and **OpenSubtitles.com** (`opensubtitlescom`, account `OPENSUBTITLES_*`, free tier = 5 downloads/day) |
+| Path mappings | none — `/movies` and `/tv` already match the Arrs |
+| API | `http://localhost:6767/api/…`, header `X-API-KEY: <BAZARR_API_KEY>` |
+| Backups | built in: weekly, to `config/bazarr/backup` (Bazarr setting) |
+
+> **Live discrepancy found 2026-12-16 — fix in the Bazarr UI/API then re-apply:**
+> The running Bazarr has `enabled_providers: [opensubtitlescom]` only — **Embedded Subtitles is not enabled** even though both appliers send `embedsubtitles` + `opensubtitlescom`. `opensubtitlescom` also reads empty in the API view (`use_opensubtitlescom`), and the free OpenSubtitles tier needs its own API key, which is not an env key in this repo. Expected state after fix: `enabled_providers` = `[embedsubtitles, opensubtitlescom]`, both flat; `enabled_integrations` = `[radarr, sonarr]`. Verify with the read-back in [Troubleshooting § Bazarr](Troubleshooting.md#bazarr). Until then subtitle download is unproven.
+
+### `overseerr` — requests
+
+| | |
+|---|---|
+| Image | `lscr.io/linuxserver/overseerr:latest` (live v1.34.0) |
+| Network | `proxy` + host port `5055`; public via Tunnel at `https://overseerr.cooperstation.stream` |
+| Volumes | `${CONFIG_ROOT}/overseerr:/config` (settings + SQLite DB) |
+| Configured by | Setup wizard (initialized: `true`), then **`scripts/overseerr-user-policy.ps1`** for the default user policy, and the UI for per-user overrides |
+| Plex | server `plex:32400`, libraries `Movies` and `TV` enabled, machineId in `config/overseerr/settings.json` |
+| Radarr | `radarr:7878` default server, root `/movies`, profile `HD-1080p` |
+| Sonarr | `sonarr:8989` default server, root `/tv`, profile `HD-1080p`, season folders on |
+| Default policy | `defaultPermissions` 288 (REQUEST 32 + AUTO_APPROVE 256), `newPlexLogin` true, `localLogin` true, global movie quota 10 / 7 days, series quota 5 / 7 days, `applicationUrl` `https://overseerr.cooperstation.stream` |
+| Admin | user 1 (`Ehmjayy`) carries the `ADMIN` flag only (value 2); settings API works for it |
+| API key | `config/overseerr/settings.json` → `main.apiKey` (local file, never commit). Header `X-Api-Key` |
+| Data | `config/overseerr/db/db.sqlite3` (+ `-wal`, `-shm`) |
+| Backups | Overseerr built-in backup is not configured; the DB + `settings.json` are copied by the config backup (see [Maintenance](Maintenance.md#backups)) |
+
+Full user lifecycle: [User Management](User-Management.md).
+
+### `npm` — Nginx Proxy Manager
+
+| | |
+|---|---|
+| Image | `jc21/nginx-proxy-manager:latest` |
+| Network | `proxy` + host ports `80`, `443`, `81` (all LAN/loopback only in practice; nothing forwarded on the router) |
+| Volumes | `${CONFIG_ROOT}/npm/data:/data`, `${CONFIG_ROOT}/npm/letsencrypt:/etc/letsencrypt` |
+| Role today | **LAN-only.** Not the public entry point (the Tunnel is), and no proxy hosts should be created for `cooperstation.stream` / `overseerr.` / `admin.` / `plex.` |
+| Login | NPM admin account created on first run (stored in `config/npm/data/database.sqlite`) |
+| Address | `http://localhost:81` |
+
+If you want local HTTPS names (`radarr.home.arpa` → `radarr:7878` with a local certificate) NPM is the place; keep it LAN-only.
+
+---
+
+## Advanced-profile services
+
+### `site` — landing + admin pages
+
+| | |
+|---|---|
+| Image | `cooper-station-site:latest`, built from `site/` (`nginxinc/nginx-unprivileged:alpine`, uid 101, port 8080) |
+| Network | `proxy` only (no host port) |
+| Files | `site/index.html` (public), `site/admin.html` (admin), `site/assets/style.css`, `site/favicon.svg`, `site/robots.txt`, packaged by `site/Dockerfile` + `site/init.sh` |
+| Behaviour | `site/nginx.conf` picks the vhost by `Host`: `cooperstation.stream` → `index.html` only (`/` 200, anything else 404), `www.cooperstation.stream` → 301 to apex, `admin.cooperstation.stream` → admin page with `Cache-Control: no-store` and `X-Robots-Tag: noindex`, any other Host → 444. ETag/If-Modified-Since are off so a rebuild never yields a stale 304 |
+| Health | Docker healthcheck: `wget` of `http://127.0.0.1:8080/` with `Host: cooperstation.stream` every 30 s |
+| Edit → publish | edit files → `make site-build` (rebuild + recreate) → `make site-check` |
+| Tunnel routes | Cloudflare dashboard (remotely managed). `site/tunnel/config.yml` is the reference copy only |
+
+**Public-page rule:** `site/index.html` must never contain LAN IPs, ports, API keys or admin hostnames. Its only outbound links are `https://app.plex.tv/desktop` and `https://overseerr.cooperstation.stream`. The `admin.html` buttons go to the Access-gated `https://<service>.cooperstation.stream` hosts. The admin page covers Radarr, Sonarr, Prowlarr, Bazarr, qBittorrent, Overseerr (public host, which has the request UI + settings behind login) and NPM — not Plex, `vpn`, nor any advanced service. Do not link to sub-paths (the admin vhost serves only its root and assets — e.g. `/admin` is 404 on purpose).
+
+### `cloudflared` — Cloudflare Tunnel
+
+| | |
+|---|---|
+| Image | `cloudflare/cloudflared:latest` |
+| Command | `tunnel --no-autoupdate run` |
+| Network | `proxy`; **no host ports** — outbound QUIC connection to Cloudflare edge |
+| Env | `TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:-}` (interpolated by Compose from `.env.secrets` — see below), `TZ` |
+| Depends on | `site`, `overseerr` |
+| Routes | **Remotely managed**: Zero Trust → Networks → Tunnels → `cooper-station` → Public Hostnames. Reference copy: `site/tunnel/config.yml` |
+| Live routes | `cooperstation.stream` → `http://site:8080` (Host header `cooperstation.stream`), `www` → `site:8080` (Host header `www.cooperstation.stream` → 301 at origin), `admin.` → `site:8080` (Host header `admin.cooperstation.stream`), `overseerr.` → `overseerr:5055`, `radarr.` → `radarr:7878`, `sonarr.` → `sonarr:8989`, `prowlarr.` → `prowlarr:9696`, `bazarr.` → `bazarr:6767`, `qbittorrent.` → `vpn:8080`, `npm.` → `npm:81`; catch-all `http_status:404` |
+| Access | `admin.`, `radarr.`, `sonarr.`, `prowlarr.`, `bazarr.`, `qbittorrent.`, `npm.` sit behind **Cloudflare Access** (Google sign-in, single allowed email, 24 h session). `cooperstation.stream`, `www`, `overseerr.` are public (Overseerr has its own Plex login, `overseerr.` itself is not Access-gated) |
+
+**Start/restart only with `make tunnel-up`** — it passes both `--env-file` files, recreates `cloudflared` and then verifies the container (token length ≥ 100 and a fresh `Registered tunnel connection` since start), exiting non-zero otherwise. Never hand-run `docker compose up cloudflared` from a shell without the env files, and never put the token in `.env.config`.
+
+Why this matters: `TUNNEL_TOKEN` is a Compose **interpolation** variable. It comes from the `--env-file` list and the caller's process environment — not from `CLOUDFLARE_TUNNEL_TOKEN` written inside the container's `env_file`. With no value interpolated, cloudflared starts with an empty token, the container stays `Up`, and the tunnel is silently dead. Details and history: [Decision Log](Decision-Log.md#tunnel-token-lesson-2026-12-15) and [Networking](Networking.md#cloudflare-tunnel-cloudflared).
+
+### `tdarr` — transcoding (defined, paused)
+
+| | |
+|---|---|
+| Image | `ghcr.io/haveagitgat/tdarr:latest` |
+| Network | `proxy` + host ports `8265` (Web UI), `8266` (server) |
+| Volumes | `${CONFIG_ROOT}/tdarr/server:/app/server`, `…/configs:/app/configs`, `…/logs:/app/logs`, `${MEDIA_ROOT}:/media`, `transcode:/temp` |
+| Env | `PUID`, `PGID`, `TZ`, `UMASK_SET=002`, `nodeName=MainNode`, `serverIP=0.0.0.0`, `serverPort=8266`, `webUIPort=8265`, `internalNode=true`, `inContainer=true`, `ffmpegVersion=6` |
+| State | Not configured and not meant to run yet. Profile must be named explicitly, e.g. `docker compose --env-file .env.config --profile advanced up -d tdarr`; `make up-d` does not start it |
+| Plan | [Step 17](../plans/setup/17-media-processing.md), policy [17.1](../plans/setup/17.1-tdarr-policy.md) |
+
+### `buildarr` + `bazarr-config` — one-shot configuration jobs
+
+Both are short-lived helper containers (`restart: "no"`, `advanced` profile) that exit after applying configuration. They are meant to be run via `docker compose … run --rm <name>`, which removes the container. The two exited containers that may show up in `docker ps -a` (`buildarr` Exited (2), `bazarr-config` Exited (127)) are leftovers from earlier manual runs and can be deleted (`docker rm buildarr bazarr-config`); they are not running services.
+
+| Container | Script | What it does |
+|---|---|---|
+| `buildarr` (`python:3.11-slim`) | `buildarr-entrypoint.sh` + `buildarr.yml` (mounted read-only as `/config/buildarr.yml.tpl`) | pip-installs `buildarr`, `buildarr-prowlarr`, `buildarr-radarr`, `buildarr-sonarr`; renders `${VAR}` from its environment (`.env.secrets` via `env_file`) into `/config/buildarr.yml`; applies compatibility patches; runs `buildarr run`. Reaches `prowlarr`, `radarr`, `sonarr`, `vpn` on `proxy` |
+| `bazarr-config` (`python:3.11-alpine`) | `bazarr-config.sh` | Pushes the Bazarr settings from `.env.secrets` to `http://bazarr:6767` (links, API keys, default language profile, providers, optional OpenSubtitles.com account); verifies the result and prints `signalr: …` |
+
+What the Buildarr patches work around (all in `buildarr-entrypoint.sh`, upstream plugins lag the Arr versions): Pydantic `SecretStr` serialization; Radarr v5/Sonarr v4 `minUpgradeFormatScore >= 1`; `HostConfigResource` password confirmation + `logSizeLimit`; Prowlarr v2 duplicate `Other` category (0 vs 8000 → rewritten to 8000); Sonarr `NabCategory.OTHER = 8000` so LimeTorrents syncs. Without them `make buildarr-apply` fails at validation. Don't upgrade the pinned plugin behaviour without re-testing; see [Configuration § Automation-as-code](Configuration.md#automation-as-code).
+
+---
+
+## Upstream templates (not running)
+
+`basic-compose.yaml` and `advanced-compose.yml` are the upstream DonMcD templates kept for reference. They reference services that are **not** in `docker-compose.yml` (NZBGet, Readarr, Lidarr, Autobrr, Flaresolverr, Tautulli, Tdarr workers, …). Ignore them for this server except as the origin of the idea.
+
+## Where each service's state lives
+
+| State | Location | Backed up by |
+|---|---|---|
+| Radarr / Sonarr / Prowlarr | `config/{radarr,sonarr,prowlarr}/{config.xml,*.db,Backups/}` | built-in scheduled backups + config copy |
+| Bazarr | `config/bazarr/config/config.yaml`, `config/bazarr/db/bazarr.db`, `config/bazarr/backup/` | built-in weekly backup + config copy |
+| Overseerr | `config/overseerr/settings.json`, `config/overseerr/db/db.sqlite3*` | config copy |
+| qBittorrent | `config/qbittorrent/qBittorrent/qBittorrent.conf` | config copy |
+| Plex | `config/plex/Library/Application Support/Plex Media Server/` (DB, metadata, Preferences.xml, Logs) | config copy (exclude `Cache` if space matters) |
+| Gluetun | `config/vpn/` (regenerated; IP/state) | not needed |
+| NPM | `config/npm/data/database.sqlite`, `config/npm/letsencrypt/` | config copy |
+| Site | `site/` (source) | Git |
