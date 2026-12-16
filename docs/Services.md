@@ -73,7 +73,7 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 | Env | `PUID`, `PGID`, `TZ`, `VERSION=docker`, `PLEX_CLAIM=${PLEX_CLAIM}` (claim token from `.env.secrets` — only used for claiming; already claimed) |
 | Server name | **`Cooper Station`** (`FriendlyName` in `Preferences.xml`, mirrored to plex.tv). Was `Cooper` until 2026-12-16; rename again via Settings → General or `PUT http://localhost:32400/:/prefs?FriendlyName=Cooper%20Station` with `X-Plex-Token` |
 | Libraries | **Movies** → `/movies`, **TV Shows** → `/tv` |
-| Remote access | **Plex native remote access** via Plex account (`PublishServerOnPlexOnlineKey="1"` in `Preferences.xml`); never proxied through Cloudflare or NPM, no router port-forward |
+| Remote access | **Plex native remote access** via Plex account (`PublishServerOnPlexOnlineKey="1"`, `ManualPortMappingMode="1"`, `ManualPortMappingPort="32400"`, `customConnections="http://192.168.1.124:32400"` in `Preferences.xml`); router forwards TCP `32400` → `192.168.1.124:32400`; never proxied through Cloudflare or NPM |
 | Hardware transcoding | Disabled — no GPU passthrough into the container on Windows |
 | Settings | `config/plex/Library/Application Support/Plex Media Server/Preferences.xml` (Plex UI writes this; not managed as code) |
 | Logs | `config/plex/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log` |

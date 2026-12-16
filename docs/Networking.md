@@ -1,6 +1,6 @@
 ﻿# Networking and Security
 
-**No router ports are forwarded.** The only way in from the internet is an outbound-only Cloudflare Tunnel. Plex keeps its own native remote access and is never proxied. Admin apps are published as `https://<service>.cooperstation.stream` hostnames behind **Cloudflare Access**.
+**Only one router port is forwarded: TCP `32400` for Plex native remote access** (to `192.168.1.124:32400`). Every other service enters only through the outbound-only Cloudflare Tunnel. Plex is never proxied through Cloudflare. Admin apps are published as `https://<service>.cooperstation.stream` hostnames behind **Cloudflare Access**.
 
 ## Internal networking
 
@@ -9,8 +9,8 @@
 | Docker network | `proxy` — external bridge, created once with `docker network create proxy`; every container in `docker-compose.yml` is on it |
 | Service discovery | Container names on `proxy`: `plex`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `overseerr`, `npm`, `site`, `vpn` |
 | Special case | `qbittorrent` has `network_mode: "service:vpn"` — it has no address of its own. Reach it as **`vpn:8080`** from `proxy` services; `localhost:8080` from the host (published by `vpn`) |
-| Host-published ports | See the [port map](Services.md#quick-port-map-host--container). They are reachable from the LAN; nothing is forwarded on the router |
-| Host LAN address | fixed by a DHCP reservation on the router (Wi-Fi MAC `28-CD-C4-AB-7E-FD` → `192.168.1.124`; router `192.168.1.1`; see `plans/setup/02-network-planning.md`) — for LAN access only, never forwarded |
+| Host-published ports | See the [port map](Services.md#quick-port-map-host--container). They are reachable from the LAN; only TCP `32400` (Plex) is forwarded on the router |
+| Host LAN address | fixed by a DHCP reservation on the router (Netgear Orbi RBRE960 mesh router in Router mode at `http://192.168.1.1`, WAN IP `192.168.0.2` behind Quantum Fiber C5500XK gateway at `https://192.168.0.1`; Wi-Fi MAC `28-CD-C4-AB-7E-FD` → `192.168.1.124`; see `plans/setup/02-network-planning.md`) — used for LAN access (Plex `customConnections`) and the Plex TCP `32400` port forward (`192.168.0.1` → `192.168.0.2:32400` → `192.168.1.124:32400`) |
 
 ## Public surface
 
