@@ -28,7 +28,7 @@
 
     <section class="links" aria-labelledby="links-heading">
       <h2 id="links-heading" class="visually-hidden">Where to go</h2>
-      <a class="btn btn-primary" href="https://app.plex.tv/desktop">
+      <a class="btn btn-primary" id="plex-link" href="https://app.plex.tv/desktop">
         <span class="btn-label">Watch on Plex</span>
         <span class="btn-hint">Open the library</span>
       </a>
@@ -69,5 +69,15 @@
       <p>Private station &middot; access by invitation only</p>
     </footer>
   </main>
+  <script>
+    // On phones/tablets, app.plex.tv/desktop stays in the mobile browser (no
+    // Universal Link / App Link manifest). watch.plex.tv is registered for
+    // iOS Universal Links and Android App Links, so tapping it opens the
+    // native Plex app when installed and falls back to the web otherwise.
+    if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
+      document.getElementById('plex-link').href = 'https://watch.plex.tv/';
+    }
+  </script>
 </body>
 </html>
