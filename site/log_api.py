@@ -21,6 +21,7 @@ CACHE_TTL_SEC = 10.0
 
 _cache_lock = threading.Lock()
 _health_cache = {"ts": 0.0, "data": None}
+_cpu_prev = {"idle": None, "total": None}
 
 
 def read_entries():
@@ -181,6 +182,133 @@ def _run_probe(spec):
     }
 
 
+def _read_cpu_pct():
+    try:
+        with open("/proc/stat", "r", encoding="utf-8") as f:
+            parts = f.readline().split()
+        if len(parts) < 5 or parts[0] != "cpu":
+            return None
+        nums = [int(x) for x in parts[1:]]
+        idle = nums[3] + (nums[4] if len(nums) > 4 else 0)
+        total = sum(nums)
+        prev_idle = _cpu_prev["idle"]
+        prev_total = _cpu_prev["total"]
+        _cpu_prev["idle"] = idle
+        _cpu_prev["total"] = total
+        if prev_total is None or total <= prev_total:
+            time.sleep(0.12)
+            with open("/proc/stat", "r", encoding="utf-8") as f:
+                parts2 = f.readline().split()
+            nums2 = [int(x) for x in parts2[1:]]
+            idle2 = nums2[3] + (nums2[4] if len(nums2) > 4 else 0)
+            total2 = sum(nums2)
+            _cpu_prev["idle"] = idle2
+            _cpu_prev["total"] = total2
+            d_total = total2 - total
+            d_idle = idle2 - idle
+        else:
+            d_total = total - prev_total
+            d_idle = idle - prev_idle
+        if d_total <= 0:
+            return 0.0
+        return round(100.0 * (1.0 - d_idle / d_total), 1)
+    except Exception:
+        return None
+
+
+def _read_mem_pct():
+    try:
+        mem = {}
+        with open("/proc/meminfo", "r", encoding="utf-8") as f:
+            for line in f:
+                if ":" in line:
+                    k, v = line.split(":", 1)
+                    mem[k] = int(v.strip().split()[0])
+        total = mem.get("MemTotal", 0)
+        avail = mem.get("MemAvailable", 0)
+        if total <= 0:
+            return None
+        return round(100.0 * (1.0 - avail / total), 1)
+    except Exception:
+        return None
+
+
+def _read_uptime_sec():
+    try:
+        with open("/proc/uptime", "r", encoding="utf-8") as f:
+            return int(float(f.read().split()[0]))
+    except Exception:
+        return None
+
+
+def _read_disk(path):
+    try:
+        if not os.path.exists(path):
+            return None, None
+        st = os.statvfs(path)
+        free_gb = round((st.f_bavail * st.f_frsize) / (1024 ** 3), 1)
+        total_gb = round((st.f_blocks * st.f_frsize) / (1024 ** 3), 1)
+        return free_gb, total_gb
+    except Exception:
+        return None, None
+
+
+def _probe_plex_sessions():
+    token = (
+        os.environ.get("PLEX_ADMIN_TOKEN", "").strip()
+        or os.environ.get("PLEX_LOCAL_TOKEN", "").strip()
+    )
+    if not token:
+        return {"available": False, "streamCount": 0, "transcodeCount": 0, "sessions": []}
+    url = f"http://plex:32400/status/sessions?X-Plex-Token={urllib.parse.quote(token)}"
+    req = urllib.request.Request(
+        url,
+        headers={"Accept": "application/json", "User-Agent": "CooperStationHealth/1.0"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=PROBE_TIMEOUT_SEC) as resp:
+            data = json.loads(resp.read(65536).decode("utf-8", "replace"))
+        mc = data.get("MediaContainer", {})
+        raw_sessions = mc.get("Metadata", []) or []
+        sessions = []
+        transcodes = 0
+        for item in raw_sessions:
+            kind = item.get("type", "")
+            if kind == "episode":
+                show = item.get("grandparentTitle", "")
+                season = item.get("parentIndex")
+                ep = item.get("index")
+                ep_title = item.get("title", "")
+                code = f"S{int(season):02d}E{int(ep):02d}" if season is not None and ep is not None else ""
+                title = " · ".join(p for p in (show, code, ep_title) if p)
+            else:
+                name = item.get("title", "Unknown")
+                year = item.get("year")
+                title = f"{name} ({year})" if year else name
+            user = (item.get("User") or {}).get("title") or "Local"
+            player = item.get("Player") or {}
+            state = player.get("state") or "playing"
+            product = player.get("product") or player.get("platform") or ""
+            is_transcode = bool(item.get("TranscodeSession"))
+            if is_transcode:
+                transcodes += 1
+            sessions.append({
+                "title": title,
+                "user": user,
+                "state": state,
+                "decision": "Transcode" if is_transcode else "Direct",
+                "player": product,
+            })
+        return {
+            "available": True,
+            "streamCount": len(sessions),
+            "transcodeCount": transcodes,
+            "sessions": sessions,
+        }
+    except Exception:
+        return {"available": False, "streamCount": 0, "transcodeCount": 0, "sessions": []}
+
+
 def collect_health(force=False):
     now = time.monotonic()
     with _cache_lock:
@@ -213,6 +341,10 @@ def collect_health(force=False):
         state = "degraded"
         label = "Partial telemetry — degraded"
 
+    media_free_gb, media_total_gb = _read_disk("/media")
+    sys_free_gb, sys_total_gb = _read_disk("/data")
+    streaming = _probe_plex_sessions()
+
     payload = {
         "state": state,
         "label": label,
@@ -220,6 +352,16 @@ def collect_health(force=False):
         "totalCount": total,
         "checkedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "services": results,
+        "stats": {
+            "cpuPct": _read_cpu_pct(),
+            "memPct": _read_mem_pct(),
+            "uptimeSec": _read_uptime_sec(),
+            "mediaFreeGb": media_free_gb,
+            "mediaTotalGb": media_total_gb,
+            "sysFreeGb": sys_free_gb,
+            "sysTotalGb": sys_total_gb,
+        },
+        "streaming": streaming,
     }
 
     with _cache_lock:

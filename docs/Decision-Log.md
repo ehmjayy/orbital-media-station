@@ -100,6 +100,7 @@ Concise record of the choices that shape the stack today. Git history has the bl
 - **What:** Replaced the static status pills on `site/index.html` and `site/admin.html` with interactive, live-probed telemetry (`All systems nominal` green, `Partial telemetry — degraded` amber, `Signal lost — systems offline` red) and clickable detail drawers.
 - **How:** `site/log_api.py` (`ThreadingHTTPServer` on `127.0.0.1:8081`) probes core services in parallel across `proxy` (1.5 s timeout, 10 s cache, `?fresh=1` bypass). `site/nginx.conf` exposes `/api/status` on the public host (`cooperstation.stream`, `no-store`, returning only `Streaming (Plex)` + `Requests` with zero internal names/ports) and gates `/api/health` (full 10-service breakdown with latency/versions) exclusively on `admin.cooperstation.stream` (`/api/health` returns 404 on the public vhost).
 - **Note:** Only active core services + `site` are probed; `tdarr` (paused) and `buildarr`/`bazarr-config` (one-shot jobs) are excluded so they never trigger false degradation.
+- **Admin Live Ops & Now Watching (2026-12-16):** Added `env_file: .env.secrets` (`PLEX_LOCAL_TOKEN`) and `${MEDIA_ROOT}:/media:ro` to `site` in `docker-compose.yml` so `/api/health` (admin-only) also reports live Plex `/status/sessions`, Docker VM CPU/RAM/uptime (`/proc`), and `Gargantua`/`C:` free space (`statvfs`) without mounting `/var/run/docker.sock` or adding another container. Public `/api/status` remains strictly limited to `Streaming (Plex)` + `Requests`.
 
 ## 2026-12-16 docs pass
 

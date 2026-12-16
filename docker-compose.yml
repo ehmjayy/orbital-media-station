@@ -282,10 +282,13 @@ services:
     container_name: site
     profiles:
       - advanced
+    env_file:
+      - .env.secrets
     environment:
       - TZ=${TZ}
     volumes:
       - ${CONFIG_ROOT}/site:/data
+      - ${MEDIA_ROOT}:/media:ro
     networks:
       - proxy
     restart: unless-stopped

@@ -75,6 +75,38 @@
       </section>
     </header>
 
+    <section class="live-ops" aria-label="Live system telemetry">
+      <div class="op-tile">
+        <div class="op-value" id="op-streams">&mdash;</div>
+        <div class="op-label">Streams</div>
+        <div class="op-sub" id="op-streams-sub">Plex sessions</div>
+      </div>
+      <div class="op-tile">
+        <div class="op-value" id="op-cpu">&mdash;</div>
+        <div class="op-label">CPU / RAM</div>
+        <div class="op-sub" id="op-mem-sub">Docker VM</div>
+      </div>
+      <div class="op-tile">
+        <div class="op-value" id="op-disk">&mdash;</div>
+        <div class="op-label">Media free</div>
+        <div class="op-sub" id="op-disk-sub">Gargantua</div>
+      </div>
+      <div class="op-tile">
+        <div class="op-value" id="op-uptime">&mdash;</div>
+        <div class="op-label">Uptime</div>
+        <div class="op-sub" id="op-uptime-sub">Docker VM</div>
+      </div>
+    </section>
+
+    <section class="now-watching" aria-label="Now watching on Plex">
+      <div class="now-watching-head">
+        <span class="now-watching-label">Now watching</span>
+        <span class="now-watching-meta" id="nw-meta">Checking Plex&hellip;</span>
+      </div>
+      <ul class="now-watching-list" id="nw-list"></ul>
+      <p class="now-watching-idle" id="nw-idle">Idle &mdash; no active streams.</p>
+    </section>
+
     <section class="links links-admin" aria-labelledby="admin-heading">
       <h2 id="admin-heading" class="visually-hidden">Admin services</h2>
       <a class="btn" href="https://radarr.cooperstation.stream"><span class="btn-label">Radarr</span><span class="btn-hint">Movies</span></a>
@@ -137,6 +169,16 @@
       var checkedEl = document.getElementById('status-checked');
       var listEl = document.getElementById('status-list');
       var refreshBtn = document.getElementById('status-refresh');
+      var opStreams = document.getElementById('op-streams');
+      var opStreamsSub = document.getElementById('op-streams-sub');
+      var opCpu = document.getElementById('op-cpu');
+      var opMemSub = document.getElementById('op-mem-sub');
+      var opDisk = document.getElementById('op-disk');
+      var opDiskSub = document.getElementById('op-disk-sub');
+      var opUptime = document.getElementById('op-uptime');
+      var nwMeta = document.getElementById('nw-meta');
+      var nwList = document.getElementById('nw-list');
+      var nwIdle = document.getElementById('nw-idle');
 
       btn.addEventListener('click', function () {
         var open = panel.hidden;
@@ -151,7 +193,83 @@
         return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       }
 
+      function formatUptime(sec) {
+        if (typeof sec !== 'number' || sec < 0) return '—';
+        var d = Math.floor(sec / 86400);
+        var h = Math.floor((sec % 86400) / 3600);
+        var m = Math.floor((sec % 3600) / 60);
+        if (d > 0) return d + 'd ' + h + 'h';
+        if (h > 0) return h + 'h ' + m + 'm';
+        return m + 'm';
+      }
+
+      function formatStorage(gb) {
+        if (typeof gb !== 'number') return '—';
+        if (gb >= 1024) return (gb / 1024).toFixed(2) + ' TB';
+        return gb.toFixed(0) + ' GB';
+      }
+
+      function renderLiveOps(data) {
+        var st = data.stats || {};
+        var sm = data.streaming || {};
+
+        if (sm.available) {
+          opStreams.textContent = String(sm.streamCount || 0);
+          opStreamsSub.textContent = (sm.transcodeCount || 0) > 0
+            ? sm.transcodeCount + ' transcoding'
+            : ((sm.streamCount || 0) > 0 ? 'All direct play' : 'Idle');
+        } else {
+          opStreams.textContent = '—';
+          opStreamsSub.textContent = 'Plex unavailable';
+        }
+
+        opCpu.textContent = typeof st.cpuPct === 'number' ? st.cpuPct.toFixed(1) + '%' : '—';
+        opMemSub.textContent = typeof st.memPct === 'number'
+          ? 'RAM ' + st.memPct.toFixed(0) + '% · Docker VM'
+          : 'Docker VM';
+
+        if (typeof st.mediaFreeGb === 'number') {
+          opDisk.textContent = formatStorage(st.mediaFreeGb);
+          opDiskSub.textContent = typeof st.sysFreeGb === 'number'
+            ? 'Sys C: ' + formatStorage(st.sysFreeGb) + ' free'
+            : 'Gargantua';
+        } else {
+          opDisk.textContent = formatStorage(st.sysFreeGb);
+          opDiskSub.textContent = 'System C:';
+        }
+
+        opUptime.textContent = formatUptime(st.uptimeSec);
+
+        var sessions = Array.isArray(sm.sessions) ? sm.sessions : [];
+        nwList.textContent = '';
+        if (!sm.available) {
+          nwIdle.textContent = 'Plex session telemetry unavailable.';
+          nwIdle.hidden = false;
+          nwMeta.textContent = '';
+        } else if (sessions.length === 0) {
+          nwIdle.textContent = 'Idle — no active streams.';
+          nwIdle.hidden = false;
+          nwMeta.textContent = '0 active';
+        } else {
+          nwIdle.hidden = true;
+          nwMeta.textContent = sessions.length + (sessions.length === 1 ? ' active stream' : ' active streams');
+          sessions.forEach(function (s) {
+            var li = document.createElement('li');
+            li.className = 'now-watching-item';
+            var title = document.createElement('span');
+            title.textContent = s.title || 'Unknown';
+            var meta = document.createElement('span');
+            meta.className = 'now-watching-meta';
+            meta.textContent = [s.user, s.decision, s.state, s.player].filter(Boolean).join(' · ');
+            li.appendChild(title);
+            li.appendChild(meta);
+            nwList.appendChild(li);
+          });
+        }
+      }
+
       function renderHealth(data) {
+        renderLiveOps(data);
         btn.className = 'status status-btn is-' + (data.state || 'down');
         textEl.textContent = data.label || 'Telemetry unavailable';
         summaryEl.textContent = (data.upCount || 0) + ' of ' + (data.totalCount || 0) + ' stack services responding';
@@ -218,6 +336,7 @@
 
       refreshBtn.addEventListener('click', function () { loadHealth(true); });
       loadHealth(false);
+      setInterval(function () { loadHealth(false); }, 15000);
     })();
   </script>
   <script>
