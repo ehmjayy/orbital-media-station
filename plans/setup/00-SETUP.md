@@ -1,6 +1,6 @@
 **Navigation:** _Start_ | [Next: Step 1 – Hardware & OS Verification →](01-hardware-os-verification.md)
 
-> **Tracker (updated 2026-12-16):** GitHub Issues are **disabled** on this repo, so this page + the step files (and the `plans/setup/` checkbox statuses) are the roadmap. Live thread state lives in the local `STATUS.md` (not committed). Legend: `[COMPLETE]`, `[PARTIAL]` (waiting on the user or a real event), `[DEFERRED]` (user choice, revisit later), `[PLANNED]` (optional or future work), `[DROPPED]` (decision changed, kept for record only). Detail links point at `NN-*.md` in this folder.
+> **Tracker (updated 2026-12-16):** GitHub Issues are **enabled** on this repo (re-enabled 2026-12-16) and are the place for open questions and new work — e.g. #2 is the Usenet spike. This page + the step files (and the `plans/setup/` checkbox statuses) remain the roadmap. Live thread state lives in the local `STATUS.md` (not committed). Legend: `[COMPLETE]`, `[PARTIAL]` (waiting on the user or a real event), `[DEFERRED]` (user choice, revisit later), `[PLANNED]` (optional or future work), `[DROPPED]` (decision changed, kept for record only). Detail links point at `NN-*.md` in this folder.
 
 # Ultimate Plex Stack - High-Level Implementation Plan
 
