@@ -26,6 +26,7 @@ Validated by `make check` (`scripts/env-check.sh`): every required key must exis
 | `VPN_SERVER_CITIES` | `Zurich` → `SERVER_CITIES` | `vpn` | edit → recreate `vpn` + `qbittorrent` |
 | `PLEX_FRIENDLY_NAME` | `Cooper Station` | `scripts/plex-apply.py`, `scripts/overseerr-apply.py` | edit → `make apply` (or `python scripts/plex-apply.py`) |
 | `PLEX_LAN_URL` | `http://192.168.1.124:32400` | `scripts/plex-apply.py` (`customConnections`) | edit → `make apply` (or `python scripts/plex-apply.py`) |
+| `PLEX_SCAN_INTERVAL` | `3600` (hourly; allowed: `900`, `1800`, `3600`, `7200`, `21600`, `43200`, `86400`) | `scripts/plex-apply.py` (`ScheduledLibraryUpdateInterval`) | edit → `make apply` (or `python scripts/plex-apply.py`) |
 | `BAZARR_SUBTITLE_PROFILE` | `English` | `bazarr-config`, `scripts/bazarr-apply.ps1` | edit → re-run `.\scripts\bazarr-apply.cmd` / `make bazarr-apply` (new profile name if creating) |
 | `BAZARR_SUBTITLE_LANGS` | `en` | `bazarr-config`, `scripts/bazarr-apply.ps1` | comma-separated ISO 639-1 codes |
 | `DOMAIN` | `cooperstation.stream` | nothing in compose (reference for humans/scripts) | change only with a domain move: DNS zone, Tunnel hostnames, `site/nginx.conf`, `.env.secrets` token, `applicationUrl` in the Overseerr policy script |
@@ -111,7 +112,7 @@ Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default appl
 
 ### `scripts/plex-apply.py` (Plex preferences + missing library seeding)
 
-Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default apply). Resolves token in order `PLEX_ADMIN_TOKEN` → `Preferences.xml` `PlexOnlineToken` → `PLEX_LOCAL_TOKEN` (never printed), enforces `FriendlyName` (`PLEX_FRIENDLY_NAME`), `customConnections` (`PLEX_LAN_URL`), `PublishServerOnPlexOnlineKey=1`, `ManualPortMappingMode=1`, `ManualPortMappingPort=32400`, `DlnaEnabled=0`, and `AcceptedEULA=1` via `PUT /:/prefs`, and seeds missing `Movies` (`/movies`) and `TV` (`/tv`) sections via `POST /library/sections` (skip with `--no-seed-libraries`). Inherent state (`PlexOnlineToken`, `MachineIdentifier`, friend shares, watch history, DB/metadata) stays in `config/plex/` backups.
+Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default apply). Resolves token in order `PLEX_ADMIN_TOKEN` → `Preferences.xml` `PlexOnlineToken` → `PLEX_LOCAL_TOKEN` (never printed), enforces `FriendlyName` (`PLEX_FRIENDLY_NAME`), `customConnections` (`PLEX_LAN_URL`), `PublishServerOnPlexOnlineKey=1`, `ManualPortMappingMode=1`, `ManualPortMappingPort=32400`, `DlnaEnabled=0`, `AcceptedEULA=1`, `ScheduledLibraryUpdatesEnabled=1`, `ScheduledLibraryUpdateInterval` (`PLEX_SCAN_INTERVAL`, default `3600`), `autoEmptyTrash=1`, and `FSEventLibraryUpdatesEnabled=0` / `FSEventLibraryPartialScanEnabled=0` via `PUT /:/prefs`, and seeds missing `Movies` (`/movies`) and `TV` (`/tv`) sections via `POST /library/sections` (skip with `--no-seed-libraries`). Inherent state (`PlexOnlineToken`, `MachineIdentifier`, friend shares, watch history, DB/metadata) stays in `config/plex/` backups.
 
 ### `maintainerr.yml` + `scripts/maintainerr-apply.py` (Maintainerr)
 

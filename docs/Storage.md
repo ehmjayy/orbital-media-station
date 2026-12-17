@@ -47,7 +47,7 @@ Rules that keep imports, hardlinks, and subtitles working:
 1. `qbittorrent`, `radarr`, `sonarr`, and `bazarr` all share the **single** `${MEDIA_ROOT}:/media` bind mount (`D:/media` → `/media`). Do **not** split `/downloads` and `/movies`/`/tv` into separate Compose bind mounts on those containers—Docker Desktop's WSL2 mount points raise `EXDEV` (`Cross-device link`) across separate bind mounts even when both point to the same NTFS drive.
 2. No Remote Path Mapping in Radarr or Sonarr, no Bazarr path mapping.
 3. Because `D:` is NTFS and downloads + media share one `/media` mountpoint, completed torrents hardlink/move instantly into the library.
-4. Plex keeps its `/movies` and `/tv` container paths (unchanged). Radarr and Sonarr's `PlexServer` notifications map `/media/movies` → `/movies` and `/media/tv` → `/tv` so Plex scans new imports immediately.
+4. Plex keeps its `/movies` and `/tv` container paths (unchanged). Radarr and Sonarr's `PlexServer` notifications map `/media/movies` → `/movies` and `/media/tv` → `/tv` so Plex scans new imports/deletions immediately, backed up by Plex's hourly scheduled scan (`ScheduledLibraryUpdatesEnabled=1`, `PLEX_SCAN_INTERVAL=3600`) and `autoEmptyTrash=1` (`scripts/plex-apply.py`) because Windows WSL2 bind mounts do not reliably emit `inotify` events for host-side deletes. **USB drive safety:** because `autoEmptyTrash=1` removes missing items after a scan, never start `plex` while `D:\media\{movies,tv}` is unmounted.
 
 ## What grows (watch these)
 

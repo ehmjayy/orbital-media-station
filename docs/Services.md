@@ -77,7 +77,7 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 | Libraries | **Movies** → `/movies`, **TV** → `/tv` (missing sections seeded by `scripts/plex-apply.py`) |
 | Remote access | **Plex native remote access** via Plex account (`PublishServerOnPlexOnlineKey="1"`, `ManualPortMappingMode="1"`, `ManualPortMappingPort="32400"`, `customConnections` = `PLEX_LAN_URL` in `.env.config`, enforced by `scripts/plex-apply.py`); router forwards TCP `32400` → `192.168.1.124:32400`; never proxied through Cloudflare or NPM |
 | Hardware transcoding | Disabled — no GPU passthrough into the container on Windows |
-| Settings | `scripts/plex-apply.py` (enforces core prefs + seeds missing libraries via Plex HTTP API); inherent state (`PlexOnlineToken`, `MachineIdentifier`, friend shares, DB/metadata) lives in `config/plex/Library/Application Support/Plex Media Server/` |
+| Settings | `scripts/plex-apply.py` (enforces core prefs — `FriendlyName`, `customConnections`, remote access `32400`, `DlnaEnabled=0`, `AcceptedEULA=1`, `ScheduledLibraryUpdatesEnabled=1`, `ScheduledLibraryUpdateInterval` = `PLEX_SCAN_INTERVAL`, `autoEmptyTrash=1`, `FSEventLibraryUpdatesEnabled=0` — + seeds missing libraries via Plex HTTP API); inherent state (`PlexOnlineToken`, `MachineIdentifier`, friend shares, DB/metadata) lives in `config/plex/Library/Application Support/Plex Media Server/` |
 | Logs | `config/plex/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log` |
 | Access | `http://localhost:32400/web` on the LAN; `https://app.plex.tv/desktop` from anywhere |
 

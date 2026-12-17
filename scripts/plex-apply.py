@@ -3,13 +3,18 @@
 
 Manages what CAN be enforced declaratively via Plex's HTTP API:
   1. Core server preferences (`PUT /:/prefs?...`):
-       - FriendlyName                 <- PLEX_FRIENDLY_NAME (.env.config)
-       - customConnections            <- PLEX_LAN_URL (.env.config)
-       - PublishServerOnPlexOnlineKey <- 1
-       - ManualPortMappingMode        <- 1
-       - ManualPortMappingPort        <- 32400
-       - DlnaEnabled                  <- 0
-       - AcceptedEULA                 <- 1
+       - FriendlyName                     <- PLEX_FRIENDLY_NAME (.env.config)
+       - customConnections                <- PLEX_LAN_URL (.env.config)
+       - PublishServerOnPlexOnlineKey     <- 1
+       - ManualPortMappingMode            <- 1
+       - ManualPortMappingPort            <- 32400
+       - DlnaEnabled                      <- 0
+       - AcceptedEULA                     <- 1
+       - ScheduledLibraryUpdatesEnabled   <- 1
+       - ScheduledLibraryUpdateInterval   <- PLEX_SCAN_INTERVAL (.env.config, default 3600)
+       - autoEmptyTrash                   <- 1
+       - FSEventLibraryUpdatesEnabled     <- 0
+       - FSEventLibraryPartialScanEnabled <- 0
   2. Missing library sections (`POST /library/sections?...` when absent):
        - Movies (type=movie, /movies)
        - TV     (type=show,  /tv)
@@ -37,6 +42,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_PLEX_URL = "http://localhost:32400"
+ALLOWED_SCAN_INTERVALS = (900, 1800, 3600, 7200, 21600, 43200, 86400)
 
 DESIRED_LIBRARIES: tuple[dict[str, str], ...] = (
     {
@@ -202,9 +208,22 @@ def _normalize_pref_value(raw: Any, kind: str) -> Any:
     return "" if raw is None else str(raw)
 
 
+def _resolve_scan_interval(env: dict[str, str]) -> int:
+    raw = (env.get("PLEX_SCAN_INTERVAL") or "3600").strip()
+    try:
+        interval = int(raw)
+    except ValueError as exc:
+        raise PlexApplyError(f"PLEX_SCAN_INTERVAL={raw!r} is not an integer") from exc
+    if interval not in ALLOWED_SCAN_INTERVALS:
+        allowed = ", ".join(str(v) for v in ALLOWED_SCAN_INTERVALS)
+        raise PlexApplyError(f"PLEX_SCAN_INTERVAL={interval} must be one of: {allowed}")
+    return interval
+
+
 def _desired_prefs(env: dict[str, str]) -> list[tuple[str, str, Any]]:
     friendly_name = (env.get("PLEX_FRIENDLY_NAME") or "Cooper Station").strip()
     lan_url = (env.get("PLEX_LAN_URL") or "http://192.168.1.124:32400").strip()
+    scan_interval = _resolve_scan_interval(env)
     return [
         ("FriendlyName", "text", friendly_name),
         ("customConnections", "text", lan_url),
@@ -213,6 +232,11 @@ def _desired_prefs(env: dict[str, str]) -> list[tuple[str, str, Any]]:
         ("ManualPortMappingPort", "int", 32400),
         ("DlnaEnabled", "bool", False),
         ("AcceptedEULA", "bool", True),
+        ("ScheduledLibraryUpdatesEnabled", "bool", True),
+        ("ScheduledLibraryUpdateInterval", "int", scan_interval),
+        ("autoEmptyTrash", "bool", True),
+        ("FSEventLibraryUpdatesEnabled", "bool", False),
+        ("FSEventLibraryPartialScanEnabled", "bool", False),
     ]
 
 

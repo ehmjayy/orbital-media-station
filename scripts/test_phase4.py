@@ -203,6 +203,11 @@ class FakePlexClient:
             "ManualPortMappingPort": {"id": "ManualPortMappingPort", "type": "int", "value": 32400},
             "DlnaEnabled": {"id": "DlnaEnabled", "type": "bool", "value": True},
             "AcceptedEULA": {"id": "AcceptedEULA", "type": "bool", "value": False},
+            "ScheduledLibraryUpdatesEnabled": {"id": "ScheduledLibraryUpdatesEnabled", "type": "bool", "value": False},
+            "ScheduledLibraryUpdateInterval": {"id": "ScheduledLibraryUpdateInterval", "type": "int", "value": 7200},
+            "autoEmptyTrash": {"id": "autoEmptyTrash", "type": "bool", "value": False},
+            "FSEventLibraryUpdatesEnabled": {"id": "FSEventLibraryUpdatesEnabled", "type": "bool", "value": True},
+            "FSEventLibraryPartialScanEnabled": {"id": "FSEventLibraryPartialScanEnabled", "type": "bool", "value": True},
         }
         self.sections = [
             {"key": "1", "title": "Movies", "type": "movie", "Location": [{"path": "/movies"}]},
@@ -410,6 +415,11 @@ class PlexApplyUnitTests(unittest.TestCase):
             self.assertEqual(client.prefs["customConnections"]["value"], "http://192.168.1.124:32400")
             self.assertFalse(client.prefs["DlnaEnabled"]["value"])
             self.assertTrue(client.prefs["AcceptedEULA"]["value"])
+            self.assertTrue(client.prefs["ScheduledLibraryUpdatesEnabled"]["value"])
+            self.assertEqual(client.prefs["ScheduledLibraryUpdateInterval"]["value"], 3600)
+            self.assertTrue(client.prefs["autoEmptyTrash"]["value"])
+            self.assertFalse(client.prefs["FSEventLibraryUpdatesEnabled"]["value"])
+            self.assertFalse(client.prefs["FSEventLibraryPartialScanEnabled"]["value"])
             self.assertEqual([s["title"] for s in client.sections], ["Movies", "TV"])
 
             # Second run must be a no-op.
@@ -427,6 +437,24 @@ class PlexApplyUnitTests(unittest.TestCase):
                     )
             self.assertEqual(rc_check, 0)
             self.assertEqual([m for m, _ in client.calls if m in ("PUT", "POST")], [])
+
+    def test_invalid_scan_interval_rejected(self) -> None:
+        client = FakePlexClient("http://localhost:32400", "secret-plex-token-value")
+        env = {
+            "PLEX_ADMIN_TOKEN": "secret-plex-token-value",
+            "PLEX_SCAN_INTERVAL": "123",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(plex_apply, "_probe_identity", return_value=True):
+                with self.assertRaises(plex_apply.PlexApplyError):
+                    plex_apply.apply_plex(
+                        repo_root=Path(tmp),
+                        env=env,
+                        url="http://localhost:32400",
+                        prefs_file=Path(tmp) / "Preferences.xml",
+                        dry_run=True,
+                        client_factory=lambda u, t: client,
+                    )
 
 
 if __name__ == "__main__":

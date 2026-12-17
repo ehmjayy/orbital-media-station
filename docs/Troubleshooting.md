@@ -76,7 +76,7 @@ Symptom first, then commands to confirm and fix. Run everything from `C:\plex-se
 |---|---|---|---|
 | `scripts/plex-apply.py` returns HTTP 401 on `/:/prefs` or `/library/sections` | `.LocalAdminToken` / `PLEX_LOCAL_TOKEN` is rejected by a claimed Plex server | check token source line in `plex-apply.py` output | store `PlexOnlineToken` via `.\scripts\set-plex-admin-token.ps1` (or keep `Preferences.xml` readable on the host) |
 | Remote playback fails; LAN works | Plex remote access down (router/UPnP, Plex account) — Cloudflare is not involved | Plex → Settings → Remote Access; `https://app.plex.tv/desktop` from cellular | run `python scripts/plex-apply.py`, or Plex → Remote Access → Retry / set manual port; do **not** add Plex to the tunnel |
-| Newly imported file not in Plex | library scan interval | Plex → Movies → ⋯ → Scan Library Files | scan; Overseerr's Plex Recently Added scan then marks it Available |
+| Newly imported or deleted file stale in Plex | waiting for hourly scheduled scan (Windows WSL2 bind mounts skip `inotify`) or missed Arr notification | Plex → Movies → ⋯ → Scan Library Files; `python scripts/plex-apply.py --dry-run` | scan manually or wait up to `PLEX_SCAN_INTERVAL` (`3600`s); `ScheduledLibraryUpdatesEnabled=1` + `autoEmptyTrash=1` clear deleted files automatically. Never start `plex` with `D:` unmounted (`autoEmptyTrash=1` would purge missing items) |
 | Plex shows metadata for the wrong movie | file naming/mismatch | Fix Match in Plex | rename the folder/file to `Title (Year)`; Radarr naming |
 | Plex DB WAL grows | normal while running; checkpoint on idle | `config/plex/Library/Application Support/Plex Media Server/Plug-in Support/Databases/` | restart Plex occasionally; never delete `-wal` files while Plex runs |
 
