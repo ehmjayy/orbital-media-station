@@ -6,6 +6,7 @@
 
 .DESCRIPTION
   Reads BAZARR_API_KEY, RADARR_API_KEY, SONARR_API_KEY and (optionally)
+  BAZARR_AUTH_USERNAME / BAZARR_AUTH_PASSWORD and
   OPENSUBTITLES_USERNAME / OPENSUBTITLES_PASSWORD from .env.secrets and POSTs
   them to Bazarr's settings API. Values are never printed: only a
   present/missing marker is shown.
@@ -64,12 +65,15 @@ $api = "$BazarrUrl/api"
 $headers = @{ 'X-API-KEY' = $envMap['BAZARR_API_KEY'] }
 $hasOscom = -not [string]::IsNullOrWhiteSpace($envMap['OPENSUBTITLES_USERNAME']) -and
             -not [string]::IsNullOrWhiteSpace($envMap['OPENSUBTITLES_PASSWORD'])
+$hasBazarrAuth = -not [string]::IsNullOrWhiteSpace($envMap['BAZARR_AUTH_USERNAME']) -and
+                 -not [string]::IsNullOrWhiteSpace($envMap['BAZARR_AUTH_PASSWORD'])
 
 Write-Host "==> Bazarr config applier -> $BazarrUrl (profile: $Profile, languages: $Langs)"
 Write-Host '    Bazarr API key:    present'
 Write-Host '    Radarr API key:    present'
 Write-Host '    Sonarr API key:    present'
 Write-Host ('    OpenSubtitles.com: ' + $(if ($hasOscom) { 'present' } else { 'missing (provider left unchanged)' }))
+Write-Host ('    Bazarr UI auth:    ' + $(if ($hasBazarrAuth) { 'present' } else { 'missing (auth left unchanged)' }))
 
 function Send-Settings([System.Collections.Specialized.OrderedDictionary]$Fields) {
   try {
@@ -135,6 +139,17 @@ if ($hasOscom) {
     'settings-opensubtitlescom-password' = $envMap['OPENSUBTITLES_PASSWORD']
   }
   if (-not (Send-Settings $oscom)) { exit 1 }
+  Write-Host '    OK'
+}
+
+if ($hasBazarrAuth) {
+  Write-Host '==> Applying Bazarr UI authentication (forms)'
+  $auth = [ordered]@{
+    'settings-auth-type'     = 'form'
+    'settings-auth-username' = $envMap['BAZARR_AUTH_USERNAME']
+    'settings-auth-password' = $envMap['BAZARR_AUTH_PASSWORD']
+  }
+  if (-not (Send-Settings $auth)) { exit 1 }
   Write-Host '    OK'
 }
 

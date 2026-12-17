@@ -90,6 +90,7 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 | Network | `proxy` + host port `7878` |
 | Volumes | `${CONFIG_ROOT}/radarr:/config`, `${MEDIA_ROOT}:/media` |
 | Configured by | **`buildarr.yml` → `radarr:`** (apply with `make buildarr-apply`) |
+| Authentication | Forms login required; `RADARR_AUTH_USERNAME` / `RADARR_AUTH_PASSWORD` from `.env.secrets` |
 | Root folder | `/media/movies` (accessible) |
 | Quality profiles | `HD-1080p` (upgrades on, until Bluray-1080p), `Ultra-HD` (upgrades on, until Remux-2160p); both allow only 1080p / 2160p tiers respectively. Apply-time defaults also exist (`Any`, `SD`, `HD-720p`, `HD - 720p/1080p`) and are managed with `delete_unmanaged: false` |
 | Download client | qBittorrent, host `vpn`, port `8080`, no SSL, category `movies`, username/password `QBITTORRENT_*`, `remove_completed_downloads: true`, `remove_failed_downloads: true` |
@@ -107,6 +108,7 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 | Network | `proxy` + host port `8989` |
 | Volumes | `${CONFIG_ROOT}/sonarr:/config`, `${MEDIA_ROOT}:/media` |
 | Configured by | **`buildarr.yml` → `sonarr:`** |
+| Authentication | Forms login required; `SONARR_AUTH_USERNAME` / `SONARR_AUTH_PASSWORD` from `.env.secrets` |
 | Root folder | `/media/tv` (accessible) |
 | Quality profile | `HD-1080p` (upgrades on, until Bluray-1080p) — 1080p tiers only |
 | Download client | qBittorrent, host `vpn`, port `8080`, no SSL, category `tv`, `remove_completed_downloads: true`, `remove_failed_downloads: true` |
@@ -141,6 +143,7 @@ Adding an indexer: prefer adding it under `indexers.indexers.definitions` in `bu
 | Network | `proxy` + host port `6767` (API key only) |
 | Volumes | `${CONFIG_ROOT}/bazarr:/config`, `${MEDIA_ROOT}:/media` |
 | Configured by | **`bazarr-config.sh`** (container `bazarr-config`, `make bazarr-apply`) or **`scripts/bazarr-apply.ps1`** on Windows. Bazarr has no Buildarr plugin; its real settings are in `config/bazarr/config/config.yaml` |
+| Authentication | Optional forms login (`settings-auth-type=form`) pushed by `bazarr-config.sh` / `bazarr-apply.ps1` when `BAZARR_AUTH_USERNAME` / `BAZARR_AUTH_PASSWORD` are set in `.env.secrets` |
 | Links | Radarr `radarr:7878`, Sonarr `sonarr:8989`, API keys from `.env.secrets`; **SignalR** `LIVE` for both (badges: `sonarr_signalr=LIVE`, `radarr_signalr=LIVE`) |
 | Language profile | `English` (one language `en`, not forced, not HI), default for movies and series. Created only if a profile with that name is missing (re-saving trips a UNIQUE constraint — see [Troubleshooting](Troubleshooting.md#bazarr)) |
 | Providers | **Embedded Subtitles** (`embedsubtitles`) and **OpenSubtitles.com** (`opensubtitlescom`, account `OPENSUBTITLES_*`, free tier = 5 downloads/day) |

@@ -12,7 +12,9 @@ buildarr:
 ## - Do NOT hard-code real keys in this file; only reference env vars.
 ## - Before running Buildarr, ensure `.env.secrets` contains values for:
 ##     PROWLARR_API_KEY, PROWLARR_AUTH_USERNAME, PROWLARR_AUTH_PASSWORD,
-##     RADARR_API_KEY, SONARR_API_KEY, QBITTORRENT_USERNAME, QBITTORRENT_PASSWORD.
+##     RADARR_API_KEY, RADARR_AUTH_USERNAME, RADARR_AUTH_PASSWORD,
+##     SONARR_API_KEY, SONARR_AUTH_USERNAME, SONARR_AUTH_PASSWORD,
+##     QBITTORRENT_USERNAME, QBITTORRENT_PASSWORD.
 ##   Then run:
 ##       make buildarr-apply
 ##   or:
@@ -132,6 +134,14 @@ radarr:
   api_key: "${RADARR_API_KEY}"
 
   settings:
+    # Forms authentication matching persisted Radarr config.xml / Users table.
+    general:
+      security:
+        authentication: forms
+        authentication_required: enabled
+        username: "${RADARR_AUTH_USERNAME}"
+        password: "${RADARR_AUTH_PASSWORD}"
+
     media_management:
       root_folders:
         delete_unmanaged: false
@@ -204,6 +214,14 @@ sonarr:
   api_key: "${SONARR_API_KEY}"
 
   settings:
+    # Forms authentication matching persisted Sonarr config.xml / Users table.
+    general:
+      security:
+        authentication: forms
+        authentication_required: enabled
+        username: "${SONARR_AUTH_USERNAME}"
+        password: "${SONARR_AUTH_PASSWORD}"
+
     media_management:
       delete_unmanaged_root_folders: false
       root_folders:

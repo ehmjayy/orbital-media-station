@@ -18,9 +18,11 @@
 #   BAZARR_URL                  default http://bazarr:6767 (the container name)
 #   BAZARR_SUBTITLE_PROFILE     language profile to create/update, default "English"
 #   BAZARR_SUBTITLE_LANGS       comma-separated ISO 639-1 codes, default "en"
+#   BAZARR_AUTH_USERNAME        Bazarr UI Forms-login username
+#   BAZARR_AUTH_PASSWORD        Bazarr UI Forms-login password
 #   OPENSUBTITLES_USERNAME      OpenSubtitles.com (api.opensubtitles.com) account
 #   OPENSUBTITLES_PASSWORD
-# Without the OPENSUBTITLES_* pair the OpenSubtitles.com provider is left untouched.
+# Without the BAZARR_AUTH_* or OPENSUBTITLES_* pair, that section is left untouched.
 # Values are never echoed: only a present/missing marker is printed.
 
 set -e
@@ -45,6 +47,13 @@ if [ -n "$OPENSUBTITLES_USERNAME" ] && [ -n "$OPENSUBTITLES_PASSWORD" ]; then
 else
   echo "    OpenSubtitles.com: missing (provider left unchanged)"
   OSCOM=0
+fi
+if [ -n "$BAZARR_AUTH_USERNAME" ] && [ -n "$BAZARR_AUTH_PASSWORD" ]; then
+  echo "    Bazarr UI auth:    present"
+  BAZARR_AUTH=1
+else
+  echo "    Bazarr UI auth:    missing (auth left unchanged)"
+  BAZARR_AUTH=0
 fi
 
 # Build a curl config file with the form fields so secrets never appear on the
@@ -105,6 +114,18 @@ if [ "$OSCOM" = "1" ]; then
   # Bazarr accepts the credentials blindly (they are only used at search time);
   # the first subtitle search validates them. Don't worry if the OpenSubtitles.com
   # panel shows "throttled"/"unauthorized" - fix the credentials and re-run.
+  echo "    OK"
+fi
+
+if [ "$BAZARR_AUTH" = "1" ]; then
+  echo "==> Applying Bazarr UI authentication (forms)"
+  {
+    echo "header = \"X-API-KEY: $BAZARR_API_KEY\""
+    echo 'data-urlencode = "settings-auth-type=form"'
+    echo "data-urlencode = \"settings-auth-username=$BAZARR_AUTH_USERNAME\""
+    echo "data-urlencode = \"settings-auth-password=$BAZARR_AUTH_PASSWORD\""
+  } > "$CFG"
+  post
   echo "    OK"
 fi
 

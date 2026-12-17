@@ -66,6 +66,21 @@ for mod_name in ("radarr.api_client", "prowlarr.api_client", "sonarr.api_client"
                             res["logSizeLimit"] = 1
                         if res.get("allowedHosts") is None:
                             res["allowedHosts"] = ""
+                        if "radarr" in type(obj).__module__:
+                            for k in (
+                                "oidcAuthority",
+                                "oidcClientId",
+                                "oidcClientSecret",
+                                "oidcUserIdentifier",
+                                "oidcScopes",
+                                "trustedNetworks",
+                                "consoleLogLevel",
+                            ):
+                                res.setdefault(k, "")
+                            res.setdefault("trustCgnatIpAddresses", False)
+                            for k, v in list(res.items()):
+                                if v is None:
+                                    res[k] = ""
                     elif obj_type == "ApplicationResource" and isinstance(res, dict):
                         # Prowlarr v2 schema includes a duplicate `{name: "Other", value: 0}` after `{name: "Other", value: 8000}`,
                         # causing buildarr-prowlarr 0.5.3 to encode "Other" as 0 instead of 8000.
@@ -76,6 +91,22 @@ for mod_name in ("radarr.api_client", "prowlarr.api_client", "sonarr.api_client"
                 return _sanitize
 
             api_cls.sanitize_for_serialization = _make_patched(orig_sanitize)
+        if mod_name == "radarr.api_client" and api_cls is not None and hasattr(api_cls, "request"):
+            orig_request = api_cls.request
+
+            def _make_req_patched(orig):
+                def _request(self, method, url, query_params=None, headers=None, post_params=None, body=None, _preload_content=True, _request_timeout=None):
+                    if method == "PUT" and isinstance(url, str) and "/api/v3/config/host" in url and isinstance(body, dict):
+                        import json
+                        get_resp = orig(self, "GET", url, headers=headers, _preload_content=True, _request_timeout=_request_timeout)
+                        live = json.loads(get_resp.data)
+                        if isinstance(live, dict):
+                            live.update({k: v for k, v in body.items() if v is not None})
+                            body = live
+                    return orig(self, method, url, query_params=query_params, headers=headers, post_params=post_params, body=body, _preload_content=_preload_content, _request_timeout=_request_timeout)
+                return _request
+
+            api_cls.request = _make_req_patched(orig_request)
     except ImportError:
         pass
 
@@ -107,6 +138,9 @@ try:
                             "formatItems": [],
                             **data,
                         }
+                    elif isinstance(url, str) and "/config/host" in url and isinstance(data, dict):
+                        if "password" in data and not data.get("passwordConfirmation"):
+                            data["passwordConfirmation"] = data["password"]
                     return orig(secrets, url, data, **kwargs)
                 return _wrapped
 

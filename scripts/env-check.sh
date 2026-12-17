@@ -27,7 +27,8 @@ echo ".env.config looks OK"
 echo "==> Validating expected keys in .env.secrets"
 failed=0
 for var in OPENVPN_USER OPENVPN_PASSWORD PLEX_CLAIM PROWLARR_API_KEY PROWLARR_AUTH_USERNAME \
-           PROWLARR_AUTH_PASSWORD BAZARR_API_KEY RADARR_API_KEY SONARR_API_KEY \
+           PROWLARR_AUTH_PASSWORD BAZARR_API_KEY RADARR_API_KEY RADARR_AUTH_USERNAME \
+           RADARR_AUTH_PASSWORD SONARR_API_KEY SONARR_AUTH_USERNAME SONARR_AUTH_PASSWORD \
            QBITTORRENT_USERNAME QBITTORRENT_PASSWORD; do
     if ! grep -Eq "^$var=.+" .env.secrets; then
         echo "MISSING in .env.secrets: $var"; failed=1
