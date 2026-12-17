@@ -153,6 +153,7 @@ SERVICE_PROBES = [
     ("bazarr", "Bazarr", "Subtitles", lambda: _probe_http_ok("http://bazarr:6767/", "Web UI OK")),
     ("qbittorrent", "qBittorrent", "Downloads (via VPN)", lambda: _probe_http_ok("http://vpn:8080/", "WebUI via vpn:8080")),
     ("vpn", "VPN Gateway", "Gluetun kill switch", lambda: _probe_gluetun()),
+    ("maintainerr", "Maintainerr", "Storage retention", lambda: _probe_http_ok("http://maintainerr:6246/", "Web UI OK")),
     ("npm", "Nginx Proxy Mgr", "LAN reverse proxy", lambda: _probe_npm()),
 ]
 

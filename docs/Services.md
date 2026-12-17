@@ -216,7 +216,7 @@ If you want local HTTPS names (`radarr.home.arpa` → `radarr:7878` with a local
 | Edit → publish | edit files → `make site-build` (rebuild + recreate) → `make site-check` |
 | Tunnel routes | Cloudflare dashboard (remotely managed). `site/tunnel/config.yml` is the reference copy only |
 
-**Public-page rule:** `site/index.html` must never contain LAN IPs, ports, API keys or admin hostnames. Its only outbound links are `https://app.plex.tv/desktop` and `https://overseerr.cooperstation.stream`. The `admin.html` buttons go to the Access-gated `https://<service>.cooperstation.stream` hosts. The admin page covers Radarr, Sonarr, Prowlarr, Bazarr, qBittorrent, Overseerr (public host, which has the request UI + settings behind login) and NPM — not Plex, `vpn`, nor any advanced service. Do not link to sub-paths (the admin vhost serves only its root and assets — e.g. `/admin` is 404 on purpose).
+**Public-page rule:** `site/index.html` must never contain LAN IPs, ports, API keys or admin hostnames. Its only outbound links are `https://app.plex.tv/desktop` and `https://overseerr.cooperstation.stream`. The `admin.html` buttons go to the Access-gated `https://<service>.cooperstation.stream` hosts. The admin page covers Radarr, Sonarr, Prowlarr, Bazarr, qBittorrent, Maintainerr, Overseerr (public host, which has the request UI + settings behind login) and NPM — not Plex, `vpn`, nor any advanced service. Do not link to sub-paths (the admin vhost serves only its root and assets — e.g. `/admin` is 404 on purpose).
 
 ### `cloudflared` — Cloudflare Tunnel
 
