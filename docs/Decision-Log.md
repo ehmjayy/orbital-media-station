@@ -113,6 +113,14 @@ Concise record of the choices that shape the stack today. Git history has the bl
   3. Added `PlexServer` notifications (`plex:32400`, `updateLibrary=true`) to both Radarr (maps `/media/movies` → `/movies`) and Sonarr (maps `/media/tv` → `/tv`), tested live.
   4. Normalized `buildarr-entrypoint.sh` checkout to LF and added `allowedHosts=""` when `None` in the `HostConfigResource` patch so `make buildarr-apply` completes cleanly against Prowlarr v3.
 
+## 2026-12-17 — Overseerr & Plex declarative appliers (Phase 4)
+
+- **What:**
+  1. Added cross-platform stdlib `scripts/overseerr-apply.py` (default `apply`, `--dry-run`, `--check`) reconciling all Overseerr settings (`main` policy + auth/locale/region defaults, `plex:32400` link + `Movies`/`TV` library sync/enable, `radarr:7878` + `sonarr:8989` links with `isDefault: true` and `/test`-resolved `HD-1080p` profile IDs, and `public.initialized`) without touching existing users. Converted `scripts/overseerr-user-policy.ps1` into a thin PowerShell wrapper with `-WhatIf` support.
+  2. Added cross-platform stdlib `scripts/plex-apply.py` (default `apply`, `--dry-run`, `--check`, `--no-seed-libraries`) enforcing core Plex preferences (`FriendlyName` from `PLEX_FRIENDLY_NAME`, `customConnections` from `PLEX_LAN_URL`, `PublishServerOnPlexOnlineKey=1`, `ManualPortMappingMode=1`, `ManualPortMappingPort=32400`, `DlnaEnabled=0`, `AcceptedEULA=1`) via `PUT /:/prefs` and seeding missing `Movies` (`/movies`) and `TV` (`/tv`) sections via `POST /library/sections`. Inherent state (`PlexOnlineToken`, `MachineIdentifier`, friend shares, watch history, DB/metadata) remains in `config/plex/` backups.
+  3. Wired `step_plex_apply` into `scripts/bootstrap.py` (`make apply` / `make plan`), added unit tests in `scripts/test_phase4.py`, and applied live — refreshing Overseerr's stale `plex.name` from `"Cooper"` to `"Cooper Station"` and setting `radarr.isDefault` / `sonarr.isDefault` to `true`.
+- **Why:** Close the remaining Overseerr wizard/Arr-link gap and separate API-reproducible Plex preferences/libraries from inherent server identity/DB backups. Confirmed live that `.LocalAdminToken` / `PLEX_LOCAL_TOKEN` return HTTP 401 on `/:/prefs` and `/library/sections` on a claimed server, so `plex-apply.py` resolves `PLEX_ADMIN_TOKEN` → `Preferences.xml` `PlexOnlineToken` → `PLEX_LOCAL_TOKEN`.
+
 ## 2026-12-17 — Arrs naming/Plex Connect sync, Bazarr applier unification & qBittorrent declarative init (Phase 3)
 
 - **What:**

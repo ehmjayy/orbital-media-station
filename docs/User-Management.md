@@ -4,7 +4,7 @@
 
 ## Default policy
 
-Set 2026-12-15 by `scripts/overseerr-user-policy.ps1`; stored in Overseerr's DB (`config/overseerr`), not in env files.
+Set by `scripts/overseerr-apply.py` (wrapped by `scripts/overseerr-user-policy.ps1`); stored in Overseerr's DB (`config/overseerr/settings.json` + `db.sqlite3`), not in env files.
 
 | Setting | Value | Meaning |
 |---|---|---|
@@ -19,11 +19,11 @@ Set 2026-12-15 by `scripts/overseerr-user-policy.ps1`; stored in Overseerr's DB 
 Re-apply after an Overseerr reset, a DB restore, or an upgrade that loses settings (never touches existing users' own permissions/quotas):
 
 ```powershell
-.\scripts\overseerr-user-policy.ps1 -WhatIf   # show the diff only
-.\scripts\overseerr-user-policy.ps1           # POST, read back, assert
+python scripts/overseerr-apply.py --dry-run   # show the diff only (or .\scripts\overseerr-user-policy.ps1 -WhatIf)
+python scripts/overseerr-apply.py             # reconcile main, Plex, Radarr, Sonarr & verify
 ```
 
-Script notes: reads the admin key from `config/overseerr/settings.json` (never prints it); uses `POST /api/v1/settings/main` because Overseerr 1.34 answers `PATCH` with 405; omits the read-only `apiKey`; keeps every other settings field as stored; prints a verified summary and asserts user 1 is unchanged.
+Script notes: reads the admin key from `config/overseerr/settings.json` (falling back to `PLEX_ADMIN_TOKEN` login on fresh instances; never prints secrets); uses `POST /api/v1/settings/main` because Overseerr 1.34/1.35 answers `PATCH` with 405; omits the read-only `apiKey`; syncs Plex name/libraries and Radarr/Sonarr links via `/test`; asserts user 1 is unchanged.
 
 ## Invite (onboarding)
 

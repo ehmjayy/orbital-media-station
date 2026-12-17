@@ -888,8 +888,8 @@ def _overseerr_http(url: str, api_key: str, *, method: str = "GET", payload: dic
 
 
 def step_overseerr_apply(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
-    """Apply Overseerr default user policy when initialized (cross-platform)."""
-    print("==> Applying Overseerr default user policy")
+    """Apply Overseerr settings (main policy, Plex, Radarr, Sonarr, initialized)."""
+    print("==> Applying Overseerr config")
     py_applier = repo_root / "scripts" / "overseerr-apply.py"
     if py_applier.is_file():
         cmd = [sys.executable, str(py_applier)] + (["--dry-run"] if dry_run else [])
@@ -946,6 +946,17 @@ def step_overseerr_apply(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) 
         if after.get(k) != v:
             raise BootstrapError(f"Overseerr read-back mismatch on `{k}`")
     print("    [ok]   Overseerr default policy applied and verified")
+
+
+def step_plex_apply(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
+    """Apply Plex preferences and seed missing libraries (cross-platform)."""
+    print("==> Applying Plex config")
+    py_applier = repo_root / "scripts" / "plex-apply.py"
+    if py_applier.is_file():
+        cmd = [sys.executable, str(py_applier)] + (["--dry-run"] if dry_run else [])
+        run_cmd(cmd, cwd=repo_root)
+        return
+    print("    [skip] plex-apply: scripts/plex-apply.py not found")
 
 
 def step_optional_applier(
@@ -1131,12 +1142,7 @@ def cmd_apply(
                 skip_note="UI-managed until Maintainerr config-as-code lands",
             )
         elif step == "plex-apply":
-            step_optional_applier(
-                "plex-apply",
-                repo_root,
-                dry_run=dry_run,
-                skip_note="UI-managed until Plex config-as-code lands",
-            )
+            step_plex_apply(repo_root, dry_run=dry_run)
         elif step == "tunnel-up":
             step_tunnel_up(repo_root, dry_run=dry_run, no_tunnel=no_tunnel)
 

@@ -98,13 +98,17 @@ for the shared conventions, and obeys the *Documentation loop*.
   [docs/Troubleshooting.md](C:/plex-server/ultimate-plex-stack/docs/Troubleshooting.md) §Known API quirks
   + §End-to-end verification · [docs/Health-Watch-List.md](C:/plex-server/ultimate-plex-stack/docs/Health-Watch-List.md).
 - Change config at its source of truth: `buildarr.yml` → `make buildarr-apply`
-  (never the Arr UI); Bazarr → `bazarr-apply`; Overseerr policy →
-  `.\scripts\overseerr-user-policy.ps1` (`-WhatIf` first); NPM/Plex/Overseerr
-  wizard → UI, verify against docs.
+  (never the Arr UI); Bazarr → `scripts/bazarr-apply.py` (`make bazarr-apply` /
+  `.\scripts\bazarr-apply.cmd`); Overseerr → `scripts/overseerr-apply.py`
+  (`.\scripts\overseerr-user-policy.ps1 -WhatIf` first); Plex core prefs/libraries →
+  `scripts/plex-apply.py` (or `make apply` / `make plan` for the whole stack);
+  NPM / Plex shares / Overseerr per-user overrides → UI, verify against docs.
 - Quirks not to re-learn: Bazarr form-field API + repeated list fields (provider
   name is `embeddedsubtitles`, not `embedsubtitles`; Bazarr embeds its own
   OpenSubtitles.com API key in code); Overseerr `PATCH` 405 + thin admin flag;
-  Buildarr shims + out-of-band `PlexServer` sync; Cloudflare Host header.
+  claimed Plex `/:/prefs` & `/library/sections` require `PLEX_ADMIN_TOKEN` /
+  `PlexOnlineToken` (`.LocalAdminToken` returns 401); Buildarr shims +
+  out-of-band `PlexServer` sync; Cloudflare Host header.
 - Open: real subtitle download not yet proven; notifications deferred.
 
 ### 4. Storage & retention — `plex-admin-storage`

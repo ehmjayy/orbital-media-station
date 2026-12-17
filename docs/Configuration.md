@@ -24,8 +24,8 @@ Validated by `make check` (`scripts/env-check.sh`): every required key must exis
 | `VPN_PROVIDER` | `ivpn` → `VPN_SERVICE_PROVIDER` | `vpn` | edit → `docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate vpn`, wait healthy, then recreate `qbittorrent` (shares `vpn`'s namespace) |
 | `VPN_PROTOCOL` | `wireguard` → `VPN_TYPE` | `vpn`, `make check` | `wireguard` for IVPN (`WIREGUARD_*` in `.env.secrets`); `openvpn` requires `OPENVPN_USER`/`OPENVPN_PASSWORD` — see [§ VPN](#vpn-gluetun) |
 | `VPN_SERVER_CITIES` | `Zurich` → `SERVER_CITIES` | `vpn` | edit → recreate `vpn` + `qbittorrent` |
-| `PLEX_FRIENDLY_NAME` | `Cooper Station` | Plex config/automation | non-secret server friendly name |
-| `PLEX_LAN_URL` | `http://192.168.1.124:32400` | Plex config/automation | LAN URL advertised in `customConnections` / scripts |
+| `PLEX_FRIENDLY_NAME` | `Cooper Station` | `scripts/plex-apply.py`, `scripts/overseerr-apply.py` | edit → `make apply` (or `python scripts/plex-apply.py`) |
+| `PLEX_LAN_URL` | `http://192.168.1.124:32400` | `scripts/plex-apply.py` (`customConnections`) | edit → `make apply` (or `python scripts/plex-apply.py`) |
 | `BAZARR_SUBTITLE_PROFILE` | `English` | `bazarr-config`, `scripts/bazarr-apply.ps1` | edit → re-run `.\scripts\bazarr-apply.cmd` / `make bazarr-apply` (new profile name if creating) |
 | `BAZARR_SUBTITLE_LANGS` | `en` | `bazarr-config`, `scripts/bazarr-apply.ps1` | comma-separated ISO 639-1 codes |
 | `DOMAIN` | `cooperstation.stream` | nothing in compose (reference for humans/scripts) | change only with a domain move: DNS zone, Tunnel hostnames, `site/nginx.conf`, `.env.secrets` token, `applicationUrl` in the Overseerr policy script |
@@ -43,7 +43,7 @@ The tracked `.env.secrets.example` lists every key with placeholder values. `mak
 | `WIREGUARD_PRIVATE_KEY`, `WIREGUARD_ADDRESSES`, `WIREGUARD_PRESHARED_KEY` | IVPN WireGuard credentials (one downloaded `.conf`: `PrivateKey`, the IPv4 `/32` `Address`, `PresharedKey`) | edit by hand or a private secret input — never in shell history or chat | `vpn` (`env_file: .env.secrets`) |
 | `OPENVPN_USER`, `OPENVPN_PASSWORD` | legacy NordVPN *service* credentials (fallback only; unused on IVPN) | edit by hand | `vpn` (`env_file: .env.secrets`); harmless leftovers |
 | `PLEX_CLAIM` | Plex claim code for first-time claiming (~4 min validity); **already claimed**, keep for a re-claim | `https://www.plex.tv/claim` right before a recreate | `plex` environment (`${PLEX_CLAIM}`) — only used on an unclaimed server |
-| `PLEX_LOCAL_TOKEN` | Plex server-local admin token (`.LocalAdminToken`) | `scripts\set-plex-local-token.ps1` | `site` (`log_api.py` `/status/sessions` fallback), `buildarr-entrypoint.sh` (Radarr/Sonarr `PlexServer` Connect sync), and local Plex API scripts |
+| `PLEX_LOCAL_TOKEN` | Plex server-local admin token (`.LocalAdminToken`) | `scripts\set-plex-local-token.ps1` | `site` (`log_api.py` `/status/sessions` fallback), `buildarr-entrypoint.sh` (Radarr/Sonarr `PlexServer` Connect sync), and `scripts/plex-apply.py` fallback *(note: claimed Plex servers return 401 on `/:/prefs` for `.LocalAdminToken`)* |
 | `PROWLARR_API_KEY` | Prowlarr API key | copy from Prowlarr → Settings → General; keep in sync with `config/prowlarr/config.xml` | `buildarr` |
 | `PROWLARR_AUTH_USERNAME`, `PROWLARR_AUTH_PASSWORD` | Prowlarr forms-login | choose → `make buildarr-apply` | `buildarr` (creates/updates the login) |
 | `RADARR_API_KEY`, `SONARR_API_KEY` | Radarr/Sonarr API keys | copy from each Arr's Settings → General | `buildarr`, `bazarr-config` / `bazarr-apply.ps1` |
@@ -54,7 +54,7 @@ The tracked `.env.secrets.example` lists every key with placeholder values. `mak
 | `QBITTORRENT_USERNAME`, `QBITTORRENT_PASSWORD` | qBittorrent WebUI login for the API | choose or generate via `make init-secrets`, then recreate `qbittorrent` (`91-configure-qbt.sh` syncs `Username` + `Password_PBKDF2`) and run `make buildarr-apply` | `qbittorrent` init hook (`env_file: .env.secrets`), `buildarr` (download client for both Arrs) |
 | `OPENSUBTITLES_USERNAME`, `OPENSUBTITLES_PASSWORD` *(optional)* | OpenSubtitles.com account | `scripts\set-opensubtitles-secret.cmd` (hidden prompt, atomic rewrite, part of `.env.secrets`) | `bazarr-config` / `bazarr-apply.ps1` → Bazarr provider `opensubtitlescom` |
 | `CLOUDFLARE_TUNNEL_TOKEN` *(required for the public edge)* | Cloudflare Tunnel `cooper-station`, remotely managed | `scripts\set-cloudflare-tunnel-token.ps1` (hidden prompt; refuses any file but `.env.secrets`); clipboard variant `python scripts/set-cloudflare-tunnel-token.py --target secret` | Compose interpolation of `TUNNEL_TOKEN` in `cloudflared` — only when started via `make tunnel-up` / both `--env-file`s |
-| `PLEX_ADMIN_TOKEN` *(optional, unused today)* | Plex server owner's account token, only for the reference script `scripts/overseerr-plex-users.ps1` | `scripts\set-plex-admin-token.ps1` | that script only |
+| `PLEX_ADMIN_TOKEN` *(used by Plex applier + telemetry)* | Plex server owner's account token (`== PlexOnlineToken` in `Preferences.xml`) | `scripts\set-plex-admin-token.ps1` | `scripts/plex-apply.py` (primary), `scripts/overseerr-apply.py` (fresh Plex login fallback), `site` (`log_api.py`), and `scripts/overseerr-plex-users.ps1` |
 
 **Handling rules**
 
@@ -72,10 +72,11 @@ The tracked `.env.secrets.example` lists every key with placeholder values. `mak
 |---|---|---|
 | Prowlarr, Radarr, Sonarr | `buildarr.yml` | edit → `make buildarr-apply` (or `.\scripts\…` not needed — works on this host) |
 | Bazarr | `scripts/bazarr-apply.py` (shared by `bazarr-config.sh` and `scripts/bazarr-apply.ps1`) | `make apply`, `make bazarr-apply`, or `.\scripts\bazarr-apply.cmd` (then restart `bazarr`) |
-| Overseerr default policy | `scripts/overseerr-user-policy.ps1` | `.\scripts\overseerr-user-policy.ps1 -WhatIf` then without `-WhatIf` |
-| Overseerr wizard / per-user overrides | Overseerr UI (`config/overseerr/settings.json`, DB) | UI |
+| Overseerr settings (`main`, `plex`, `radarr`, `sonarr`, `initialized`) | `scripts/overseerr-apply.py` (wrapped by `scripts/overseerr-user-policy.ps1`) | `make apply` / `python scripts/overseerr-apply.py [--dry-run]` (or `.\scripts\overseerr-user-policy.ps1 [-WhatIf]`) |
+| Overseerr per-user overrides | Overseerr UI (`config/overseerr/db/db.sqlite3`) | UI |
 | qBittorrent | `scripts/qbittorrent-init/{90-bind-tun0.sh,91-configure-qbt.sh}` + `.env.secrets` | edit hook → recreate `qbittorrent` (keeps `QBITTORRENT_USERNAME/PASSWORD` in sync automatically) |
-| Plex | Plex UI (`config/plex`) | UI |
+| Plex core prefs + library seeding | `scripts/plex-apply.py` + `.env.config` (`PLEX_FRIENDLY_NAME`, `PLEX_LAN_URL`) | `make apply` / `python scripts/plex-apply.py [--dry-run]` |
+| Plex account claim, shares, watch history, metadata | `config/plex/` backups + `PLEX_CLAIM` in `.env.secrets` | Plex UI / config backup |
 | `site/` | files in `site/` | edit → `make site-build` → `make site-check` |
 | Cloudflare Tunnel routes, Access policies, DNS, cache rules | **Cloudflare Zero Trust dashboard** (remotely managed) | dashboard; `site/tunnel/config.yml` is a reference copy only |
 | VPN provider / credentials | `.env.config` + `.env.secrets` + `docker-compose.yml` | see [§ VPN](#vpn-gluetun) |
@@ -103,9 +104,13 @@ Bazarr has no Buildarr plugin and ignores environment variables, so a unified st
 - The language profile is created only when no profile with that name exists (Bazarr 1.5.3 re-saving bug). To change languages later: rename/delete the profile in the Bazarr UI first, or create a new profile name and pass `-Profile`/`-Langs`.
 - After applying: **restart Bazarr once** (`docker compose --env-file .env.config restart bazarr`) so it reloads the changed add-on settings.
 
-### `scripts/overseerr-user-policy.ps1` (Overseerr default user policy)
+### `scripts/overseerr-apply.py` (Overseerr full settings)
 
-Reads the admin key from `config/overseerr/settings.json` and `POST`s the four policy fields (`defaultPermissions`, `globalMovieLimit`, `globalSeriesLimit`, `applicationUrl`), merging everything else untouched. `-WhatIf` shows the diff. Uses `POST /api/v1/settings/main` — PATCH answers 405 on 1.34 and the read-only `apiKey` must be omitted. Never touches existing users.
+Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default apply; `scripts/overseerr-user-policy.ps1` is a thin Windows wrapper with `-WhatIf`). Reconciles `main` (policy, quotas, `applicationUrl`, `newPlexLogin`, `localLogin`, `partialRequestsEnabled`, `region`, `originalLanguage`, `locale`), `plex` (`plex:32400` connection + `Movies`/`TV` library sync & enable), `radarr` (`radarr:7878`, `/media/movies`, `HD-1080p` resolved dynamically via `/test`, `isDefault: true`), `sonarr` (`sonarr:8989`, `/media/tv`, `HD-1080p`, season folders on, `isDefault: true`), and `public.initialized`. Uses `POST /api/v1/settings/main` (PATCH returns 405 on 1.34/1.35) omitting read-only `apiKey`, and never modifies existing users.
+
+### `scripts/plex-apply.py` (Plex preferences + missing library seeding)
+
+Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default apply). Resolves token in order `PLEX_ADMIN_TOKEN` → `Preferences.xml` `PlexOnlineToken` → `PLEX_LOCAL_TOKEN` (never printed), enforces `FriendlyName` (`PLEX_FRIENDLY_NAME`), `customConnections` (`PLEX_LAN_URL`), `PublishServerOnPlexOnlineKey=1`, `ManualPortMappingMode=1`, `ManualPortMappingPort=32400`, `DlnaEnabled=0`, and `AcceptedEULA=1` via `PUT /:/prefs`, and seeds missing `Movies` (`/movies`) and `TV` (`/tv`) sections via `POST /library/sections` (skip with `--no-seed-libraries`). Inherent state (`PlexOnlineToken`, `MachineIdentifier`, friend shares, watch history, DB/metadata) stays in `config/plex/` backups.
 
 ### `site/` and the tunnel
 
@@ -121,7 +126,7 @@ Reads the admin key from `config/overseerr/settings.json` and `POST`s the four p
 | `make doctor` | read-only CLI, Docker daemon, env file, and `proxy` network check with OS-specific install hints |
 | `make init-secrets` | idempotently fills missing or `your_*` placeholder internal API keys and UI passwords in `.env.secrets` (never echoes values or touches external tokens) |
 | `make bootstrap` | ensures `proxy` network, `${CONFIG_ROOT}/*`, `transcode`, and `${MEDIA_ROOT}/*`, pre-seeds `config.xml` / `config.yaml` API keys on fresh hosts (fails on mismatch), starts core stack, waits healthy |
-| `make apply` | single idempotent entrypoint from preflight through `up -d`, health wait, all active appliers (`buildarr`, `bazarr` + restart, `overseerr`, and future hooks), and `site` + `tunnel-up` (`--no-tunnel` to skip) |
+| `make apply` | single idempotent entrypoint from preflight through `up -d`, health wait, all active appliers (`buildarr`, `bazarr` + restart, `overseerr`, `plex`, and future hooks), and `site` + `tunnel-up` (`--no-tunnel` to skip) |
 | `make plan` | dry-run preview of `make apply` (`--dry-run`) |
 | `make check` | validates `.env.config` / `.env.secrets` keys, fails on empty/missing/placeholder values, token must be in `.env.secrets` only, interpolation proves the two files supply every compose variable (prints no values) |
 | `make tunnel-check` | read-only: `docker compose config` from the two env files with no warnings, plus a clean-environment (`env -i`) run proving `TUNNEL_TOKEN` interpolates (lengths only) |

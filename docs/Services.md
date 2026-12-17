@@ -73,11 +73,11 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 | Network | `proxy` + host port `32400` |
 | Volumes | `${CONFIG_ROOT}/plex:/config`, `${MEDIA_ROOT}/tv:/tv`, `${MEDIA_ROOT}/movies:/movies`, named volume `transcode:/transcode` (→ `${CONFIG_ROOT}/../transcode` = `C:/plex-server/ultimate-plex-stack/transcode`) |
 | Env | `PUID`, `PGID`, `TZ`, `VERSION=docker`, `PLEX_CLAIM=${PLEX_CLAIM}` (claim token from `.env.secrets` — only used for claiming; already claimed) |
-| Server name | **`Cooper Station`** (`FriendlyName` in `Preferences.xml`, mirrored to plex.tv). Was `Cooper` until 2026-12-16; rename again via Settings → General or `PUT http://localhost:32400/:/prefs?FriendlyName=Cooper%20Station` with `X-Plex-Token` |
-| Libraries | **Movies** → `/movies`, **TV Shows** → `/tv` |
-| Remote access | **Plex native remote access** via Plex account (`PublishServerOnPlexOnlineKey="1"`, `ManualPortMappingMode="1"`, `ManualPortMappingPort="32400"`, `customConnections="http://192.168.1.124:32400"` in `Preferences.xml`); router forwards TCP `32400` → `192.168.1.124:32400`; never proxied through Cloudflare or NPM |
+| Server name | **`Cooper Station`** (`FriendlyName` managed via `PLEX_FRIENDLY_NAME` in `.env.config` by `scripts/plex-apply.py`) |
+| Libraries | **Movies** → `/movies`, **TV** → `/tv` (missing sections seeded by `scripts/plex-apply.py`) |
+| Remote access | **Plex native remote access** via Plex account (`PublishServerOnPlexOnlineKey="1"`, `ManualPortMappingMode="1"`, `ManualPortMappingPort="32400"`, `customConnections` = `PLEX_LAN_URL` in `.env.config`, enforced by `scripts/plex-apply.py`); router forwards TCP `32400` → `192.168.1.124:32400`; never proxied through Cloudflare or NPM |
 | Hardware transcoding | Disabled — no GPU passthrough into the container on Windows |
-| Settings | `config/plex/Library/Application Support/Plex Media Server/Preferences.xml` (Plex UI writes this; not managed as code) |
+| Settings | `scripts/plex-apply.py` (enforces core prefs + seeds missing libraries via Plex HTTP API); inherent state (`PlexOnlineToken`, `MachineIdentifier`, friend shares, DB/metadata) lives in `config/plex/Library/Application Support/Plex Media Server/` |
 | Logs | `config/plex/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log` |
 | Access | `http://localhost:32400/web` on the LAN; `https://app.plex.tv/desktop` from anywhere |
 
@@ -160,11 +160,11 @@ Adding an indexer: prefer adding it under `indexers.indexers.definitions` in `bu
 | Image | `lscr.io/linuxserver/overseerr:latest` (live v1.35.0) |
 | Network | `proxy` + host port `5055`; public via Tunnel at `https://overseerr.cooperstation.stream` |
 | Volumes | `${CONFIG_ROOT}/overseerr:/config` (settings + SQLite DB) |
-| Configured by | Setup wizard (initialized: `true`), then **`scripts/overseerr-user-policy.ps1`** for the default user policy, and the UI for per-user overrides |
-| Plex | server `plex:32400`, libraries `Movies` and `TV` enabled, machineId in `config/overseerr/settings.json` |
-| Radarr | `radarr:7878` default server, root `/media/movies`, profile `HD-1080p` |
-| Sonarr | `sonarr:8989` default server, root `/media/tv`, profile `HD-1080p`, season folders on |
-| Default policy | `defaultPermissions` 288 (REQUEST 32 + AUTO_APPROVE 256), `newPlexLogin` true, `localLogin` true, global movie quota 10 / 7 days, series quota 5 / 7 days, `applicationUrl` `https://overseerr.cooperstation.stream` |
+| Configured by | **`scripts/overseerr-apply.py`** (`make apply` / `make plan`, or `.\scripts\overseerr-user-policy.ps1` wrapper) for `main` defaults, Plex link/libraries, Radarr/Sonarr links, and `public.initialized`; Overseerr UI for per-user overrides |
+| Plex | server `plex:32400` (`Cooper Station`), libraries `Movies` and `TV` enabled, machineId in `config/overseerr/settings.json` |
+| Radarr | `radarr:7878` default server (`isDefault: true`), root `/media/movies`, profile `HD-1080p` |
+| Sonarr | `sonarr:8989` default server (`isDefault: true`), root `/media/tv`, profile `HD-1080p`, season folders on |
+| Default policy | `defaultPermissions` 288 (REQUEST 32 + AUTO_APPROVE 256), `newPlexLogin` true, `localLogin` true, `partialRequestsEnabled` true, `region` `US`, `originalLanguage` `en`, `locale` `en`, global movie quota 10 / 7 days, series quota 5 / 7 days, `applicationUrl` `https://overseerr.cooperstation.stream` |
 | Admin | user 1 (`Ehmjayy`) carries the `ADMIN` flag only (value 2); settings API works for it |
 | API key | `config/overseerr/settings.json` → `main.apiKey` (local file, never commit). Header `X-Api-Key` |
 | Data | `config/overseerr/db/db.sqlite3` (+ `-wal`, `-shm`) |

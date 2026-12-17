@@ -62,19 +62,20 @@ Symptom first, then commands to confirm and fix. Run everything from `C:\plex-se
 
 | Symptom | Likely cause | Check | Fix |
 |---|---|---|---|
-| `scripts\overseerr-user-policy.ps1` throws `405` | 1.34 answers `PATCH` with 405 — the script already uses `POST /api/v1/settings/main` | — | use the script as shipped; omit `apiKey` from the body |
+| `scripts\overseerr-user-policy.ps1` / `overseerr-apply.py` throws `405` | 1.34/1.35 answers `PATCH` with 405 — both scripts already use `POST /api/v1/settings/main` | — | use `python scripts/overseerr-apply.py` (or the `.ps1` wrapper); omit `apiKey` from the body |
 | Settings pages 403 for the admin | user 1 carries only the `ADMIN` flag (value 2) — thin permissions | `GET /api/v1/user/1` → `permissions` | for a full admin: Settings → Users → user 1 → Permissions → grant all; normal path works as-is |
 | Overseerr doesn't show a finished download as **Available** | Plex scan hasn't run yet or library path wrong | Overseerr → Jobs → *Plex Recently Added Scan* | run the job; Plex → Scan Library Files; confirm Plex library folders are `/movies`, `/tv` |
 | New friend can't sign in with Plex | no Overseerr account yet and `newPlexLogin` off; or Plex share not accepted | Overseerr → Settings → Users (new row?), Plex Manage access | keep `newPlexLogin: true`; see [User Management](User-Management.md) |
 | Overseerr logs `Failed to retrieve watchlist items 404` | harmless (Plex user with empty watchlist) | — | ignore |
 | Request links point to wrong host | `applicationUrl` differs | `.\scripts\overseerr-user-policy.ps1 -WhatIf` | re-run script without `-WhatIf` |
-| Overseerr requests fail to reach Radarr/Sonarr | wrong profiles/roots after a restore | Overseerr → Settings → Services: Radarr `radarr:7878` root `/movies` HD-1080p; Sonarr `sonarr:8989` root `/tv` HD-1080p | fix in UI (wizard state lives in `settings.json`) |
+| Overseerr requests fail to reach Radarr/Sonarr or show stale Plex name | wrong profiles/roots/Plex name after a restore or server rename | `python scripts/overseerr-apply.py --dry-run` | run `python scripts/overseerr-apply.py` (or `make apply`) |
 
 ### Plex
 
 | Symptom | Likely cause | Check | Fix |
 |---|---|---|---|
-| Remote playback fails; LAN works | Plex remote access down (router/UPnP, Plex account) — Cloudflare is not involved | Plex → Settings → Remote Access; `https://app.plex.tv/desktop` from cellular | Plex → Remote Access → Retry / set manual port; or use Plex relay. Do **not** add Plex to the tunnel |
+| `scripts/plex-apply.py` returns HTTP 401 on `/:/prefs` or `/library/sections` | `.LocalAdminToken` / `PLEX_LOCAL_TOKEN` is rejected by a claimed Plex server | check token source line in `plex-apply.py` output | store `PlexOnlineToken` via `.\scripts\set-plex-admin-token.ps1` (or keep `Preferences.xml` readable on the host) |
+| Remote playback fails; LAN works | Plex remote access down (router/UPnP, Plex account) — Cloudflare is not involved | Plex → Settings → Remote Access; `https://app.plex.tv/desktop` from cellular | run `python scripts/plex-apply.py`, or Plex → Remote Access → Retry / set manual port; do **not** add Plex to the tunnel |
 | Newly imported file not in Plex | library scan interval | Plex → Movies → ⋯ → Scan Library Files | scan; Overseerr's Plex Recently Added scan then marks it Available |
 | Plex shows metadata for the wrong movie | file naming/mismatch | Fix Match in Plex | rename the folder/file to `Title (Year)`; Radarr naming |
 | Plex DB WAL grows | normal while running; checkpoint on idle | `config/plex/Library/Application Support/Plex Media Server/Plug-in Support/Databases/` | restart Plex occasionally; never delete `-wal` files while Plex runs |

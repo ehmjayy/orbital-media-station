@@ -10,9 +10,12 @@
   /status/sessions/history/all, /accounts) without a plex.tv account token,
   so the local Plex API works without a secret from the user.
 
-  Used by scripts/purge-stale-tv.ps1. The same key can be exported as
-  PLEX_LOCAL_TOKEN instead of stored. The value is never printed; only the
-  character count is shown.
+  Used by `buildarr-entrypoint.sh` and `site/log_api.py` (fallback). Note: on a
+  claimed Plex server, `/:/prefs` and `/library/sections` return HTTP 401 for
+  `.LocalAdminToken`; use `PLEX_ADMIN_TOKEN` (`scripts\set-plex-admin-token.ps1`
+  or `Preferences.xml` `PlexOnlineToken`) for `scripts/plex-apply.py`. The same
+  key can be exported as PLEX_LOCAL_TOKEN instead of stored. The value is never
+  printed; only the character count is shown.
 
 .EXAMPLE
   .\scripts\set-plex-local-token.ps1                 # read .LocalAdminToken and store it

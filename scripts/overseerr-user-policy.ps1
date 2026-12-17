@@ -1,25 +1,14 @@
 <#
 .SYNOPSIS
-  Push the station's Overseerr *default user policy* (permissions + weekly
-  request quotas + public URL) into the running Overseerr.
+  Reconcile Overseerr settings (default user policy, Plex link/libraries,
+  Radarr/Sonarr links, and initialized state) into the running Overseerr.
 
 .DESCRIPTION
-  Monorepo equivalent of `make bazarr-apply`: Overseerr settings that govern
-  every user are stored in SQLite, not env vars, so this script re-applies them
-  idempotently. It reads the admin API key from Overseerr's own settings.json
-  and never prints it (or any secret).
-
-  What it sets (v1.34 settings shape, POST /api/v1/settings/main - Overseerr
-  answers PATCH with 405, POST is the update verb):
-    defaultPermissions  REQUEST | AUTO_APPROVE   (32 + 256 = 288)
-    globalMovieLimit    { limit: 10, days: 7 }
-    globalSeriesLimit   { limit: 5,  days: 7 }   (series limits count SEASONS)
-    applicationUrl      https://overseerr.cooperstation.stream
-
-  What it deliberately does NOT touch: existing users' per-user permissions
-  and request limits (e.g. the admin, id 1), `newPlexLogin`, `localLogin`, and
-  every other settings key - the current object is sent back with only the
-  four fields above replaced.
+  Thin Windows PowerShell wrapper around `scripts/overseerr-apply.py` (preserving
+  `-WhatIf`, `-Url`, and `-SettingsFile`). When Python is unavailable, falls back
+  to updating the four `main` policy fields (`defaultPermissions`,
+  `globalMovieLimit`, `globalSeriesLimit`, `applicationUrl`) via
+  `POST /api/v1/settings/main`.
 
 .PARAMETER Url
   Base URL of Overseerr (default http://localhost:5055).
@@ -42,11 +31,23 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
+$repoRoot = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } else { (Get-Location).Path }
 if (-not $SettingsFile) { $SettingsFile = Join-Path $repoRoot 'config/overseerr/settings.json' }
+
+$pyApplier = Join-Path $repoRoot 'scripts\overseerr-apply.py'
+$pyCmd = Get-Command python -ErrorAction SilentlyContinue
+if (-not $pyCmd) { $pyCmd = Get-Command python3 -ErrorAction SilentlyContinue }
+if ($pyCmd -and (Test-Path -LiteralPath $pyApplier)) {
+    $pyArgs = @($pyApplier, '--url', $Url, '--settings-file', $SettingsFile)
+    if ($WhatIfPreference) { $pyArgs += '--dry-run' }
+    & $pyCmd.Source @pyArgs
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    return
+}
+
 if (-not (Test-Path -LiteralPath $SettingsFile)) { throw "Missing $SettingsFile" }
 
-# --- read the admin API key straight from Overseerr's config (never printed) --
+# --- fallback when Python is unavailable: main policy fields only ------------
 $settingsRaw = Get-Content -LiteralPath $SettingsFile -Raw
 $apiKey = $null
 try {
@@ -58,9 +59,8 @@ if (-not $apiKey) { throw 'Could not find main.apiKey in Overseerr settings.json
 
 $headers = @{ 'X-Api-Key' = $apiKey; 'Accept' = 'application/json' }
 
-# --- desired policy ----------------------------------------------------------
 $desired = [ordered]@{
-    defaultPermissions = 32 + 256                                  # REQUEST + AUTO_APPROVE
+    defaultPermissions = 32 + 256
     globalMovieLimit   = [ordered]@{ limit = 10; days = 7 }
     globalSeriesLimit  = [ordered]@{ limit = 5;  days = 7 }
     applicationUrl     = 'https://overseerr.cooperstation.stream'
@@ -80,10 +80,6 @@ if ($WhatIfPreference) {
     return
 }
 
-# --- merge: keep everything else exactly as stored ----------------------------
-# The MainSettings body is flat (v1.34). `apiKey` is read-only in the schema and
-# POSTed back rejects it, so it is the one key we drop. Other read-only keys, if
-# Overseerr ever adds them, are reported by the API's validation error.
 $readOnly = @('apiKey')
 $bodyObj = @{}
 foreach ($p in $current.PSObject.Properties) {
@@ -101,7 +97,6 @@ try {
     throw "POST /api/v1/settings/main failed: $detail"
 }
 
-# --- read back and assert ----------------------------------------------------
 $after = Invoke-RestMethod -Method Get -Uri "$Url/api/v1/settings/main" -Headers $headers
 $fail = @()
 if ([int]$after.defaultPermissions -ne 288) { $fail += "defaultPermissions=$($after.defaultPermissions) (want 288)" }
@@ -111,7 +106,6 @@ if ($after.applicationUrl -ne $desired.applicationUrl) { $fail += "applicationUr
 
 if ($fail.Count) { throw ("Read-back failed: " + ($fail -join '; ')) }
 
-# --- user 1 must be untouched ------------------------------------------------
 $admin = Invoke-RestMethod -Method Get -Uri "$Url/api/v1/user/1" -Headers $headers
 Write-Host ("Verified: defaultPermissions={0}, movie {1}/{2}d, series {3}/{4}d, applicationUrl={5}" -f `
     $after.defaultPermissions, $after.globalMovieLimit.limit, $after.globalMovieLimit.days, `
