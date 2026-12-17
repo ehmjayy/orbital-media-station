@@ -51,7 +51,7 @@ Cooper Station is a single Windows host (`Endurance`) running Docker Desktop wit
 | Timezone | `America/Denver` (`TZ`) |
 | UID / GID | `1000` / `1000` (`PUID`/`PGID`) |
 | Public domain | `cooperstation.stream` — Cloudflare DNS + Tunnel (see [Networking](Networking.md)) |
-| Exposed to the internet | only `cooperstation.stream`, `www.cooperstation.stream`, `overseerr.cooperstation.stream` (public) and the Access-gated `admin.`, `radarr.`, `sonarr.`, `prowlarr.`, `bazarr.`, `qbittorrent.`, `npm.` — plus Plex via its own remote access |
+| Exposed to the internet | only `cooperstation.stream`, `www.cooperstation.stream`, `overseerr.cooperstation.stream` (public) and the Access-gated `admin.`, `radarr.`, `sonarr.`, `prowlarr.`, `bazarr.`, `qbittorrent.`, `npm.`, `maintainerr.` — plus Plex via its own remote access |
 
 ## Container inventory (live 2026-12-16)
 
@@ -65,6 +65,7 @@ Cooper Station is a single Windows host (`Endurance`) running Docker Desktop wit
 | `prowlarr` | `lscr.io/linuxserver/prowlarr:latest` (v2.3.0) | core | no | `buildarr.yml` |
 | `bazarr` | `lscr.io/linuxserver/bazarr:latest` (v1.5.3) | core | no | `bazarr-config.sh` / `scripts/bazarr-apply.ps1` |
 | `overseerr` | `lscr.io/linuxserver/overseerr:latest` (v1.34.0) | core | no | wizard + `scripts/overseerr-user-policy.ps1` + UI |
+| `maintainerr` | `ghcr.io/maintainerr/maintainerr:latest` | core | no | Maintainerr UI (`config/maintainerr`) |
 | `npm` | `jc21/nginx-proxy-manager:latest` | core | no | NPM UI (LAN only) |
 | `site` | `cooper-station-site:latest` (built from `site/`) | advanced | no | `site/` files → `make site-build` |
 | `cloudflared` | `cloudflare/cloudflared:latest` | advanced | no | Cloudflare dashboard (remotely managed) + token in `.env.secrets` |
@@ -76,7 +77,7 @@ Per-service detail (ports, mounts, env, login): [Services](Services.md).
 
 ## Profiles
 
-- **Core** (no `profiles:` key): `vpn`, `qbittorrent`, `plex`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `overseerr`, `npm`. Started by `make up-d` / `docker compose --env-file .env.config up -d`.
+- **Core** (no `profiles:` key): `vpn`, `qbittorrent`, `plex`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `overseerr`, `maintainerr`, `npm`. Started by `make up-d` / `docker compose --env-file .env.config up -d`.
 - **advanced**: `site`, `cloudflared`, `tdarr`, `buildarr`, `bazarr-config`. `make up-d` never starts these. `site` and `cloudflared` are started by their own targets (`make site-build`, `make tunnel-up`). `buildarr` and `bazarr-config` are run-to-exit jobs (`run --rm`), not daemons. `tdarr` needs `--profile advanced up -d tdarr` explicitly.
 - The "core / vpn / torrent / usenet" profiles shown in pre-2026 docs were never implemented in `docker-compose.yml` — ignore them.
 

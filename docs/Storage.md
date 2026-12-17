@@ -55,7 +55,7 @@ Rules that keep imports, hardlinks, and subtitles working:
 |---|---|---|
 | Media library | `D:/media/movies`, `D:/media/tv` | by far the largest item; `D:` is also where the pre-stack library sits (below) |
 | Torrent seeding copies | `D:/media/downloads` | qBittorrent stops seeding at `max_ratio=0` (`max_ratio_act=0`, pause) and Radarr/Sonarr (`removeCompletedDownloads=true`) delete completed torrents and download files automatically after import |
-| Housekeeping queue | `D:/media/.trash` | *planned, not created yet* — Recycle Bin / `tmp_rescan` / `.incoming` / `tmp_curescan` / `_unmatched`, all on the media drive so renames are instant (see [Gargantua library import](#gargantua-library-import-2026-12-16)) |
+| Housekeeping / Recycle Bin | `D:/media/.trash` | Radarr & Sonarr Recycle Bin (`/media/.trash`, **14-day** cleanup) + `unmonitor_deleted_*` enabled + `minimum_free_space` 10000 MB via `buildarr.yml`; also available for `tmp_rescan` / `.incoming` / `_unmatched` on the same NTFS volume |
 | Plex metadata, art, DB | `config/plex/` | grows with the library; WAL files beside the DB while Plex runs |
 | Logs | `config/{plex,overseerr,bazarr,tdarr}/…logs` and Docker logs | Plex rolls its own; `docker logs` grows without `json-file` limits (see [Health Watch-List](Health-Watch-List.md)) |
 | Transcode | `transcode/` and Docker's ext4.vhdx | transient; should be near-empty when idle |

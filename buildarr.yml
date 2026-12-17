@@ -143,6 +143,10 @@ radarr:
         password: "${RADARR_AUTH_PASSWORD}"
 
     media_management:
+      unmonitor_deleted_movies: true
+      recycling_bin: /media/.trash
+      recycling_bin_cleanup: 14
+      minimum_free_space: 10000
       root_folders:
         delete_unmanaged: false
         definitions:
@@ -223,6 +227,10 @@ sonarr:
         password: "${SONARR_AUTH_PASSWORD}"
 
     media_management:
+      unmonitor_deleted_episodes: true
+      recycling_bin: /media/.trash
+      recycling_bin_cleanup: 14
+      minimum_free_space: 10000
       delete_unmanaged_root_folders: false
       root_folders:
         - /media/tv

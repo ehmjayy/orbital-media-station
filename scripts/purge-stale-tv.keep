@@ -1,6 +1,0 @@
-# TV series never to be removed by scripts/purge-stale-tv.ps1.
-# One exact Plex title per line. Blank lines and # comments are ignored.
-# Same effect: give the series the Sonarr tag "tv-purge-keep".
-# Examples:
-#   The Office (US)
-#   Breaking Bad

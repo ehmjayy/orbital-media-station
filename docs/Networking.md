@@ -28,6 +28,7 @@ Domain: **`cooperstation.stream`**, DNS at Cloudflare (authoritative), proxied f
 | `bazarr.cooperstation.stream` | `http://bazarr:6767` | **Cloudflare Access** | Admin (Bazarr itself: API key only) |
 | `qbittorrent.cooperstation.stream` | `http://vpn:8080` | **Cloudflare Access** | Admin (plus qBittorrent WebUI login) |
 | `npm.cooperstation.stream` | `http://npm:81` | **Cloudflare Access** | Admin (plus NPM login) |
+| `maintainerr.cooperstation.stream` | `http://maintainerr:6246` | **Cloudflare Access** | Admin (Maintainerr has no built-in login; Access is its only gate) |
 | `*.cooperstation.stream` (anything else) | `http_status:404` | — | Catch-all |
 | Plex (`app.plex.tv` → server) | **not a tunnel route** | Plex account | Plex native remote access only (`PublishServerOnPlexOnlineKey=1`). Never add a `plex.` route and never proxy Plex through Cloudflare — streaming over Cloudflare is against their terms |
 

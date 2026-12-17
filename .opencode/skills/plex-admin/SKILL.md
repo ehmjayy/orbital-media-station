@@ -118,8 +118,7 @@ for the shared conventions, and obeys the *Documentation loop*.
   `config/plex/` growth. Never `docker system prune -a --volumes` (kills the
   `transcode` volume and the `proxy` network). Disk now spans `C:` (config, Docker, transcode) and `D:`
   (library + downloads); Tdarr not started;
-  the slow purge (`scripts/purge-stale-tv.ps1`) is **dry-run by default** — take
-  a backup first, no schedule unless the user asks.
+  retention is handled by **Maintainerr** (`127.0.0.1:6246`, behind Cloudflare Access) + Radarr/Sonarr 14-day Recycle Bin (`/media/.trash`) and `unmonitor_deleted_*` (`buildarr.yml`).
 
 ### 5. Users & access — `plex-admin-users`
 - Docs: [docs/User-Management.md](C:/plex-server/ultimate-plex-stack/docs/User-Management.md) ·

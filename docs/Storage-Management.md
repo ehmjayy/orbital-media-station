@@ -1,25 +1,17 @@
-﻿# Storage Management - options research (decision pending)
+﻿# Storage Management
 
-Status: research + one implementation done (TV stale-purge script, option B); engine choice still
-waits on the user. Date: 2026-12-16. Sources checked live on that date.
+Status: **Option A (Maintainerr) chosen and deployed** (2026-12-16), plus Radarr/Sonarr 14-day Recycle Bin, Unmonitor Deleted Movies/Episodes, and Minimum Free Space (10000 MB) applied via Buildarr. The standalone TV stale-purge script (`scripts/purge-stale-tv.ps1`) was retired in favor of Maintainerr rules.
 
-## Built so far (option B, TV only)
+## Implemented setup
 
-- `scripts/purge-stale-tv.ps1` (pushed `33e75a7`): removes whole TV **series** nobody has watched in
-  `-Months` (default 3). Watch signal: Plex `lastViewedAt`/`viewedLeafCount` across all users plus
-  `/status/sessions/history/all`. Guards: `scripts/purge-stale-tv.keep`, Sonarr tag `tv-purge-keep`,
-  playing now, `-GraceDays` 30, airing (monitored season with no files), Sonarr queue, unknown to
-  Sonarr, optional `-MinSeriesKeep`. **Dry-run by default**; `-Apply` deletes through Sonarr
-  (`DELETE /api/v3/series/{id}?deleteFiles=true`, never the filesystem); `-Only` for an approved
-  subset; `-Json` for schedulers; logs applied deletes to `scripts/logs/purge-stale-tv.log`. No
-  hardcoded media paths. Token: `PLEX_LOCAL_TOKEN` in `.env.secrets`.
-- `scripts/test-purge-stale-tv.ps1`: 34 offline fixture checks, all passing. Live dry run: 0 shows
-  (TV library was empty at the time). Real deletion and Overseerr re-request are unproven until real
-  media exists.
-- Runbook + opt-in Task Scheduler recipe: `docs/Maintenance.md` -> "Stale TV purge". Nothing is
-  scheduled and nothing has been deleted.
-- Not built yet: the disk-status script, the Recycle Bin / Minimum Free Space settings in
-  `buildarr.yml`, any movie rule, and Maintainerr (option A) if chosen.
+- **Safety base (`buildarr.yml`, applied to Radarr + Sonarr):**
+  - `recycling_bin`: `/media/.trash` (`D:/media/.trash` on host, same NTFS filesystem so deletes are instant moves)
+  - `recycling_bin_cleanup`: `14` days
+  - `unmonitor_deleted_movies` / `unmonitor_deleted_episodes`: `true`
+  - `minimum_free_space`: `10000` MB (10 GB import brake)
+- **Engine (`docker-compose.yml`):** `maintainerr` (`ghcr.io/maintainerr/maintainerr:latest`), core service on `proxy`, `user: "${PUID}:${PGID}"`, data in `${CONFIG_ROOT}/maintainerr:/opt/data`, host port bound to `127.0.0.1:6246:6246` only. Exposed externally only via `https://maintainerr.cooperstation.stream` behind Cloudflare Access (Google, single email, 24 h).
+- **TV & movie purge rules:** handled inside Maintainerr (unwatched > N months + Leaving Soon collection grace period), replacing `scripts/purge-stale-tv.ps1` and any Task Scheduler job.
+- **Pending manual UI steps:** add the `maintainerr.cooperstation.stream` Tunnel route + Access application in the Cloudflare Zero Trust dashboard, then sign into Plex once in Maintainerr and connect Radarr/Sonarr/Overseerr.
 
 ## Problem
 
@@ -81,9 +73,7 @@ movie rules and the disk check.
 4. **TV purge:** built as option B (`scripts/purge-stale-tv.ps1`, see above). If Maintainerr (A) is
    chosen later, that script stays a dry-run checker and the same rule moves into Maintainerr.
 
-## Decision needed from user
+## Decision (2026-12-16)
 
-- Which engine: Maintainerr (A), script (B), or nothing automatic yet (manual only)?
-- If A: OK to add a service behind Cloudflare Access, and OK with Maintainerr's no-login model (Access is
-  the only gate)?
-- Recycle Bin retention days (default 14) and whether to turn on Unmonitor Deleted Movies/Episodes.
+- **Engine:** Option A (**Maintainerr**) behind Cloudflare Access (`maintainerr.cooperstation.stream`), replacing `scripts/purge-stale-tv.ps1`.
+- **Safety base:** 14-day Recycle Bin (`D:/media/.trash`), Unmonitor Deleted Movies/Episodes enabled, Minimum Free Space 10000 MB.

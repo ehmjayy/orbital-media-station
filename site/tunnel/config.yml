@@ -49,5 +49,11 @@ ingress:
       # Overseerr is a SPA with websocket-ish refresh; don't buffer.
       disableChunkedEncoding: false
 
+  # --- Maintainerr (Cloudflare Access gated) ---------------------------------
+  - hostname: maintainerr.cooperstation.stream
+    service: http://maintainerr:6246
+    originRequest:
+      disableChunkedEncoding: false
+
   # --- Everything else -------------------------------------------------------
   - service: http_status:404

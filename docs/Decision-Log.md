@@ -14,7 +14,7 @@ Concise record of the choices that shape the stack today. Git history has the bl
 | 14 Public access, landing, admin | **done** (updated 2026-12-16) | Cloudflare Tunnel + Access; Tailscale dropped; landing page live |
 | 15 System verification | **done** (2026-12-16) | Full chain verified over IVPN with *Flow (2024)* 720p: request/grab → qBittorrent 100 % → Radarr `downloadFolderImported` → `media/movies` → Plex Movies. Test item removed afterwards (not kept) |
 | 16 NAS migration / 17 Tdarr | **16 done** (2026-12-16) / 17 planned | Library **and** downloads moved to `D:/media` (`Gargantua`); `shows/` there is the pre-stack library, not yet imported. Tdarr defined, paused, blocked on the storage decision |
-| Storage management / TV auto-purge, notifications | separate threads / deferred | not part of the IVPN switch work |
+| Storage management / TV auto-purge (2026-12-16) | **done** (engine deployed; UI setup pending) | Option A (**Maintainerr**) deployed on `proxy` (`127.0.0.1:6246`, behind Cloudflare Access at `maintainerr.cooperstation.stream`); 14-day Recycle Bin (`/media/.trash`), Unmonitor Deleted Movies/Episodes, and 10000 MB Minimum Free Space applied via `buildarr.yml`. Standalone `scripts/purge-stale-tv.ps1` retired |
 | IVPN switch (2026-12-16) | done | IVPN WireGuard Zurich pool; kill switch verified; Flow 720p end-to-end; qBittorrent bound to `tun0` |
 
 ## Decisions that still hold
@@ -37,6 +37,7 @@ Concise record of the choices that shape the stack today. Git history has the bl
 | **Manual user removal** (Dec 2026-12-15) | small known list; a disabling script was more risk than value; `overseerr-plex-users.ps1` kept as reference only |
 | **Default user policy 288 + 10 movies / 5 series-seasons per 7 days, auto-approve** | friends request freely without admin approval; quotas stop runaway queues |
 | **Storage on `D:` (`Gargantua`)** (changed 2026-12-16; supersedes "stay on C:") | library **and** downloads both live on `D:/media` so imports stay same-drive (hardlinks, instant renames); `CONFIG_ROOT` and transcode stay on `C:` for speed. A future bigger disk/NAS repeats the same two-key + recreate procedure ([Storage.md](Storage.md#moving-the-data-drive-cutover-done-2026-12-16-repeat-for-a-bigger-disk-or-nas)) |
+| **Maintainerr + 14d Recycle Bin + Unmonitor Deleted** (2026-12-16) | user chose Maintainerr (Option A) behind Cloudflare Access for both TV and movie retention, retiring `scripts/purge-stale-tv.ps1`; Radarr/Sonarr configured via `buildarr.yml` with `/media/.trash` (14 days), `unmonitor_deleted_*`, and `10000` MB minimum free space |
 
 ## Incidents and lessons (concise)
 

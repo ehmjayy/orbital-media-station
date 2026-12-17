@@ -18,6 +18,7 @@ One section per container in `docker-compose.yml`. Everything here was checked a
 | `localhost:9696` | `prowlarr:9696` | Prowlarr UI / API |
 | `localhost:6767` | `bazarr:6767` | Bazarr UI / API |
 | `localhost:5055` | `overseerr:5055` | Overseerr UI / API |
+| `127.0.0.1:6246` | `maintainerr:6246` | Maintainerr UI (localhost only; remote via Cloudflare Access) |
 | `localhost:8080` | `vpn:8080` → `qbittorrent:8080` | qBittorrent WebUI |
 | `localhost:8694` tcp+udp | `vpn:8694` → `qbittorrent:8694` | Torrent port (listening; not port-forwarded) |
 | `localhost:6789` | `vpn:6789` | Reserved for NZBGet — **nothing listens** |
@@ -172,6 +173,18 @@ Adding an indexer: prefer adding it under `indexers.indexers.definitions` in `bu
 | Backups | Overseerr built-in backup is not configured; the DB + `settings.json` are copied by the config backup (see [Maintenance](Maintenance.md#backups)) |
 
 Full user lifecycle: [User Management](User-Management.md).
+
+### `maintainerr` — media retention & cleanup
+
+| | |
+|---|---|
+| Image | `ghcr.io/maintainerr/maintainerr:latest` |
+| Network | `proxy` |
+| Ports | `127.0.0.1:6246` → `6246` (localhost only; remote access via Cloudflare Access) |
+| Volumes | `${CONFIG_ROOT}/maintainerr:/opt/data` |
+| Env | `TZ`, `user: "${PUID}:${PGID}"` |
+| Login | **None built in** — gated by Cloudflare Access (`https://maintainerr.cooperstation.stream`) |
+| Role | Rule-based retention over Plex watch data + Radarr/Sonarr/Overseerr (Leaving Soon collections + grace period before deleting via Arr APIs into `/media/.trash`) |
 
 ### `npm` — Nginx Proxy Manager
 

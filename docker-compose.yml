@@ -202,6 +202,21 @@ services:
       - "5055:5055"
     restart: unless-stopped
 
+  # Maintainerr - Rule-based media retention & cleanup (Plex + Radarr/Sonarr/Overseerr)
+  maintainerr:
+    image: ghcr.io/maintainerr/maintainerr:latest
+    container_name: maintainerr
+    user: "${PUID}:${PGID}"
+    environment:
+      - TZ=${TZ}
+    volumes:
+      - ${CONFIG_ROOT}/maintainerr:/opt/data
+    networks:
+      - proxy
+    ports:
+      - "127.0.0.1:6246:6246"
+    restart: unless-stopped
+
   # ================================================================================
   # REVERSE PROXY - Direct connection (NO VPN)
   # ================================================================================
