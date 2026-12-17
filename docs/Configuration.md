@@ -54,7 +54,7 @@ The tracked `.env.secrets.example` lists every key with placeholder values. `mak
 | `QBITTORRENT_USERNAME`, `QBITTORRENT_PASSWORD` | qBittorrent WebUI login for the API | choose or generate via `make init-secrets`, then recreate `qbittorrent` (`91-configure-qbt.sh` syncs `Username` + `Password_PBKDF2`) and run `make buildarr-apply` | `qbittorrent` init hook (`env_file: .env.secrets`), `buildarr` (download client for both Arrs) |
 | `OPENSUBTITLES_USERNAME`, `OPENSUBTITLES_PASSWORD` *(optional)* | OpenSubtitles.com account | `scripts\set-opensubtitles-secret.cmd` (hidden prompt, atomic rewrite, part of `.env.secrets`) | `bazarr-config` / `bazarr-apply.ps1` → Bazarr provider `opensubtitlescom` |
 | `CLOUDFLARE_TUNNEL_TOKEN` *(required for the public edge)* | Cloudflare Tunnel `cooper-station`, remotely managed | `scripts\set-cloudflare-tunnel-token.ps1` (hidden prompt; refuses any file but `.env.secrets`); clipboard variant `python scripts/set-cloudflare-tunnel-token.py --target secret` | Compose interpolation of `TUNNEL_TOKEN` in `cloudflared` — only when started via `make tunnel-up` / both `--env-file`s |
-| `PLEX_ADMIN_TOKEN` *(used by Plex applier + telemetry)* | Plex server owner's account token (`== PlexOnlineToken` in `Preferences.xml`) | `scripts\set-plex-admin-token.ps1` | `scripts/plex-apply.py` (primary), `scripts/overseerr-apply.py` (fresh Plex login fallback), `site` (`log_api.py`), and `scripts/overseerr-plex-users.ps1` |
+| `PLEX_ADMIN_TOKEN` *(used by Plex, Maintainerr & telemetry)* | Plex server owner's account token (`== PlexOnlineToken` in `Preferences.xml`) | `scripts\set-plex-admin-token.ps1` | `scripts/plex-apply.py` (primary), `scripts/maintainerr-apply.py` (Plex + `plex.tv` auth/watchlists), `scripts/overseerr-apply.py` (fresh Plex login fallback), `site` (`log_api.py`), and `scripts/overseerr-plex-users.ps1` |
 
 **Handling rules**
 
@@ -76,6 +76,7 @@ The tracked `.env.secrets.example` lists every key with placeholder values. `mak
 | Overseerr per-user overrides | Overseerr UI (`config/overseerr/db/db.sqlite3`) | UI |
 | qBittorrent | `scripts/qbittorrent-init/{90-bind-tun0.sh,91-configure-qbt.sh}` + `.env.secrets` | edit hook → recreate `qbittorrent` (keeps `QBITTORRENT_USERNAME/PASSWORD` in sync automatically) |
 | Plex core prefs + library seeding | `scripts/plex-apply.py` + `.env.config` (`PLEX_FRIENDLY_NAME`, `PLEX_LAN_URL`) | `make apply` / `python scripts/plex-apply.py [--dry-run]` |
+| Maintainerr settings, integrations & retention rules | `maintainerr.yml` + `scripts/maintainerr-apply.py` | `make apply` / `make maintainerr-apply` (`make maintainerr-check` for dry-run) |
 | Plex account claim, shares, watch history, metadata | `config/plex/` backups + `PLEX_CLAIM` in `.env.secrets` | Plex UI / config backup |
 | `site/` | files in `site/` | edit → `make site-build` → `make site-check` |
 | Cloudflare Tunnel routes, Access policies, DNS, cache rules | **Cloudflare Zero Trust dashboard** (remotely managed) | dashboard; `site/tunnel/config.yml` is a reference copy only |
@@ -112,6 +113,10 @@ Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default appl
 
 Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default apply). Resolves token in order `PLEX_ADMIN_TOKEN` → `Preferences.xml` `PlexOnlineToken` → `PLEX_LOCAL_TOKEN` (never printed), enforces `FriendlyName` (`PLEX_FRIENDLY_NAME`), `customConnections` (`PLEX_LAN_URL`), `PublishServerOnPlexOnlineKey=1`, `ManualPortMappingMode=1`, `ManualPortMappingPort=32400`, `DlnaEnabled=0`, and `AcceptedEULA=1` via `PUT /:/prefs`, and seeds missing `Movies` (`/movies`) and `TV` (`/tv`) sections via `POST /library/sections` (skip with `--no-seed-libraries`). Inherent state (`PlexOnlineToken`, `MachineIdentifier`, friend shares, watch history, DB/metadata) stays in `config/plex/` backups.
 
+### `maintainerr.yml` + `scripts/maintainerr-apply.py` (Maintainerr)
+
+Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default apply; `make maintainerr-apply` / `make maintainerr-check`). Reads `maintainerr.yml` (keyless), resolves `PLEX_ADMIN_TOKEN`, `RADARR_API_KEY`, and `SONARR_API_KEY` from `.env.secrets` plus Overseerr's `main.apiKey` from `config/overseerr/settings.json` (never printed), reconciles general/Plex settings (`POST /api/settings/plex/token` before `PATCH /api/settings`), telemetry (`POST /api/settings/telemetry`), Radarr/Sonarr/Overseerr integrations (pre-tested via `/api/settings/test/*`), and rule groups decoded natively via `POST /api/rules/yaml/decode`. Preserves unmanaged UI rules and never triggers rule execution automatically.
+
 ### `site/` and the tunnel
 
 - `site/` → `make site-build` rebuilds the image and recreates `site`; `make site-check` asserts the vhost rules on the `proxy` network.
@@ -126,8 +131,10 @@ Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default appl
 | `make doctor` | read-only CLI, Docker daemon, env file, and `proxy` network check with OS-specific install hints |
 | `make init-secrets` | idempotently fills missing or `your_*` placeholder internal API keys and UI passwords in `.env.secrets` (never echoes values or touches external tokens) |
 | `make bootstrap` | ensures `proxy` network, `${CONFIG_ROOT}/*`, `transcode`, and `${MEDIA_ROOT}/*`, pre-seeds `config.xml` / `config.yaml` API keys on fresh hosts (fails on mismatch), starts core stack, waits healthy |
-| `make apply` | single idempotent entrypoint from preflight through `up -d`, health wait, all active appliers (`buildarr`, `bazarr` + restart, `overseerr`, `plex`, and future hooks), and `site` + `tunnel-up` (`--no-tunnel` to skip) |
+| `make apply` | single idempotent entrypoint from preflight through `up -d`, health wait, all active appliers (`buildarr`, `bazarr` + restart, `overseerr`, `plex`, `maintainerr`), and `site` + `tunnel-up` (`--no-tunnel` to skip) |
 | `make plan` | dry-run preview of `make apply` (`--dry-run`) |
+| `make maintainerr-apply` | reconciles Maintainerr settings, integrations, and rule YAML from `maintainerr.yml` |
+| `make maintainerr-check` | dry-run Maintainerr drift check (`--dry-run --check`, exits `2` on drift) |
 | `make check` | validates `.env.config` / `.env.secrets` keys, fails on empty/missing/placeholder values, token must be in `.env.secrets` only, interpolation proves the two files supply every compose variable (prints no values) |
 | `make tunnel-check` | read-only: `docker compose config` from the two env files with no warnings, plus a clean-environment (`env -i`) run proving `TUNNEL_TOKEN` interpolates (lengths only) |
 | `make tunnel-up` | passes both env files, recreates `cloudflared`, then verifies container token length ≥ 100 and a fresh `Registered tunnel connection`; exits non-zero otherwise |

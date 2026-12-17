@@ -162,8 +162,8 @@ APPLY_STEPS = (
     "bazarr-apply",
     "qbit-apply",
     "overseerr-apply",
-    "maintainerr-apply",
     "plex-apply",
+    "maintainerr-apply",
     "tunnel-up",
 )
 
@@ -959,6 +959,17 @@ def step_plex_apply(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> No
     print("    [skip] plex-apply: scripts/plex-apply.py not found")
 
 
+def step_maintainerr_apply(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
+    """Apply Maintainerr settings, service links, and rule groups from maintainerr.yml."""
+    print("==> Applying Maintainerr config")
+    py_applier = repo_root / "scripts" / "maintainerr-apply.py"
+    if py_applier.is_file():
+        cmd = [sys.executable, str(py_applier)] + (["--dry-run"] if dry_run else [])
+        run_cmd(cmd, cwd=repo_root)
+        return
+    print("    [skip] maintainerr-apply: scripts/maintainerr-apply.py not found")
+
+
 def step_optional_applier(
     name: str,
     repo_root: Path = REPO_ROOT,
@@ -1135,12 +1146,7 @@ def cmd_apply(
         elif step == "overseerr-apply":
             step_overseerr_apply(repo_root, dry_run=dry_run)
         elif step == "maintainerr-apply":
-            step_optional_applier(
-                "maintainerr-apply",
-                repo_root,
-                dry_run=dry_run,
-                skip_note="UI-managed until Maintainerr config-as-code lands",
-            )
+            step_maintainerr_apply(repo_root, dry_run=dry_run)
         elif step == "plex-apply":
             step_plex_apply(repo_root, dry_run=dry_run)
         elif step == "tunnel-up":

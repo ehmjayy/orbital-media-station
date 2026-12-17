@@ -10,7 +10,7 @@ Routine operations for the running stack. Every command is written for PowerShel
 | Bazarr | built-in backup (weekly, 31 retained) | `config/bazarr/backup/` | weekly, automatic |
 | Overseerr DB + settings, qBittorrent conf, NPM data, Gluetun state, Plex DB/metadata/prefs | host copy | off-C: location (choose one; e.g. `D:\backup\plex-config`) | after config changes, and monthly |
 | `.env.secrets` | manual offline copy in a password manager (never in Git, never in the repo) | password manager | after any rotation |
-| Repo files (`buildarr.yml`, `bazarr-config.sh`, `scripts/`, `site/`) | Git | GitHub (`ehmjayy/ultimate-plex-stack`) | on change (push to `main`) |
+| Repo files (`buildarr.yml`, `maintainerr.yml`, `bazarr-config.sh`, `scripts/`, `site/`) | Git | GitHub (`ehmjayy/ultimate-plex-stack`) | on change (push to `main`) |
 | Media | not automatic. `D:\media` or NAS later | — | — |
 
 Consistent config backup (stop-dependent; the `transcode` volume and `Cache` trees are skipped):
@@ -139,7 +139,8 @@ After any secret change: `make check` (presence only) and the service's own test
 | `make check` | after any env or compose change | validates keys and interpolation without printing values |
 | `make tunnel-check` | weekly / after any env change | read-only proof token interpolation is complete |
 | `make site-check` | after editing `site/` | vhost assertions on `proxy` |
-| Verify sync: `make buildarr-apply` is a no-op | monthly / after Arr UI experiments | output should show no changes |
+| Verify sync: `make buildarr-apply` / `make maintainerr-check` are no-ops | monthly / after UI experiments | output should show no changes |
+| Re-apply Maintainerr config/rules after DB restore | after restoring or resetting Maintainerr | `make maintainerr-check` then `make maintainerr-apply` |
 | Re-apply user policy after DB restore | after restoring Overseerr | `.\scripts\overseerr-user-policy.ps1 -WhatIf` then write |
 | Reference: removed-user report (not used) | optional | `.\scripts\overseerr-plex-users.ps1 -PlexUrl http://localhost:32400` (needs `PLEX_ADMIN_TOKEN`) — the chosen process is manual, see [User Management](User-Management.md#removal-checklist-manual-by-choice) |
 | Storage retention (Maintainerr) | monthly / when space is tight | review Leaving Soon collections & rules in Maintainerr (`https://maintainerr.cooperstation.stream`), see [Storage Management](Storage-Management.md) |
@@ -148,8 +149,8 @@ See the prioritized cadence in [Health Watch-List](Health-Watch-List.md).
 
 ## Storage retention (Maintainerr)
 
-TV and movie retention is handled by **Maintainerr** (`https://maintainerr.cooperstation.stream`, behind Cloudflare Access; `127.0.0.1:6246` on Endurance). The earlier standalone PowerShell script (`scripts/purge-stale-tv.ps1`) was retired on 2026-12-16.
+TV and movie retention is handled by **Maintainerr** (`https://maintainerr.cooperstation.stream`, behind Cloudflare Access; `127.0.0.1:6246` on Endurance), declaratively configured via [`maintainerr.yml`](../maintainerr.yml) + `make maintainerr-apply` (`scripts/maintainerr-apply.py`). The earlier standalone PowerShell script (`scripts/purge-stale-tv.ps1`) was retired on 2026-12-16.
 
-- Maintainerr runs its rule check every 8 hours by default and places matching items into a **Leaving Soon** Plex collection for the configured grace period before deleting them through Radarr/Sonarr.
+- Maintainerr runs its rule check every 8 hours by default and places matching items into **Leaving Soon** Plex collections (`Movies` > 180d unwatched, `TV` seasons > 90d unwatched, excluding Plex-watchlisted items) for a 14-day grace period before acting (currently in collection-only `DO_NOTHING` pilot).
 - Radarr and Sonarr move deleted files to `/media/.trash` (`D:/media/.trash`, 14-day retention) and mark them unmonitored (`buildarr.yml`).
 - See [Storage Management](Storage-Management.md) for the full design and rule model.

@@ -101,7 +101,9 @@ for the shared conventions, and obeys the *Documentation loop*.
   (never the Arr UI); Bazarr → `scripts/bazarr-apply.py` (`make bazarr-apply` /
   `.\scripts\bazarr-apply.cmd`); Overseerr → `scripts/overseerr-apply.py`
   (`.\scripts\overseerr-user-policy.ps1 -WhatIf` first); Plex core prefs/libraries →
-  `scripts/plex-apply.py` (or `make apply` / `make plan` for the whole stack);
+  `scripts/plex-apply.py`; Maintainerr settings/integrations/rules →
+  `maintainerr.yml` + `scripts/maintainerr-apply.py` (`make maintainerr-apply` /
+  `make maintainerr-check`, or `make apply` / `make plan` for the whole stack);
   NPM / Plex shares / Overseerr per-user overrides → UI, verify against docs.
 - Quirks not to re-learn: Bazarr form-field API + repeated list fields (provider
   name is `embeddedsubtitles`, not `embedsubtitles`; Bazarr embeds its own
@@ -121,7 +123,7 @@ for the shared conventions, and obeys the *Documentation loop*.
   `config/plex/` growth. Never `docker system prune -a --volumes` (kills the
   `transcode` volume and the `proxy` network). Disk now spans `C:` (config, Docker, transcode) and `D:`
   (library + downloads); Tdarr not started;
-  retention is handled by **Maintainerr** (`127.0.0.1:6246`, behind Cloudflare Access) + Radarr/Sonarr 14-day Recycle Bin (`/media/.trash`) and `unmonitor_deleted_*` (`buildarr.yml`).
+  retention is handled by **Maintainerr** (`127.0.0.1:6246`, behind Cloudflare Access, declaratively configured via `maintainerr.yml` + `make maintainerr-apply`) + Radarr/Sonarr 14-day Recycle Bin (`/media/.trash`) and `unmonitor_deleted_*` (`buildarr.yml`).
 
 ### 5. Users & access — `plex-admin-users`
 - Docs: [docs/User-Management.md](C:/plex-server/ultimate-plex-stack/docs/User-Management.md) ·

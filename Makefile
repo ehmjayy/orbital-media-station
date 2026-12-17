@@ -1,4 +1,4 @@
-.PHONY: doctor init-secrets bootstrap apply plan buildarr-apply bazarr-apply tunnel-up tunnel-check site-build site-check up up-d down restart logs clean pull build check
+.PHONY: doctor init-secrets bootstrap apply plan buildarr-apply bazarr-apply maintainerr-apply maintainerr-check tunnel-up tunnel-check site-build site-check up up-d down restart logs clean pull build check
 
 # Windows host without a POSIX shell: make + cmd.exe mangle `if ... then`,
 # `$(...)` and quoting, and a bare `sh`/`bash` resolves to nothing or to WSL
@@ -39,6 +39,14 @@ buildarr-apply:
 # Push Bazarr settings from .env.secrets into the running Bazarr (idempotent)
 bazarr-apply:
 	docker compose --env-file .env.config --profile advanced run --rm bazarr-config
+
+# Reconcile Maintainerr settings, integrations, and retention rules from maintainerr.yml
+maintainerr-apply:
+	$(PYTHON) scripts/maintainerr-apply.py
+
+# Dry-run preview of Maintainerr drift without mutating state (exits 2 on drift)
+maintainerr-check:
+	$(PYTHON) scripts/maintainerr-apply.py --dry-run --check
 
 # Public edge: Cloudflare Tunnel (token lives ONLY in .env.secrets).
 #

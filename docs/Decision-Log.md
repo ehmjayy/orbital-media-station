@@ -113,6 +113,13 @@ Concise record of the choices that shape the stack today. Git history has the bl
   3. Added `PlexServer` notifications (`plex:32400`, `updateLibrary=true`) to both Radarr (maps `/media/movies` → `/movies`) and Sonarr (maps `/media/tv` → `/tv`), tested live.
   4. Normalized `buildarr-entrypoint.sh` checkout to LF and added `allowedHosts=""` when `None` in the `HostConfigResource` patch so `make buildarr-apply` completes cleanly against Prowlarr v3.
 
+## 2026-12-17 — Maintainerr config-as-code & pilot retention rules (Phase 5)
+
+- **What:**
+  1. Added declarative [`maintainerr.yml`](../maintainerr.yml) (keyless) and cross-platform stdlib `scripts/maintainerr-apply.py` (`--dry-run` / `--check` / `--apply`, default apply), wired into `scripts/bootstrap.py` (`step_maintainerr_apply` after `plex-apply`) and `Makefile` (`maintainerr-apply`, `maintainerr-check`), with unit tests in `scripts/test_phase5.py`.
+  2. Configured Maintainerr live via API: `applicationUrl: https://maintainerr.cooperstation.stream`, `telemetryEnabled: false`, Plex (`plex:32400` using `PLEX_ADMIN_TOKEN`), Radarr (`http://radarr:7878`, `exclusionTag: maintainerr-keep`), Sonarr (`http://sonarr:8989`, `exclusionTag: maintainerr-keep`), Overseerr (`http://overseerr:5055`), and two collection-only (`arrAction: DO_NOTHING`, `deleteAfterDays: 14`, `forceSeerr: true`, `listExclusions: false`) pilot rule groups decoded natively via `POST /api/rules/yaml/decode` (Movies unwatched > 180d, TV Seasons unwatched > 90d, both excluding Plex watchlisted items).
+- **Why:** Replace the last manual UI setup step with repeatable config-as-code using Maintainerr's native rule YAML schema, start safely in `DO_NOTHING` pilot while `D:` re-populates (~4.56 TB free), and avoid `PLEX_LOCAL_TOKEN` because Maintainerr's `plex.tv` auth check and `Plex.watchlist_isWatchlisted` require an account token (`PLEX_ADMIN_TOKEN`).
+
 ## 2026-12-17 — Overseerr & Plex declarative appliers (Phase 4)
 
 - **What:**

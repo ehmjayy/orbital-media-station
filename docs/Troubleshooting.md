@@ -109,6 +109,13 @@ Symptom first, then commands to confirm and fix. Run everything from `C:\plex-se
 - **First admin via API** is created with the `ADMIN` flag only (value 2) when the wizard is driven through `POST /api/v1/auth/plex`; most `/api/v1/settings*` endpoints return 403 until the browser wizard is completed or full admin is granted. Here: browser Plex sign-in was done, flag-only admin; settings API works.
 - **`defaultPermissions`**: `REQUEST` 32, `AUTO_APPROVE` 256, `MANAGE_REQUESTS` 4, `ADMIN` 2, `MANAGE_USERS` 8.
 
+### Maintainerr (v3.34.0)
+
+- **Plex token ordering & `plex.tv`:** `PATCH /api/settings` rejects Plex host updates while `plex_auth_token` is unset, so `POST /api/settings/plex/token` must run first. Never call `DELETE /api/settings/plex/auth` in an applier — it revokes the token on `plex.tv`. `PLEX_ADMIN_TOKEN` is required (not `PLEX_LOCAL_TOKEN`) for `/api/settings/test/plex/auth`, per-user watch checks, and `Plex.watchlist_isWatchlisted`.
+- **Secret masking on read-back:** `GET /api/settings` masks `plex_auth_token` using `maskSecret` (`<first3>...<last3>`, or `****` for `<= 6` chars); compare against the masked form when checking for drift.
+- **Telemetry endpoint:** `PATCH /api/settings` strips `telemetryEnabled`; use `POST /api/settings/telemetry` with `{"enabled": false}`.
+- **Null `lastViewedAt` / `sw_lastWatched` in `BEFORE` rules:** Maintainerr's `BEFORE` date comparator returns `false` when a date field is `null` (never watched), so unwatched retention rules must `OR` two sections (`lastViewedAt NOT_EXISTS` OR `lastViewedAt BEFORE <days>`).
+
 ### Radarr / Sonarr / Prowlarr
 
 - Radarr v6 / Sonarr v4 reject quality profiles with `minUpgradeFormatScore` 0 → patched to 1 by the Buildarr entrypoint.

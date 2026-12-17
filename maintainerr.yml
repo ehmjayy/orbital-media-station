@@ -1,0 +1,159 @@
+---
+# Declarative Maintainerr configuration (source of truth).
+# Secrets are resolved at apply time from `.env.secrets` (PLEX_ADMIN_TOKEN,
+# RADARR_API_KEY, SONARR_API_KEY) and `config/overseerr/settings.json`
+# (`main.apiKey`) - never store secret values in this file.
+#
+# Preview: python scripts/maintainerr-apply.py --dry-run   (or `make maintainerr-check`)
+# Apply:   python scripts/maintainerr-apply.py             (or `make maintainerr-apply`)
+
+settings:
+  applicationTitle: Maintainerr
+  applicationUrl: https://maintainerr.cooperstation.stream
+  telemetryEnabled: false
+  collection_handler_job_cron: "0 0-23/12 * * *"
+  rules_handler_job_cron: "0 0-23/8 * * *"
+
+plex:
+  name: Cooper Station
+  hostname: plex
+  port: 32400
+  ssl: false
+  manual_mode: false
+  token_env: PLEX_ADMIN_TOKEN
+
+radarr:
+  - serverName: Radarr
+    url: http://radarr:7878
+    api_key_env: RADARR_API_KEY
+    tagExclusions: true
+    exclusionTag: maintainerr-keep
+    untagOnUnexclude: true
+
+sonarr:
+  - serverName: Sonarr
+    url: http://sonarr:8989
+    api_key_env: SONARR_API_KEY
+    tagExclusions: true
+    exclusionTag: maintainerr-keep
+    untagOnUnexclude: true
+
+overseerr:
+  url: http://overseerr:5055
+
+rule_groups:
+  - name: Leaving Soon - Unwatched Movies
+    description: Pilot (collection-only) for movies added > 180d and unwatched > 180d, excluding Plex watchlisted items.
+    library_type: movie
+    library_name: Movies
+    dataType: movie
+    isActive: true
+    useRules: true
+    arrAction: DO_NOTHING
+    radarr_server: Radarr
+    listExclusions: false
+    cleanupLeftoverFolders: false
+    forceSeerr: true
+    tagInArr: false
+    keepInMaintainerrOnly: false
+    collection:
+      visibleOnHome: true
+      visibleOnRecommended: true
+      deleteAfterDays: 14
+      manualCollection: false
+      keepLogsForMonths: 6
+    rules_yaml: |
+      mediaType: MOVIES
+      rules:
+        - 0:
+            - firstValue: Plex.addDate
+              action: BEFORE
+              customValue:
+                type: custom_days
+                value: "180"
+            - operator: AND
+              firstValue: Plex.lastViewedAt
+              action: NOT_EXISTS
+            - operator: AND
+              firstValue: Plex.watchlist_isWatchlisted
+              action: EQUALS
+              customValue:
+                type: boolean
+                value: "false"
+        - 1:
+            - operator: OR
+              firstValue: Plex.addDate
+              action: BEFORE
+              customValue:
+                type: custom_days
+                value: "180"
+            - operator: AND
+              firstValue: Plex.lastViewedAt
+              action: BEFORE
+              customValue:
+                type: custom_days
+                value: "180"
+            - operator: AND
+              firstValue: Plex.watchlist_isWatchlisted
+              action: EQUALS
+              customValue:
+                type: boolean
+                value: "false"
+
+  - name: Leaving Soon - Unwatched TV Seasons
+    description: Pilot (collection-only) for TV seasons added > 90d and unwatched > 90d, excluding Plex watchlisted shows.
+    library_type: show
+    library_name: TV
+    dataType: season
+    isActive: true
+    useRules: true
+    arrAction: DO_NOTHING
+    sonarr_server: Sonarr
+    listExclusions: false
+    cleanupLeftoverFolders: false
+    forceSeerr: true
+    tagInArr: false
+    keepInMaintainerrOnly: false
+    collection:
+      visibleOnHome: true
+      visibleOnRecommended: true
+      deleteAfterDays: 14
+      manualCollection: false
+      keepLogsForMonths: 6
+    rules_yaml: |
+      mediaType: SEASONS
+      rules:
+        - 0:
+            - firstValue: Plex.addDate
+              action: BEFORE
+              customValue:
+                type: custom_days
+                value: "90"
+            - operator: AND
+              firstValue: Plex.sw_lastWatched
+              action: NOT_EXISTS
+            - operator: AND
+              firstValue: Plex.watchlist_isWatchlisted
+              action: EQUALS
+              customValue:
+                type: boolean
+                value: "false"
+        - 1:
+            - operator: OR
+              firstValue: Plex.addDate
+              action: BEFORE
+              customValue:
+                type: custom_days
+                value: "90"
+            - operator: AND
+              firstValue: Plex.sw_lastWatched
+              action: BEFORE
+              customValue:
+                type: custom_days
+                value: "90"
+            - operator: AND
+              firstValue: Plex.watchlist_isWatchlisted
+              action: EQUALS
+              customValue:
+                type: boolean
+                value: "false"

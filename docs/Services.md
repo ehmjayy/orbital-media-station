@@ -181,8 +181,10 @@ Full user lifecycle: [User Management](User-Management.md).
 | Ports | `127.0.0.1:6246` → `6246` (localhost only; remote access via Cloudflare Access) |
 | Volumes | `${CONFIG_ROOT}/maintainerr:/opt/data` |
 | Env | `TZ`, `user: "${PUID}:${PGID}"` |
-| Login | **None built in** — gated by Cloudflare Access (`https://maintainerr.cooperstation.stream`) |
-| Role | Rule-based retention over Plex watch data + Radarr/Sonarr/Overseerr (Leaving Soon collections + grace period before deleting via Arr APIs into `/media/.trash`) |
+| Configured by | **`maintainerr.yml` + `scripts/maintainerr-apply.py`** (`make maintainerr-apply` / `make apply`) |
+| Links | Plex `plex:32400` (`PLEX_ADMIN_TOKEN`), Radarr `http://radarr:7878` (`exclusionTag: maintainerr-keep`), Sonarr `http://sonarr:8989` (`exclusionTag: maintainerr-keep`), Overseerr `http://overseerr:5055` |
+| Login | **None built in** — gated by Cloudflare Access (`https://maintainerr.cooperstation.stream`); `telemetryEnabled: false` |
+| Role | Rule-based retention over Plex watch data + Radarr/Sonarr/Overseerr (Leaving Soon collections + 14-day grace period; currently in `DO_NOTHING` pilot before deleting via Arr APIs into `/media/.trash`) |
 
 ### `npm` — Nginx Proxy Manager
 
@@ -268,6 +270,7 @@ What the Buildarr patches work around (all in `buildarr-entrypoint.sh`, upstream
 | Radarr / Sonarr / Prowlarr | `config/{radarr,sonarr,prowlarr}/{config.xml,*.db,Backups/}` | built-in scheduled backups + config copy |
 | Bazarr | `config/bazarr/config/config.yaml`, `config/bazarr/db/bazarr.db`, `config/bazarr/backup/` | built-in weekly backup + config copy |
 | Overseerr | `config/overseerr/settings.json`, `config/overseerr/db/db.sqlite3*` | config copy |
+| Maintainerr | `config/maintainerr/maintainerr.sqlite` | `maintainerr.yml` (`make maintainerr-apply`) + config copy |
 | qBittorrent | `config/qbittorrent/qBittorrent/qBittorrent.conf` | config copy |
 | Plex | `config/plex/Library/Application Support/Plex Media Server/` (DB, metadata, Preferences.xml, Logs) | config copy (exclude `Cache` if space matters) |
 | Gluetun | `config/vpn/` (regenerated; IP/state) | not needed |
