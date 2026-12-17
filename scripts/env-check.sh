@@ -10,12 +10,21 @@ echo "==> Checking environment configuration files"
 [ -f .env.secrets ] || { echo "ERROR: .env.secrets is missing (copy from .env.secrets.example and NEVER commit it)"; exit 1; }
 
 echo "==> Validating required keys in .env.config"
+# Strip CR so Windows CRLF files with an empty `KEY=` cannot satisfy `.+`.
+has_nonempty_key() {
+    tr -d '\r' < "$2" | grep -Eq "^$1=.*[^[:space:]]"
+}
+
+has_key_line() {
+    tr -d '\r' < "$2" | grep -q "^$1="
+}
+
 failed=0
-for var in PUID PGID TZ MEDIA_ROOT DOWNLOAD_ROOT CONFIG_ROOT VPN_PROVIDER VPN_ENABLED \
-           VPN_DNS VPN_PROTOCOL VPN_PORT VPN_KILL_SWITCH DOMAIN ACME_EMAIL \
-           PUBLIC_SITE_HOST PUBLIC_ADMIN_HOST PUBLIC_OVERSEERR_HOST; do
-    # `.+' not just `=`: an empty value is a broken config, not a present key.
-    if ! grep -Eq "^$var=.+" .env.config; then
+for var in PUID PGID TZ MEDIA_ROOT DOWNLOAD_ROOT CONFIG_ROOT VPN_PROVIDER VPN_PROTOCOL \
+           VPN_SERVER_CITIES PLEX_FRIENDLY_NAME PLEX_LAN_URL BAZARR_SUBTITLE_PROFILE \
+           BAZARR_SUBTITLE_LANGS DOMAIN ACME_EMAIL PUBLIC_SITE_HOST PUBLIC_ADMIN_HOST \
+           PUBLIC_OVERSEERR_HOST; do
+    if ! has_nonempty_key "$var" .env.config; then
         echo "MISSING in .env.config: $var"; failed=1
     fi
 done
@@ -24,13 +33,27 @@ if [ "$failed" -ne 0 ]; then
 fi
 echo ".env.config looks OK"
 
-echo "==> Validating expected keys in .env.secrets"
+vpn_protocol=$(tr -d '\r' < .env.config | sed -n 's/^VPN_PROTOCOL=//p' | head -n 1 | sed -e 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//; s/^'\''//; s/'\''$//')
+case "$vpn_protocol" in
+    wireguard)
+        vpn_secret_vars="WIREGUARD_PRIVATE_KEY WIREGUARD_ADDRESSES WIREGUARD_PRESHARED_KEY"
+        ;;
+    openvpn)
+        vpn_secret_vars="OPENVPN_USER OPENVPN_PASSWORD"
+        ;;
+    *)
+        echo "ERROR: unsupported VPN_PROTOCOL='$vpn_protocol' in .env.config (expected wireguard or openvpn)"
+        exit 1
+        ;;
+esac
+
+echo "==> Validating expected keys in .env.secrets (VPN_PROTOCOL=$vpn_protocol)"
 failed=0
-for var in OPENVPN_USER OPENVPN_PASSWORD PLEX_CLAIM PROWLARR_API_KEY PROWLARR_AUTH_USERNAME \
+for var in $vpn_secret_vars PLEX_CLAIM PROWLARR_API_KEY PROWLARR_AUTH_USERNAME \
            PROWLARR_AUTH_PASSWORD BAZARR_API_KEY RADARR_API_KEY RADARR_AUTH_USERNAME \
            RADARR_AUTH_PASSWORD SONARR_API_KEY SONARR_AUTH_USERNAME SONARR_AUTH_PASSWORD \
            QBITTORRENT_USERNAME QBITTORRENT_PASSWORD; do
-    if ! grep -Eq "^$var=.+" .env.secrets; then
+    if ! has_nonempty_key "$var" .env.secrets; then
         echo "MISSING in .env.secrets: $var"; failed=1
     fi
 done
@@ -42,13 +65,13 @@ echo ".env.secrets looks OK (values not displayed)"
 # Tunnel token: report which file holds it (never the value). An EMPTY value in
 # .env.secrets is present-but-unusable - cloudflared would start tokenless and
 # die quietly - so it FAILS here instead of reading as "set".
-if grep -Eq '^CLOUDFLARE_TUNNEL_TOKEN=.+' .env.config 2>/dev/null; then
+if has_nonempty_key CLOUDFLARE_TUNNEL_TOKEN .env.config 2>/dev/null; then
     echo "ERROR: CLOUDFLARE_TUNNEL_TOKEN has a value in .env.config, which is committed - move it to .env.secrets"
     exit 1
 fi
-if grep -Eq '^CLOUDFLARE_TUNNEL_TOKEN=.+' .env.secrets 2>/dev/null; then
+if has_nonempty_key CLOUDFLARE_TUNNEL_TOKEN .env.secrets 2>/dev/null; then
     echo "CLOUDFLARE_TUNNEL_TOKEN: set in .env.secrets"
-elif grep -q '^CLOUDFLARE_TUNNEL_TOKEN=' .env.secrets 2>/dev/null; then
+elif has_key_line CLOUDFLARE_TUNNEL_TOKEN .env.secrets 2>/dev/null; then
     echo "ERROR: CLOUDFLARE_TUNNEL_TOKEN in .env.secrets is EMPTY - make tunnel-up would start a dead tunnel"
     exit 1
 else

@@ -21,6 +21,7 @@
 [CmdletBinding()]
 param(
   [string]$EnvFile,
+  [string]$ConfigFile,
   [string]$BazarrUrl = 'http://localhost:6767',
   [string]$Profile = 'English',
   [string]$Langs = 'en'
@@ -29,12 +30,11 @@ param(
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-# Resolve the target lazily: $PSScriptRoot is not available inside a param()
+# Resolve targets lazily: $PSScriptRoot is not available inside a param()
 # default when PowerShell is started with -File by the .cmd wrapper.
-if (-not $EnvFile) {
-  $repoRoot = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } else { (Get-Location).Path }
-  $EnvFile = Join-Path $repoRoot '.env.secrets'
-}
+$repoRoot = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } else { (Get-Location).Path }
+if (-not $EnvFile) { $EnvFile = Join-Path $repoRoot '.env.secrets' }
+if (-not $ConfigFile) { $ConfigFile = Join-Path $repoRoot '.env.config' }
 
 if (-not (Test-Path -LiteralPath $EnvFile)) {
   Write-Error ".env.secrets not found at $EnvFile"
@@ -42,17 +42,32 @@ if (-not (Test-Path -LiteralPath $EnvFile)) {
 }
 
 # Minimal KEY=VALUE reader; ignores comments/blank lines, strips one layer of quotes.
-$envMap = @{}
-foreach ($line in [IO.File]::ReadAllLines($EnvFile)) {
-  if ($line -match '^\s*#') { continue }
-  if ($line -match '^\s*([A-Za-z0-9_]+)\s*=(.*)$') {
-    $value = $Matches[2].Trim()
-    if ($value.Length -ge 2 -and (($value[0] -eq '"' -and $value[-1] -eq '"') -or ($value[0] -eq "'" -and $value[-1] -eq "'"))) {
-      $value = $value.Substring(1, $value.Length - 2)
+function Read-EnvFile([string]$Path) {
+  $map = @{}
+  foreach ($line in [IO.File]::ReadAllLines($Path)) {
+    if ($line -match '^\s*#') { continue }
+    if ($line -match '^\s*([A-Za-z0-9_]+)\s*=(.*)$') {
+      $value = $Matches[2].Trim()
+      if ($value.Length -ge 2 -and (($value[0] -eq '"' -and $value[-1] -eq '"') -or ($value[0] -eq "'" -and $value[-1] -eq "'"))) {
+        $value = $value.Substring(1, $value.Length - 2)
+      }
+      $map[$Matches[1]] = $value
     }
-    $envMap[$Matches[1]] = $value
+  }
+  return $map
+}
+
+if (Test-Path -LiteralPath $ConfigFile) {
+  $cfgMap = Read-EnvFile $ConfigFile
+  if (-not $PSBoundParameters.ContainsKey('Profile') -and -not [string]::IsNullOrWhiteSpace($cfgMap['BAZARR_SUBTITLE_PROFILE'])) {
+    $Profile = $cfgMap['BAZARR_SUBTITLE_PROFILE']
+  }
+  if (-not $PSBoundParameters.ContainsKey('Langs') -and -not [string]::IsNullOrWhiteSpace($cfgMap['BAZARR_SUBTITLE_LANGS'])) {
+    $Langs = $cfgMap['BAZARR_SUBTITLE_LANGS']
   }
 }
+
+$envMap = Read-EnvFile $EnvFile
 
 foreach ($required in 'BAZARR_API_KEY', 'RADARR_API_KEY', 'SONARR_API_KEY') {
   if ([string]::IsNullOrWhiteSpace($envMap[$required])) {

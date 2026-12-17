@@ -6,7 +6,7 @@ One section per container in `docker-compose.yml`. Everything here was checked a
 
 - Host paths: `CONFIG_ROOT` = `C:/plex-server/ultimate-plex-stack/config`, `MEDIA_ROOT` = `D:/media`, `DOWNLOAD_ROOT` = `D:/media/downloads` (from `.env.config`).
 - "Configured by" names the **source of truth**. Changing a service through its UI is fine for experiments; to make it permanent, change the named file/script and re-apply (see [Configuration](Configuration.md)).
-- Every long-running service has `restart: unless-stopped`.
+- Every long-running service has `restart: unless-stopped`, and every service in `docker-compose.yml` inherits the shared `x-logging` anchor (`json-file`, `max-size: "10m"`, `max-file: "3"`).
 
 ## Quick port map (host → container)
 
@@ -39,11 +39,11 @@ One section per container in `docker-compose.yml`. Everything here was checked a
 | Network | `proxy`; **provides the network namespace for `qbittorrent`** |
 | Ports | `8080`, `8694/tcp+udp`, `6789` (published from the VPN namespace) |
 | Volumes | `${CONFIG_ROOT}/vpn:/gluetun` (runtime state; server lists are regenerated every `UPDATER_PERIOD=24h`) |
-| Env (from `.env.config` unless noted) | `VPN_SERVICE_PROVIDER=${VPN_PROVIDER}` (`ivpn`), `VPN_TYPE=${VPN_PROTOCOL}` (`wireguard`), `SERVER_CITIES=Zurich`, `WIREGUARD_PERSISTENT_KEEPALIVE_INTERVAL=25s`, `FIREWALL_OUTBOUND_SUBNETS=172.16.0.0/12,192.168.0.0/16`, `TZ`, `PUID`, `PGID`, `LOG_LEVEL=info`, `UPDATER_PERIOD=24h`; credentials `WIREGUARD_PRIVATE_KEY`/`WIREGUARD_ADDRESSES`/`WIREGUARD_PRESHARED_KEY` from `.env.secrets` via `env_file` |
+| Env (from `.env.config` unless noted) | `VPN_SERVICE_PROVIDER=${VPN_PROVIDER}` (`ivpn`), `VPN_TYPE=${VPN_PROTOCOL}` (`wireguard`), `SERVER_CITIES=${VPN_SERVER_CITIES}` (`Zurich`), `WIREGUARD_PERSISTENT_KEEPALIVE_INTERVAL=25s`, `FIREWALL_OUTBOUND_SUBNETS=172.16.0.0/12,192.168.0.0/16`, `TZ`, `PUID`, `PGID`, `LOG_LEVEL=info`, `UPDATER_PERIOD=24h`; credentials `WIREGUARD_PRIVATE_KEY`/`WIREGUARD_ADDRESSES`/`WIREGUARD_PRESHARED_KEY` from `.env.secrets` via `env_file` |
 | Health | Docker healthcheck = `/gluetun-entrypoint healthcheck` every 60 s (3 retries, 60 s start period) → `docker inspect -f '{{.State.Health.Status}}' vpn` must be `healthy` |
 | Live facts | Connected via WireGuard (`tun0`), IVPN Zurich pool (ch1/ch2/ch3, random healthy pick); exit country `CH` at last check |
 
-**Not wired (cosmetic):** `VPN_ENABLED`, `VPN_DNS`, `VPN_PORT`, `VPN_KILL_SWITCH` are in `.env.config` and validated by `make check`, but `docker-compose.yml` does not pass them to Gluetun. The effective behaviour is: provider `ivpn`, type `wireguard`, built-in firewall (kill switch always on in Gluetun), DNS from Gluetun's DNS-over-TLS resolver. `OPENVPN_FLAGS` is also no longer passed (dormant since the IVPN switch). Do not "fix" a VPN problem by editing those keys - change the compose environment instead.
+The effective VPN behaviour is: provider `ivpn`, type `wireguard`, built-in firewall (kill switch always on in Gluetun), and DNS from Gluetun's DNS-over-TLS resolver.
 
 Changing provider/protocol, credentials, or the kill switch: see [Configuration § VPN](Configuration.md#vpn-gluetun). Verification steps: [Troubleshooting § VPN](Troubleshooting.md#vpn-qbittorrent-downloads).
 
@@ -209,7 +209,7 @@ If you want local HTTPS names (`radarr.home.arpa` → `radarr:7878` with a local
 |---|---|
 | Image | `cooper-station-site:latest`, built from `site/` (`nginxinc/nginx-unprivileged:alpine`, uid 101, port 8080) |
 | Network | `proxy` only (no host port) |
-| Env / Volumes | `env_file: .env.secrets` (`PLEX_ADMIN_TOKEN` for Plex `/status/sessions` telemetry), `${CONFIG_ROOT}/site:/data`, `${MEDIA_ROOT}:/media:ro` (for free-space telemetry) |
+| Env / Volumes | `env_file: .env.secrets` (`PLEX_ADMIN_TOKEN` / `PLEX_LOCAL_TOKEN` for Plex `/status/sessions` telemetry), `${CONFIG_ROOT}/site:/data`, `${MEDIA_ROOT}:/media:ro` (for free-space telemetry) |
 | Files | `site/index.html` (public), `site/admin.html` (admin + Live Ops tiles, Now Watching strip & Station Log editor), `site/log_api.py` (localhost-only `ThreadingHTTPServer` on `127.0.0.1:8081` serving Station Log CRUD, parallel container probes, Docker VM CPU/RAM/uptime, disk free space, and Plex `/status/sessions` with 10 s cache), `site/assets/style.css`, `site/favicon.svg`, `site/robots.txt`, packaged by `site/Dockerfile` + `site/init.sh`; runtime announcements live in `${CONFIG_ROOT}/site/station-log.json` (mounted at `/data`, gitignored) |
 | Behaviour | `site/nginx.conf` picks the vhost by `Host`: `cooperstation.stream` → `index.html` + `/api/status` (`no-store`, public-safe Plex + Overseerr status only) + `/assets/station-log.json` (`max-age=60`), anything else (including `/api/health` and `/api/station-log`) 404; `www.cooperstation.stream` → 301 to apex; `admin.cooperstation.stream` → admin page + `/api/health` (full 10-service probe diagnostics) + `/api/station-log` (all proxied to `127.0.0.1:8081`) with `Cache-Control: no-store` and `X-Robots-Tag: noindex`; any other Host → 444. ETag/If-Modified-Since are off so a rebuild never yields a stale 304 |
 | Health | Docker healthcheck: `wget` of `http://127.0.0.1:8080/` with `Host: cooperstation.stream` every 30 s |
@@ -253,7 +253,7 @@ Both are short-lived helper containers (`restart: "no"`, `advanced` profile) tha
 | Container | Script | What it does |
 |---|---|---|
 | `buildarr` (`python:3.11-slim`) | `buildarr-entrypoint.sh` + `buildarr.yml` (mounted read-only as `/config/buildarr.yml.tpl`) | pip-installs `buildarr`, `buildarr-prowlarr`, `buildarr-radarr`, `buildarr-sonarr`; renders `${VAR}` from its environment (`.env.secrets` via `env_file`) into `/config/buildarr.yml`; applies compatibility patches; runs `buildarr run`. Reaches `prowlarr`, `radarr`, `sonarr`, `vpn` on `proxy` |
-| `bazarr-config` (`python:3.11-alpine`) | `bazarr-config.sh` | Pushes the Bazarr settings from `.env.secrets` to `http://bazarr:6767` (links, API keys, default language profile, providers, optional OpenSubtitles.com account); verifies the result and prints `signalr: …` |
+| `bazarr-config` (`python:3.11-alpine`) | `bazarr-config.sh` | Pushes the Bazarr settings from `.env.secrets` and `.env.config` (`BAZARR_SUBTITLE_PROFILE`, `BAZARR_SUBTITLE_LANGS`) to `http://bazarr:6767` (links, API keys, default language profile, providers, optional OpenSubtitles.com account); verifies the result and prints `signalr: …` |
 
 What the Buildarr patches work around (all in `buildarr-entrypoint.sh`, upstream plugins lag the Arr versions): Pydantic `SecretStr` serialization; Radarr v5/Sonarr v4 `minUpgradeFormatScore >= 1`; `HostConfigResource` password confirmation + `logSizeLimit`; Prowlarr v2 duplicate `Other` category (0 vs 8000 → rewritten to 8000); Sonarr `NabCategory.OTHER = 8000` so LimeTorrents syncs. Without them `make buildarr-apply` fails at validation. Don't upgrade the pinned plugin behaviour without re-testing; see [Configuration § Automation-as-code](Configuration.md#automation-as-code).
 

@@ -8,7 +8,7 @@ If something on the box is not written down here, it is not part of the system.
 | **Host** | `Endurance` (Windows 11 Pro, Docker Desktop, WSL2) |
 | **Repo** | `C:\plex-server\ultimate-plex-stack` — `github.com/ehmjayy/ultimate-plex-stack`, branch `main` |
 | **Public edge** | `https://cooperstation.stream` (Cloudflare Tunnel, no router ports) |
-| **Compose file** | `docker-compose.yml` in the repo root (9 core services + `advanced` profile) |
+| **Compose file** | `docker-compose.yml` in the repo root (10 core services + `advanced` profile) |
 | **Last full doc pass** | 2026-12-16 — reconciled with the live stack (see [Decision Log](Decision-Log.md)) |
 
 ## Start here (by task)

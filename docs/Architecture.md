@@ -1,6 +1,6 @@
 # Architecture Overview
 
-Cooper Station is a single Windows host (`Endurance`) running Docker Desktop with one compose file. Nine core containers provide the Plex stack; the `advanced` profile adds the public edge (`site`, `cloudflared`, both in daily use) and optional tooling (`tdarr`, paused; `buildarr`, `bazarr-config`, one-shot jobs).
+Cooper Station is a single Windows host (`Endurance`) running Docker Desktop with one compose file. Ten core containers provide the Plex stack; the `advanced` profile adds the public edge (`site`, `cloudflared`, both in daily use) and optional tooling (`tdarr`, paused; `buildarr`, `bazarr-config`, one-shot jobs).
 
 ## How a request becomes a stream
 

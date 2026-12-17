@@ -1,5 +1,11 @@
 ---
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 networks:
   proxy:
     name: proxy
@@ -37,7 +43,7 @@ services:
       - VPN_SERVICE_PROVIDER=${VPN_PROVIDER}
       - VPN_TYPE=${VPN_PROTOCOL}
       # IVPN WireGuard: pool across all Zurich hosts (ch1/ch2/ch3)
-      - SERVER_CITIES=Zurich
+      - SERVER_CITIES=${VPN_SERVER_CITIES}
       # Optional WireGuard keepalive so the tunnel stays warm behind NAT
       - WIREGUARD_PERSISTENT_KEEPALIVE_INTERVAL=25s
       # Kill switch is enabled by default in Gluetun
@@ -54,6 +60,7 @@ services:
     networks:
       - proxy
     restart: unless-stopped
+    logging: *default-logging
     healthcheck:
       test: ["CMD", "/gluetun-entrypoint", "healthcheck"]
       interval: 60s
@@ -89,6 +96,7 @@ services:
       # tracker/peer traffic uses Gluetun's WireGuard policy route (not eth0).
       - ./scripts/qbittorrent-init:/custom-cont-init.d:ro
     restart: unless-stopped
+    logging: *default-logging
 
   # ================================================================================
   # MEDIA SERVER - Direct connection (NO VPN)
@@ -114,6 +122,7 @@ services:
     networks:
       - proxy
     restart: unless-stopped
+    logging: *default-logging
 
   # ================================================================================
   # MEDIA MANAGEMENT - Direct connection (NO VPN)
@@ -135,6 +144,7 @@ services:
     ports:
       - "7878:7878"
     restart: unless-stopped
+    logging: *default-logging
 
   # Sonarr - TV show management
   sonarr:
@@ -152,6 +162,7 @@ services:
     ports:
       - "8989:8989"
     restart: unless-stopped
+    logging: *default-logging
 
   # Prowlarr - Indexer management
   prowlarr:
@@ -168,6 +179,7 @@ services:
     ports:
       - "9696:9696"
     restart: unless-stopped
+    logging: *default-logging
 
   # Bazarr - Subtitle management
   bazarr:
@@ -185,6 +197,7 @@ services:
     ports:
       - "6767:6767"
     restart: unless-stopped
+    logging: *default-logging
 
   # Overseerr - Request management
   overseerr:
@@ -201,6 +214,7 @@ services:
     ports:
       - "5055:5055"
     restart: unless-stopped
+    logging: *default-logging
 
   # Maintainerr - Rule-based media retention & cleanup (Plex + Radarr/Sonarr/Overseerr)
   maintainerr:
@@ -216,6 +230,7 @@ services:
     ports:
       - "127.0.0.1:6246:6246"
     restart: unless-stopped
+    logging: *default-logging
 
   # ================================================================================
   # REVERSE PROXY - Direct connection (NO VPN)
@@ -242,6 +257,7 @@ services:
       - "443:443"
       - "81:81"
     restart: unless-stopped
+    logging: *default-logging
 
   # ================================================================================
   # PUBLIC EDGE - Cloudflare Tunnel (no inbound router ports)
@@ -281,6 +297,7 @@ services:
     networks:
       - proxy
     restart: unless-stopped
+    logging: *default-logging
 
   # Static landing + admin pages served to the tunnel (see site/).
   # Not published on the host: only reachable on the `proxy` network.
@@ -303,6 +320,7 @@ services:
     networks:
       - proxy
     restart: unless-stopped
+    logging: *default-logging
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- --header 'Host: cooperstation.stream' http://127.0.0.1:8080/ >/dev/null"]
       interval: 30s
@@ -344,6 +362,7 @@ services:
       - "8265:8265"
       - "8266:8266"
     restart: unless-stopped
+    logging: *default-logging
 
   # ================================================================================
   # CONFIGURATION AUTOMATION - Buildarr (one-shot)
@@ -369,6 +388,7 @@ services:
     networks:
       - proxy               # must be able to reach prowlarr/radarr/sonarr
     restart: "no"
+    logging: *default-logging
 
   # ================================================================================
   # CONFIGURATION AUTOMATION - Bazarr config applier (one-shot)
@@ -385,6 +405,8 @@ services:
       - .env.secrets
     environment:
       - TZ=${TZ}
+      - BAZARR_SUBTITLE_PROFILE=${BAZARR_SUBTITLE_PROFILE}
+      - BAZARR_SUBTITLE_LANGS=${BAZARR_SUBTITLE_LANGS}
     volumes:
       - ./bazarr-config.sh:/config/bazarr-config.sh:ro
     entrypoint: /bin/sh
@@ -392,6 +414,7 @@ services:
     networks:
       - proxy               # must be able to reach bazarr/radarr/sonarr
     restart: "no"
+    logging: *default-logging
 
 volumes:
   transcode:

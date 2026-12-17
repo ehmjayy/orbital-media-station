@@ -32,7 +32,7 @@ The server documentation now lives in the topic files listed below. This page is
 |---|---|
 | Host | `Endurance` — Windows 11 Pro, Docker Desktop (WSL2) |
 | Repo | `C:\plex-server\ultimate-plex-stack` → `github.com/ehmjayy/ultimate-plex-stack` (`main`) |
-| Containers | 9 core (`vpn`, `qbittorrent`, `plex`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `overseerr`, `npm`) + `advanced` (`site`, `cloudflared`, `tdarr` paused, `buildarr`/`bazarr-config` one-shot) |
+| Containers | 10 core (`vpn`, `qbittorrent`, `plex`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `overseerr`, `maintainerr`, `npm`) + `advanced` (`site`, `cloudflared`, `tdarr` paused, `buildarr`/`bazarr-config` one-shot) |
 | Public edge | Cloudflare Tunnel `cooper-station` → `cooperstation.stream`, `www`, `overseerr.cooperstation.stream` public; `admin.` + 6 admin hostnames behind Cloudflare Access (Google) |
 | VPN | IVPN WireGuard (Zurich pool), egress via `vpn` (Gluetun) shared by qBittorrent only; kill switch built in; qBittorrent bound to `tun0`; no port forwarding |
 | Domain | `cooperstation.stream` (Cloudflare DNS) |

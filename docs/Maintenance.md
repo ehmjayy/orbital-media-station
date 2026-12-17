@@ -38,7 +38,7 @@ No watchtower; updates are manual and explicit. The images are `:latest` except 
 
 1. Back up first: `config/` copy (above) + note current versions:
    `docker ps --format "table {{.Names}}\t{{.Image}}\t{{.Status}}"`.
-2. Pull: `docker compose --env-file .env.config pull` (core 9). Then `make tunnel-up` (it pulls the cloudflared image if needed) and `make site-build`.
+2. Pull: `docker compose --env-file .env.config pull` (core 10). Then `make tunnel-up` (it pulls the cloudflared image if needed) and `make site-build`.
 3. Recreate, one group at a time, checking after each:
    - `docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate vpn` → `docker inspect -f '{{.State.Health.Status}}' vpn` → healthy, `docker exec vpn wget -qO- https://ipinfo.io/ip` returns the VPN IP. Then recreate qBittorrent so it re-attaches: `docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate --no-deps qbittorrent`. After the recreate, confirm `docker logs qbittorrent | Select-String 'qbittorrent-init'` shows `Session\Interface -> tun0` and `/api/v2/app/preferences` reports `current_network_interface: "tun0"`.
    - `docker compose --env-file .env.config up -d plex overseerr` → open the UIs.
@@ -80,7 +80,7 @@ Always from the repo root. Restarting `qbittorrent` alone is safe. If you **recr
 
 | Source | Where |
 |---|---|
-| Docker stdout/stderr of a container | `docker logs --tail 200 <name>` (grows until container recreate — check `docker ps -s` / `docker inspect` LogPath sizes for `LogConfig` type `json-file` with no max-size limit) |
+| Docker stdout/stderr of a container | `docker logs --tail 200 <name>` (rotated by `x-logging` in `docker-compose.yml`: `json-file`, `max-size: 10m`, `max-file: 3`, max 30 MB per container) |
 | Plex | `config/plex/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log` (+ `.1`…`.5`), *PMS Plugin Logs/*, Logs → Troubleshooting in the UI |
 | Overseerr | `docker logs overseerr`; file logs in `config/overseerr/logs/` |
 | Bazarr | `docker logs bazarr`; `config/bazarr/log/` |
@@ -90,7 +90,7 @@ Always from the repo root. Restarting `qbittorrent` alone is safe. If you **recr
 | site (nginx access log) | `docker logs site --tail 50` (each line has the Host and status; 444 = unknown Host) |
 | qBittorrent | WebUI → Execution Log; `docker logs qbittorrent` |
 
-Container log growth: trimming the Docker log files needs a container recreate; the practical fix is a Docker Desktop `daemon.json` log-opts default (`{"log-driver":"json-file","log-opts":{"max-size":"10m","max-file":"3"}}`) if logs become large — see [Health Watch-List](Health-Watch-List.md).
+Container log growth: `docker-compose.yml` sets `x-logging` (`driver: json-file`, `max-size: "10m"`, `max-file: "3"`) on every service so Docker rotates container logs automatically. To clear an active log file immediately, recreate that single container.
 
 ## Secret rotation
 

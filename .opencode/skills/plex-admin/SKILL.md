@@ -27,11 +27,11 @@ scripts, copy-paste PowerShell) · [docs/Specs.md](C:/plex-server/ultimate-plex-
   `prowlarr.`, `bazarr.`, `qbittorrent.`, `npm.`) → Cloudflare Tunnel →
   **Cloudflare Access (Google, single email, 24 h)**. Plex = native remote
   access only, never proxied. No router ports forwarded.
-- **Containers** on the external `proxy` network. Core (no profile): `vpn`
+- **Containers** on the external `proxy` network. Core (no profile, 10): `vpn`
   (Gluetun → **IVPN WireGuard, Zurich pool**), `qbittorrent`
   (`network_mode: "service:vpn"`, reach it at `vpn:8080`, **bound to `tun0`**
   by `scripts/qbittorrent-init/90-bind-tun0.sh`), `plex`, `radarr`, `sonarr`,
-  `prowlarr`, `bazarr`, `overseerr`, `npm`. `advanced` profile: `site`,
+  `prowlarr`, `bazarr`, `overseerr`, `maintainerr`, `npm`. `advanced` profile: `site`,
   `cloudflared` (daily use), `tdarr` (paused), `buildarr` + `bazarr-config`
   (one-shot jobs). `make up-d` starts core only — never `site`/`cloudflared`.
 - **Data** `MEDIA_ROOT` = `D:/media`, `DOWNLOAD_ROOT` = `D:/media/downloads`, `CONFIG_ROOT` =
@@ -79,7 +79,7 @@ for the shared conventions, and obeys the *Documentation loop*.
   the Access login**; a `200` without login is a misconfiguration — fix in the
   dashboard immediately. NPM is LAN-only (no proxy hosts for tunnel hostnames).
 - VPN: **IVPN WireGuard, Zurich** (`VPN_PROVIDER=ivpn`, `VPN_PROTOCOL=wireguard`,
-  `SERVER_CITIES=Zurich`, `WIREGUARD_*` keys in `.env.secrets`). Only
+  `VPN_SERVER_CITIES=Zurich` → `SERVER_CITIES`, `WIREGUARD_*` keys in `.env.secrets`). Only
   `qbittorrent` routes through `vpn`; it **must stay bound to `tun0`** (the
   custom-init hook sets `Session\Interface`), otherwise it announces out
   `eth0` and the kill switch returns `EPERM` — every torrent stalls at 0 %.
@@ -166,7 +166,7 @@ list and open watch items are in
 (also the basis for a scheduled health-maintenance agent):
 
 1. `make check` passes (env files complete, token in `.env.secrets` only).
-2. `docker ps`: 9 core + `site` + `cloudflared` Up; `vpn` and `site` healthy.
+2. `docker ps`: 10 core + `site` + `cloudflared` Up; `vpn`, `maintainerr`, and `site` healthy.
    A `cloudflared` that is merely `Up` proves nothing.
 3. Tunnel: dashboard *Healthy*, `docker logs cloudflared` shows `Registered
    tunnel connection`, `make tunnel-check` clean.
@@ -181,9 +181,9 @@ list and open watch items are in
 6. Disk: > 15 % free on C:; `docker system df`; `downloads/`, `config/plex/`
    growth.
 7. Open watch items (full list in Health-Watch-List.md): Bazarr
-   `enabled_providers` only `opensubtitlescom`; `make buildarr-apply` /
-   `make bazarr-apply` untested on this host; container log growth (no
-   `max-size` log-opts); notifications deferred; Plex remote access stays green.
+   `enabled_providers` only `opensubtitlescom`; `make bazarr-apply` untested on
+   this host (`scripts\bazarr-apply.cmd` works); notifications deferred; Plex
+   remote access stays green.
 
 ## Documentation loop (mandatory — docs/ stays the source of truth)
 

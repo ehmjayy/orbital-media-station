@@ -4,6 +4,8 @@
 
 # Keep the reference .env and local config out of git as well
 !.env.config
+!.env.config.example
+!.env.secrets.example
 
 # Python
 .python-version

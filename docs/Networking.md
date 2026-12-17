@@ -86,10 +86,10 @@ Only the torrent path runs through the VPN. Everything else talks to the interne
 |---|---|
 | Container | `vpn` (Gluetun), healthcheck `/gluetun-entrypoint healthcheck` |
 | Provider / protocol | IVPN, WireGuard (`VPN_SERVICE_PROVIDER=${VPN_PROVIDER}` = `ivpn`, `VPN_TYPE=${VPN_PROTOCOL}` = `wireguard`, both from `.env.config`) |
-| Servers | `SERVER_CITIES=Zurich` — Gluetun picks a random healthy host from the three Zurich WireGuard gateways (ch1/ch2/ch3, M247 + Privatelayer) on each connect |
+| Servers | `SERVER_CITIES=${VPN_SERVER_CITIES}` (`Zurich`) — Gluetun picks a random healthy host from the three Zurich WireGuard gateways (ch1/ch2/ch3, M247 + Privatelayer) on each connect |
 | Credentials | `WIREGUARD_PRIVATE_KEY`, `WIREGUARD_ADDRESSES`, `WIREGUARD_PRESHARED_KEY` in `.env.secrets`, injected to the container via `env_file` (from one IVPN WireGuard `.conf` made with the account area's Configuration file generator) |
 | Tunnel interface | `tun0` inside the `vpn` namespace (policy route in table `51820`, fwmark `0xca6c`) |
-| DNS | Gluetun's own DNS-over-TLS server (Cloudflare upstream); the `VPN_DNS` key in `.env.config` is not consumed |
+| DNS | Gluetun's own DNS-over-TLS server (Cloudflare upstream) |
 | Health | `docker inspect -f '{{.State.Health.Status}}' vpn` → `healthy`; healthcheck target `cloudflare.com:443`, `github.com:443` plus ICMP to 1.1.1.1 / 8.8.8.8; `HEALTH_RESTART_VPN=on` reconnects on failure |
 | Exit IP check | `docker exec vpn wget -qO- https://ipinfo.io/ip` → must be the IVPN exit IP (CH), never the home WAN IP |
 | Port forwarding | **None.** IVPN does not forward ports, so qBittorrent's listen port (`8694`) is outgoing-only — peers with open ports can still be reached for downloads; seeding and inbound peer connections are limited |

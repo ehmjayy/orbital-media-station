@@ -113,6 +113,15 @@ Concise record of the choices that shape the stack today. Git history has the bl
   3. Added `PlexServer` notifications (`plex:32400`, `updateLibrary=true`) to both Radarr (maps `/media/movies` → `/movies`) and Sonarr (maps `/media/tv` → `/tv`), tested live.
   4. Normalized `buildarr-entrypoint.sh` checkout to LF and added `allowedHosts=""` when `None` in the `HostConfigResource` patch so `make buildarr-apply` completes cleanly against Prowlarr v3.
 
+## 2026-12-17 — Env cleanup, protocol-aware validation & Compose logging hardening
+
+- **What:**
+  1. Removed 5 unused placeholder keys (`VPN_ENABLED`, `VPN_DNS`, `VPN_PORT`, `VPN_KILL_SWITCH`, `OPENVPN_FLAGS`) from `.env.config`, `.env.config.example`, and `scripts/env-check.sh`.
+  2. Made `scripts/env-check.sh` protocol-aware (`WIREGUARD_*` required when `VPN_PROTOCOL=wireguard`, `OPENVPN_*` when `openvpn`, plus `RADARR_AUTH_*`/`SONARR_AUTH_*`) and stripped `\r` before matching so empty CRLF lines fail validation.
+  3. Synced `.env.config.example` (`D:/media`, `D:/media/downloads`, Cloudflare Access comment instead of Tailscale) and `.env.secrets.example` (`PLEX_LOCAL_TOKEN`).
+  4. Parameterized `VPN_SERVER_CITIES`, `PLEX_FRIENDLY_NAME`, `PLEX_LAN_URL`, `BAZARR_SUBTITLE_PROFILE`, and `BAZARR_SUBTITLE_LANGS` in `.env.config`/`.env.config.example`; wired `SERVER_CITIES=${VPN_SERVER_CITIES}` on `vpn`, passed `BAZARR_SUBTITLE_*` into `bazarr-config`, and updated `scripts/bazarr-apply.ps1` to default `-Profile`/`-Langs` from `.env.config`.
+  5. Added `x-logging` (`driver: json-file`, `max-size: "10m"`, `max-file: "3"`) across all 15 services in `docker-compose.yml` (resolving the container log-growth watch item) and reconciled docs from `9 core` to `10 core` (`maintainerr` + `npm` kept in core).
+
 ## 2026-12-16 docs pass
 
 - Audited every file in `docs/` against the live stack and `docker-compose.yml`; rewrote stale/contradictory material (VPN WireGuard, NZBGet, Tailscale, NPM as public entry, fake profiles, wrong mounts/ports/images, `MOVIES_PATH`/`TV_PATH`, duplicated specs) and added the missing operations pages (watch-list, troubleshooting/quirks, user management, command reference, decision log).

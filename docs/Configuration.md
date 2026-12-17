@@ -12,7 +12,7 @@ Three layers of configuration live side by side. Know which layer a setting belo
 
 ## `.env.config` — tracked, keyless
 
-Validated by `make check` (`scripts/env-check.sh`): every key must exist and be non-empty; every variable `docker-compose.yml` interpolates must be supplied by the two env files; `CLOUDFLARE_TUNNEL_TOKEN` must **not** have a value here.
+Validated by `make check` (`scripts/env-check.sh`): every required key must exist and have a non-whitespace value; `.env.secrets` validation is protocol-aware (`WIREGUARD_*` when `VPN_PROTOCOL=wireguard`, `OPENVPN_*` when `openvpn`, plus Arr/Prowlarr/Bazarr/qBittorrent keys); every variable `docker-compose.yml` interpolates must be supplied by the two env files; `CLOUDFLARE_TUNNEL_TOKEN` must **not** have a value here.
 
 | Key | Current value / control | Used by | How to change |
 |---|---|---|---|
@@ -22,9 +22,12 @@ Validated by `make check` (`scripts/env-check.sh`): every key must exist and be 
 | `DOWNLOAD_ROOT` | `D:/media/downloads` | kept for `make check` (`qbittorrent`/`radarr`/`sonarr` mount `${MEDIA_ROOT}:/media` and use `/media/downloads` so hardlinks share one mountpoint) | keep under `MEDIA_ROOT` |
 | `CONFIG_ROOT` | `C:/plex-server/ultimate-plex-stack/config` | every service (mounts), named volume `transcode` (`${CONFIG_ROOT}/../transcode`) | edit → recreate all; also move the data |
 | `VPN_PROVIDER` | `ivpn` → `VPN_SERVICE_PROVIDER` | `vpn` | edit → `docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate vpn`, wait healthy, then recreate `qbittorrent` (shares `vpn`'s namespace) |
-| `VPN_PROTOCOL` | `wireguard` → `VPN_TYPE` | `vpn` | `wireguard` for IVPN; the credentials are `WIREGUARD_PRIVATE_KEY`/`WIREGUARD_ADDRESSES`/`WIREGUARD_PRESHARED_KEY` in `.env.secrets` — see [§ VPN](#vpn-gluetun) |
-| `OPENVPN_FLAGS` | `--ping-restart 60` | nothing (not passed by compose since the IVPN switch) | kept for `make check` only; only meaningful if `VPN_PROTOCOL=openvpn` |
-| `VPN_DNS`, `VPN_PORT`, `VPN_ENABLED`, `VPN_KILL_SWITCH` | empty, `443`, `true`, `true` | **nothing** — kept for `make check` and the example file; not passed by `docker-compose.yml` | leave alone. Kill switch is Gluetun's built-in default; DNS comes from Gluetun's DoT resolver |
+| `VPN_PROTOCOL` | `wireguard` → `VPN_TYPE` | `vpn`, `make check` | `wireguard` for IVPN (`WIREGUARD_*` in `.env.secrets`); `openvpn` requires `OPENVPN_USER`/`OPENVPN_PASSWORD` — see [§ VPN](#vpn-gluetun) |
+| `VPN_SERVER_CITIES` | `Zurich` → `SERVER_CITIES` | `vpn` | edit → recreate `vpn` + `qbittorrent` |
+| `PLEX_FRIENDLY_NAME` | `Cooper Station` | Plex config/automation | non-secret server friendly name |
+| `PLEX_LAN_URL` | `http://192.168.1.124:32400` | Plex config/automation | LAN URL advertised in `customConnections` / scripts |
+| `BAZARR_SUBTITLE_PROFILE` | `English` | `bazarr-config`, `scripts/bazarr-apply.ps1` | edit → re-run `.\scripts\bazarr-apply.cmd` / `make bazarr-apply` (new profile name if creating) |
+| `BAZARR_SUBTITLE_LANGS` | `en` | `bazarr-config`, `scripts/bazarr-apply.ps1` | comma-separated ISO 639-1 codes |
 | `DOMAIN` | `cooperstation.stream` | nothing in compose (reference for humans/scripts) | change only with a domain move: DNS zone, Tunnel hostnames, `site/nginx.conf`, `.env.secrets` token, `applicationUrl` in the Overseerr policy script |
 | `ACME_EMAIL` | Let's Encrypt contact | NPM certificates (if NPM is used for LAN TLS) | edit |
 | `PUBLIC_SITE_HOST`, `PUBLIC_ADMIN_HOST`, `PUBLIC_OVERSEERR_HOST` | `cooperstation.stream`, `admin.cooperstation.stream`, `overseerr.cooperstation.stream` | nothing in compose (reference) | keep in sync with the tunnel routes and `site/` |
@@ -40,6 +43,7 @@ The tracked `.env.secrets.example` lists every key with placeholder values. `mak
 | `WIREGUARD_PRIVATE_KEY`, `WIREGUARD_ADDRESSES`, `WIREGUARD_PRESHARED_KEY` | IVPN WireGuard credentials (one downloaded `.conf`: `PrivateKey`, the IPv4 `/32` `Address`, `PresharedKey`) | edit by hand or a private secret input — never in shell history or chat | `vpn` (`env_file: .env.secrets`) |
 | `OPENVPN_USER`, `OPENVPN_PASSWORD` | legacy NordVPN *service* credentials (fallback only; unused on IVPN) | edit by hand | `vpn` (`env_file: .env.secrets`); harmless leftovers |
 | `PLEX_CLAIM` | Plex claim code for first-time claiming (~4 min validity); **already claimed**, keep for a re-claim | `https://www.plex.tv/claim` right before a recreate | `plex` environment (`${PLEX_CLAIM}`) — only used on an unclaimed server |
+| `PLEX_LOCAL_TOKEN` | Plex server-local admin token (`.LocalAdminToken`) | `scripts\set-plex-local-token.ps1` | `site` (`log_api.py` `/status/sessions` fallback) and local Plex API scripts |
 | `PROWLARR_API_KEY` | Prowlarr API key | copy from Prowlarr → Settings → General; keep in sync with `config/prowlarr/config.xml` | `buildarr` |
 | `PROWLARR_AUTH_USERNAME`, `PROWLARR_AUTH_PASSWORD` | Prowlarr forms-login | choose → `make buildarr-apply` | `buildarr` (creates/updates the login) |
 | `RADARR_API_KEY`, `SONARR_API_KEY` | Radarr/Sonarr API keys | copy from each Arr's Settings → General | `buildarr`, `bazarr-config` / `bazarr-apply.ps1` |
@@ -93,8 +97,8 @@ The service UIs stay fine **to verify** what the code applied and for experiment
 
 Bazarr has no Buildarr plugin and ignores environment variables, so a one-shot applier posts to its own settings API (`POST /api/system/settings`, the same form the UI submits).
 
-- **On this host (Windows, no POSIX shell for `make` in cmd.exe):** run `scripts\bazarr-apply.cmd` (wrapper: `powershell -NoProfile -ExecutionPolicy Bypass -File`, so it works under `AllSigned`/`Restricted` policy for that one invocation). Or `python`-free directly: `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\bazarr-apply.ps1` (params `-EnvFile`, `-BazarrUrl http://localhost:6767`, `-Profile English`, `-Langs en`).
-- **Container path (`make bazarr-apply`)** runs the same writes from `bazarr-config` on the `proxy` network; `make` on this host runs recipes through `cmd.exe` and a bare `bash` may resolve to WSL without Docker, so treat the `.cmd` as the supported route.
+- **On this host (Windows, no POSIX shell for `make` in cmd.exe):** run `scripts\bazarr-apply.cmd` (wrapper: `powershell -NoProfile -ExecutionPolicy Bypass -File`, so it works under `AllSigned`/`Restricted` policy for that one invocation). Or `python`-free directly: `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\bazarr-apply.ps1` (reads `BAZARR_SUBTITLE_PROFILE` / `BAZARR_SUBTITLE_LANGS` from `.env.config` by default; params `-EnvFile`, `-ConfigFile`, `-BazarrUrl http://localhost:6767`, `-Profile`, `-Langs`).
+- **Container path (`make bazarr-apply`)** runs the same writes from `bazarr-config` on the `proxy` network (receiving `BAZARR_SUBTITLE_PROFILE` / `BAZARR_SUBTITLE_LANGS` via `docker-compose.yml`); `make` on this host runs recipes through `cmd.exe` and a bare `bash` may resolve to WSL without Docker, so treat the `.cmd` as the supported route.
 - What is sent: links (`radarr`/`sonarr` hosts + keys), `use_radarr`/`use_sonarr`, default profile `English` for both, `enabled_integrations=[radarr,sonarr]`, `enabled_providers=[embedsubtitles(+opensubtitlescom)]`, (when `OPENSUBTITLES_*` credentials exist) `opensubtitlescom` username/password, and (when `BAZARR_AUTH_*` credentials exist) `settings-auth-type=form` + `username`/`password`. Lists are sent as **repeated fields** — never as a JSON literal. The script reads back `enabled_providers`/`enabled_integrations` and warns if either came back nested.
 - The language profile is created only when no profile with that name exists (Bazarr 1.5.3 re-saving bug). To change languages later: rename/delete the profile in the Bazarr UI first, or create a new profile name and pass `-Profile`/`-Langs`.
 - After applying: **restart Bazarr once** (`docker compose --env-file .env.config restart bazarr`) so it reloads the changed add-on settings.
@@ -138,11 +142,11 @@ Provider: **IVPN**, WireGuard, Zurich pool (switched 2026-12-16; before that Nor
 |---|---|---|
 | Provider | IVPN (`VPN_SERVICE_PROVIDER=${VPN_PROVIDER}` = `ivpn`) | `.env.config` `VPN_PROVIDER` |
 | Protocol | WireGuard (`VPN_TYPE=${VPN_PROTOCOL}` = `wireguard`) | `.env.config` `VPN_PROTOCOL` |
-| Servers | `SERVER_CITIES=Zurich` — Gluetun picks a random healthy host from the three Zurich WireGuard gateways (`ch1`/`ch2`/`ch3`, M247 + Privatelayer) per connection. Don't pin `SERVER_HOSTNAMES` long-term: the Gluetun docs warn a single-hostname pin breaks on server-list updates; the city filter already covers all three | `docker-compose.yml` environment of `vpn` |
+| Servers | `SERVER_CITIES=${VPN_SERVER_CITIES}` (`Zurich`) — Gluetun picks a random healthy host from the three Zurich WireGuard gateways (`ch1`/`ch2`/`ch3`, M247 + Privatelayer) per connection. Don't pin `SERVER_HOSTNAMES` long-term: the Gluetun docs warn a single-hostname pin breaks on server-list updates; the city filter already covers all three | `.env.config` `VPN_SERVER_CITIES` |
 | Keepalive | `WIREGUARD_PERSISTENT_KEEPALIVE_INTERVAL=25s` | `docker-compose.yml` |
 | Outbound firewall exceptions | `FIREWALL_OUTBOUND_SUBNETS=172.16.0.0/12,192.168.0.0/16` (Docker bridge + LAN; lets qBittorrent serve the WebUI to the host/Docker and Arrs reach `vpn:8080`) | `docker-compose.yml` |
 | Credentials | `WIREGUARD_PRIVATE_KEY`, `WIREGUARD_ADDRESSES`, `WIREGUARD_PRESHARED_KEY` — from one `.conf` downloaded at IVPN account → WireGuard → **Configuration file generator** (tick "Enable quantum-resistant connection" for the `PresharedKey` line). Never in `.env.config` | `.env.secrets` |
-| Kill switch | Gluetun built-in firewall (`OUTPUT` policy `DROP`; only loopback, established, `FIREWALL_OUTBOUND_SUBNETS`, the WireGuard endpoint UDP tuple, and `tun0` allowed) — always on | compose only (not `VPN_KILL_SWITCH`) |
+| Kill switch | Gluetun built-in firewall (`OUTPUT` policy `DROP`; only loopback, established, `FIREWALL_OUTBOUND_SUBNETS`, the WireGuard endpoint UDP tuple, and `tun0` allowed) — always on | compose only |
 | Port forwarding | **none** — IVPN does not offer it. qBittorrent's listen port `8694` is outgoing-only: downloads work (it connects out to peers), inbound peer connections and seeding are limited | n/a |
 | Server lists | refreshed every `UPDATER_PERIOD=24h` into `/gluetun/servers.json` (`config/vpn/servers.json`) | automatic; runtime-written, not tracked (`git ls-files config` is empty) |
 
@@ -170,7 +174,7 @@ The last step is mandatory: qBittorrent shares `vpn`'s namespace and a plain res
 
 | Profile | Services |
 |---|---|
-| *(none — core)* | `vpn`, `qbittorrent`, `plex`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `overseerr`, `npm` |
+| *(none — core, 10)* | `vpn`, `qbittorrent`, `plex`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `overseerr`, `maintainerr`, `npm` |
 | `advanced` | `site`, `cloudflared`, `tdarr`, `buildarr`, `bazarr-config` |
 
 `make up-d` never starts `advanced` services. `site` and `cloudflared` get their own targets (`make site-build`, `make tunnel-up`). `tdarr` is defined but not configured; `buildarr` and `bazarr-config` are one-shot jobs. (The old "core / vpn / torrent / usenet" profiles shown in earlier docs were never implemented in `docker-compose.yml`.)
