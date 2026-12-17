@@ -184,7 +184,7 @@ Full user lifecycle: [User Management](User-Management.md).
 | Configured by | **`maintainerr.yml` + `scripts/maintainerr-apply.py`** (`make maintainerr-apply` / `make apply`) |
 | Links | Plex `plex:32400` (`PLEX_ADMIN_TOKEN`), Radarr `http://radarr:7878` (`exclusionTag: maintainerr-keep`), Sonarr `http://sonarr:8989` (`exclusionTag: maintainerr-keep`), Overseerr `http://overseerr:5055` |
 | Login | **None built in** — gated by Cloudflare Access (`https://maintainerr.cooperstation.stream`); `telemetryEnabled: false` |
-| Role | Rule-based retention over Plex watch data + Radarr/Sonarr/Overseerr (Leaving Soon collections + 14-day grace period; currently in `DO_NOTHING` pilot before deleting via Arr APIs into `/media/.trash`) |
+| Role | Rule-based retention over Plex watch data + Radarr/Sonarr/Overseerr (`Leaving Soon` collections + 14-day grace period before `UNMONITOR_DELETE_ALL` / `UNMONITOR_DELETE_EXISTING` via Arr APIs into `/media/.trash`) |
 
 ### `npm` — Nginx Proxy Manager
 

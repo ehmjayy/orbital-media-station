@@ -151,6 +151,6 @@ See the prioritized cadence in [Health Watch-List](Health-Watch-List.md).
 
 TV and movie retention is handled by **Maintainerr** (`https://maintainerr.cooperstation.stream`, behind Cloudflare Access; `127.0.0.1:6246` on Endurance), declaratively configured via [`maintainerr.yml`](../maintainerr.yml) + `make maintainerr-apply` (`scripts/maintainerr-apply.py`). The earlier standalone PowerShell script (`scripts/purge-stale-tv.ps1`) was retired on 2026-12-16.
 
-- Maintainerr runs its rule check every 8 hours by default and places matching items into **Leaving Soon** Plex collections (`Movies` > 180d unwatched, `TV` seasons > 90d unwatched, excluding Plex-watchlisted items) for a 14-day grace period before acting (currently in collection-only `DO_NOTHING` pilot).
+- Maintainerr runs its rule check every 8 hours by default and places matching items into **Leaving Soon** Plex collections (`Movies` > 180d unwatched, `TV` seasons > 90d unwatched, excluding Plex-watchlisted items) for a 14-day grace period before unmonitoring and deleting through Radarr/Sonarr (`UNMONITOR_DELETE_ALL` / `UNMONITOR_DELETE_EXISTING`, `forceSeerr: true`).
 - Radarr and Sonarr move deleted files to `/media/.trash` (`D:/media/.trash`, 14-day retention) and mark them unmonitored (`buildarr.yml`).
 - See [Storage Management](Storage-Management.md) for the full design and rule model.

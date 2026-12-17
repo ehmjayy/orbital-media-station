@@ -43,13 +43,13 @@ overseerr:
 
 rule_groups:
   - name: Leaving Soon - Unwatched Movies
-    description: Pilot (collection-only) for movies added > 180d and unwatched > 180d, excluding Plex watchlisted items.
+    description: Unmonitor and delete movies added > 180d and unwatched > 180d after 14d Leaving Soon grace period, excluding Plex watchlisted items.
     library_type: movie
     library_name: Movies
     dataType: movie
     isActive: true
     useRules: true
-    arrAction: DO_NOTHING
+    arrAction: UNMONITOR_DELETE_ALL
     radarr_server: Radarr
     listExclusions: false
     cleanupLeftoverFolders: false
@@ -101,13 +101,13 @@ rule_groups:
                 value: "false"
 
   - name: Leaving Soon - Unwatched TV Seasons
-    description: Pilot (collection-only) for TV seasons added > 90d and unwatched > 90d, excluding Plex watchlisted shows.
+    description: Unmonitor and delete TV seasons added > 90d and unwatched > 90d after 14d Leaving Soon grace period, excluding Plex watchlisted shows.
     library_type: show
     library_name: TV
     dataType: season
     isActive: true
     useRules: true
-    arrAction: DO_NOTHING
+    arrAction: UNMONITOR_DELETE_EXISTING
     sonarr_server: Sonarr
     listExclusions: false
     cleanupLeftoverFolders: false
