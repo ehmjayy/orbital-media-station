@@ -11,7 +11,8 @@ Status: **Option A (Maintainerr) chosen and deployed** (2026-12-16), plus Radarr
   - `minimum_free_space`: `10000` MB (10 GB import brake)
 - **Engine (`docker-compose.yml`):** `maintainerr` (`ghcr.io/maintainerr/maintainerr:latest`), core service on `proxy`, `user: "${PUID}:${PGID}"`, data in `${CONFIG_ROOT}/maintainerr:/opt/data`, host port bound to `127.0.0.1:6246:6246` only. Exposed externally only via `https://maintainerr.cooperstation.stream` behind Cloudflare Access (Google, single email, 24 h).
 - **TV & movie purge rules:** handled inside Maintainerr (unwatched > N months + Leaving Soon collection grace period), replacing `scripts/purge-stale-tv.ps1` and any Task Scheduler job.
-- **Pending manual UI steps:** add the `maintainerr.cooperstation.stream` Tunnel route + Access application in the Cloudflare Zero Trust dashboard, then sign into Plex once in Maintainerr and connect Radarr/Sonarr/Overseerr.
+- **Cloudflare Tunnel & Access:** `maintainerr.cooperstation.stream` → `http://maintainerr:6246` added to `cooper-station` tunnel routes, gated by Access app `Cooper Station - maintainerr` (`Cooper Station admins (Google)` allow policy, Google-only auto-redirect, 24 h session; verified `302` to Cloudflare Access).
+- **Pending manual UI steps:** sign into Plex once at `https://maintainerr.cooperstation.stream` and connect Radarr/Sonarr/Overseerr + create retention rules.
 
 ## Problem
 
