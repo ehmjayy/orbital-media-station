@@ -6,7 +6,12 @@ Everything runnable on Endurance from `C:\plex-server\ultimate-plex-stack` (Powe
 
 | Target | Under the hood | Notes |
 |---|---|---|
-| `make check` | `bash scripts/env-check.sh` | key validation + interpolation + token location; prints no values; the main pre-flight |
+| `make doctor` | `python scripts/bootstrap.py doctor` | checks host CLIs (`docker`, `compose`, `python`, `bash`, `make`), Docker daemon, env files, and `proxy` network; prints OS install hints |
+| `make init-secrets` | `python scripts/bootstrap.py init-secrets` | idempotently generates random internal API keys and UI passwords (`admin`) for missing/`your_*` placeholders in `.env.secrets` (never prints values) |
+| `make bootstrap` | `python scripts/bootstrap.py bootstrap` | runs `check`, creates `proxy` + `${CONFIG_ROOT}/*` + `transcode` + `${MEDIA_ROOT}/*`, seeds `config.xml`/`config.yaml` API keys, runs `up -d`, waits healthy |
+| `make apply` | `python scripts/bootstrap.py apply` | full idempotent convergence: `env-check` → `prereqs` → `up -d` → `wait-healthy` → `buildarr-apply` → `bazarr-apply` (+ `bazarr` restart) → `qbit-apply` → `overseerr-apply` → `maintainerr-apply` → `plex-apply` → `site` + `tunnel-up` (gracefully skips unimplemented steps / missing optional state; `--no-tunnel` / `--no-restart` available) |
+| `make plan` | `python scripts/bootstrap.py apply --dry-run` | read-only preview of `make apply` without mutating containers, dirs, or secrets |
+| `make check` | `bash scripts/env-check.sh` | key + placeholder validation + interpolation + token location; prints no values; the main pre-flight |
 | `make tunnel-check` | `bash scripts/tunnel-up.sh --config` then `bash scripts/fresh-shell-check.sh` | read-only; proves the tunnel token interpolates from a clean shell (lengths only) |
 | `make tunnel-up` | `bash scripts/tunnel-up.sh` → compose `up -d --no-deps cloudflared` (both env files, `advanced`) → `bash scripts/verify-tunnel-env.sh` | the **only** supported way to start/restart the tunnel; exits non-zero with `ERROR:` if not connected |
 | `make site-build` | compose `build site` + `up -d --no-deps --force-recreate site` (`--env-file .env.config`, `advanced`) | after editing `site/` |
@@ -57,7 +62,10 @@ docker logs --since 24h cloudflared
 
 | Script | Run | What it does |
 |---|---|---|
-| `scripts/env-check.sh` | via `make check` | validates `.env.config` + `.env.secrets`; fails on missing/empty keys, token in `.env.config`, or any compose variable neither file supplies |
+| `scripts/bootstrap.py` | `python scripts/bootstrap.py {doctor\|init-secrets\|bootstrap\|apply}` | cross-platform stdlib orchestrator behind `make doctor` / `init-secrets` / `bootstrap` / `apply` / `plan`; supports `--dry-run`/`--plan`, `--only`, `--skip`, `--no-tunnel`, `--no-restart` |
+| `scripts/bootstrap.cmd` | `.\scripts\bootstrap.cmd [--dry-run]` | Windows `cmd`/PowerShell wrapper for `bootstrap.py bootstrap` without `make` |
+| `scripts/apply.cmd` / `.ps1` | `.\scripts\apply.cmd [--dry-run]` or `.\scripts\apply.ps1` | Windows wrappers for `bootstrap.py apply` without `make` |
+| `scripts/env-check.sh` | via `make check` | validates `.env.config` + `.env.secrets`; fails on missing/empty/placeholder keys, token in `.env.config`, or any compose variable neither file supplies |
 | `scripts/tunnel-up.sh` | via `make tunnel-up` (or `bash scripts/tunnel-up.sh --config` read-only) | starts `cloudflared` with both env files, then verifies |
 | `scripts/verify-tunnel-env.sh` | `bash scripts/verify-tunnel-env.sh` (`--wait 40` optional) | checks the `cloudflared` container: running, `TUNNEL_TOKEN` length ≥ 100, a `Registered tunnel connection` logged since container start |
 | `scripts/fresh-shell-check.sh` | via `make tunnel-check` | `env -i` run of `docker compose config`; asserts `TUNNEL_TOKEN` length ≥ 100 and 0 unset-variable warnings |

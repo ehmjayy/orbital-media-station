@@ -113,6 +113,12 @@ Concise record of the choices that shape the stack today. Git history has the bl
   3. Added `PlexServer` notifications (`plex:32400`, `updateLibrary=true`) to both Radarr (maps `/media/movies` → `/movies`) and Sonarr (maps `/media/tv` → `/tv`), tested live.
   4. Normalized `buildarr-entrypoint.sh` checkout to LF and added `allowedHosts=""` when `None` in the `HostConfigResource` patch so `make buildarr-apply` completes cleanly against Prowlarr v3.
 
+## 2026-12-17 — Bootstrap & single apply entrypoint (`scripts/bootstrap.py`)
+
+- **What:** Added cross-platform stdlib orchestrator `scripts/bootstrap.py` with `Makefile` targets (`doctor`, `init-secrets`, `bootstrap`, `apply`, `plan`), Windows wrappers (`scripts/bootstrap.cmd`, `scripts/apply.cmd`, `scripts/apply.ps1`), unit tests (`scripts/test_bootstrap.py`), and placeholder detection in `scripts/env-check.sh`.
+- **Why:** Eliminate manual fresh-host setup steps (creating `proxy`, `${CONFIG_ROOT}/*`, `transcode`, `${MEDIA_ROOT}/*`, and resolving first-boot API key generation vs `.env.secrets`) and provide one idempotent cross-platform `make apply` entrypoint with `--dry-run`/`--plan`, Bazarr post-apply restart, and automatic `site` + `cloudflared` convergence (`--no-tunnel` opt-out).
+- **Choice made:** Explicit `make init-secrets` + strict `make check` + seed-first (`config.xml` / `config.yaml`) before `up -d`, failing loud if an existing config key drifts from `.env.secrets`.
+
 ## 2026-12-17 — Env cleanup, protocol-aware validation & Compose logging hardening
 
 - **What:**

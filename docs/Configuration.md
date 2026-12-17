@@ -118,7 +118,12 @@ Reads the admin key from `config/overseerr/settings.json` and `POST`s the four p
 
 | Target | Does |
 |---|---|
-| `make check` | validates `.env.config` / `.env.secrets` keys, fails on empty/missing, token must be in `.env.secrets` only, interpolation proves the two files supply every compose variable (prints no values) |
+| `make doctor` | read-only CLI, Docker daemon, env file, and `proxy` network check with OS-specific install hints |
+| `make init-secrets` | idempotently fills missing or `your_*` placeholder internal API keys and UI passwords in `.env.secrets` (never echoes values or touches external tokens) |
+| `make bootstrap` | ensures `proxy` network, `${CONFIG_ROOT}/*`, `transcode`, and `${MEDIA_ROOT}/*`, pre-seeds `config.xml` / `config.yaml` API keys on fresh hosts (fails on mismatch), starts core stack, waits healthy |
+| `make apply` | single idempotent entrypoint from preflight through `up -d`, health wait, all active appliers (`buildarr`, `bazarr` + restart, `overseerr`, and future hooks), and `site` + `tunnel-up` (`--no-tunnel` to skip) |
+| `make plan` | dry-run preview of `make apply` (`--dry-run`) |
+| `make check` | validates `.env.config` / `.env.secrets` keys, fails on empty/missing/placeholder values, token must be in `.env.secrets` only, interpolation proves the two files supply every compose variable (prints no values) |
 | `make tunnel-check` | read-only: `docker compose config` from the two env files with no warnings, plus a clean-environment (`env -i`) run proving `TUNNEL_TOKEN` interpolates (lengths only) |
 | `make tunnel-up` | passes both env files, recreates `cloudflared`, then verifies container token length ≥ 100 and a fresh `Registered tunnel connection`; exits non-zero otherwise |
 | `make site-build` | build `site` image + `up -d --no-deps --force-recreate site` |

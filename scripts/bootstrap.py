@@ -1,0 +1,1209 @@
+#!/usr/bin/env python3
+"""Cross-platform bootstrap, secret-init, doctor, and apply entrypoint.
+
+Provides one idempotent CLI (`python scripts/bootstrap.py ...`) backing:
+  - `make doctor`       : verify host CLIs, Docker daemon, and env files
+  - `make init-secrets` : populate missing/placeholder internal keys & passwords
+  - `make bootstrap`    : prereqs (network, dirs, seed keys) + `up -d` + wait healthy
+  - `make apply`        : full orchestrated convergence across all appliers
+  - `make plan`         : dry-run (`apply --dry-run`) showing planned actions
+
+Security invariants:
+  * Never prints secret values from `.env.secrets` or service config files.
+  * Never prints raw contents of `.env.secrets`, `config.xml`, `config.yaml`,
+    or `settings.json`.
+  * Stdlib-only Python >= 3.10 (no third-party packages required on the host).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from typing import Iterable, Sequence
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+REQUIRED_CONFIG_KEYS = (
+    "PUID",
+    "PGID",
+    "TZ",
+    "MEDIA_ROOT",
+    "DOWNLOAD_ROOT",
+    "CONFIG_ROOT",
+    "VPN_PROVIDER",
+    "VPN_PROTOCOL",
+    "VPN_SERVER_CITIES",
+    "PLEX_FRIENDLY_NAME",
+    "PLEX_LAN_URL",
+    "BAZARR_SUBTITLE_PROFILE",
+    "BAZARR_SUBTITLE_LANGS",
+    "DOMAIN",
+    "ACME_EMAIL",
+    "PUBLIC_SITE_HOST",
+    "PUBLIC_ADMIN_HOST",
+    "PUBLIC_OVERSEERR_HOST",
+)
+
+REQUIRED_SECRET_KEYS = (
+    "PLEX_CLAIM",
+    "PROWLARR_API_KEY",
+    "PROWLARR_AUTH_USERNAME",
+    "PROWLARR_AUTH_PASSWORD",
+    "BAZARR_API_KEY",
+    "RADARR_API_KEY",
+    "RADARR_AUTH_USERNAME",
+    "RADARR_AUTH_PASSWORD",
+    "SONARR_API_KEY",
+    "SONARR_AUTH_USERNAME",
+    "SONARR_AUTH_PASSWORD",
+    "QBITTORRENT_USERNAME",
+    "QBITTORRENT_PASSWORD",
+)
+
+INTERNAL_API_KEY_VARS = (
+    "PROWLARR_API_KEY",
+    "RADARR_API_KEY",
+    "SONARR_API_KEY",
+    "BAZARR_API_KEY",
+)
+
+INTERNAL_AUTH_PAIRS = (
+    ("PROWLARR_AUTH_USERNAME", "PROWLARR_AUTH_PASSWORD"),
+    ("RADARR_AUTH_USERNAME", "RADARR_AUTH_PASSWORD"),
+    ("SONARR_AUTH_USERNAME", "SONARR_AUTH_PASSWORD"),
+    ("BAZARR_AUTH_USERNAME", "BAZARR_AUTH_PASSWORD"),
+    ("QBITTORRENT_USERNAME", "QBITTORRENT_PASSWORD"),
+)
+
+CONFIG_SUBDIRS = (
+    "vpn",
+    "qbittorrent",
+    "plex",
+    "radarr",
+    "sonarr",
+    "prowlarr",
+    "bazarr",
+    "bazarr/config",
+    "overseerr",
+    "maintainerr",
+    "npm/data",
+    "npm/letsencrypt",
+    "site",
+    "tdarr/server",
+    "tdarr/configs",
+    "tdarr/logs",
+)
+
+MEDIA_SUBDIRS = (
+    "movies",
+    "tv",
+    "downloads",
+    "downloads/incomplete",
+    ".trash",
+)
+
+SERVARR_SERVICES = {
+    "prowlarr": "PROWLARR_API_KEY",
+    "radarr": "RADARR_API_KEY",
+    "sonarr": "SONARR_API_KEY",
+}
+
+CORE_SERVICES = (
+    "vpn",
+    "qbittorrent",
+    "plex",
+    "radarr",
+    "sonarr",
+    "prowlarr",
+    "bazarr",
+    "overseerr",
+    "maintainerr",
+    "npm",
+)
+
+READINESS_ENDPOINTS: tuple[tuple[str, str, tuple[int, ...]], ...] = (
+    ("radarr", "http://localhost:7878/ping", (200,)),
+    ("sonarr", "http://localhost:8989/ping", (200,)),
+    ("prowlarr", "http://localhost:9696/ping", (200,)),
+    ("bazarr", "http://localhost:6767/api/system/ping", (200,)),
+    ("overseerr", "http://localhost:5055/api/v1/status", (200,)),
+    ("maintainerr", "http://127.0.0.1:6246/api/app/status", (200,)),
+    ("qbittorrent", "http://localhost:8080/", (200, 401, 403)),
+    ("plex", "http://localhost:32400/identity", (200,)),
+    ("npm", "http://localhost:81/api/", (200,)),
+)
+
+COMPOSE_ENV_ARGS = (
+    "docker",
+    "compose",
+    "--env-file",
+    ".env.config",
+    "--env-file",
+    ".env.secrets",
+)
+
+APPLY_STEPS = (
+    "env-check",
+    "prereqs",
+    "up",
+    "wait-healthy",
+    "buildarr-apply",
+    "bazarr-apply",
+    "qbit-apply",
+    "overseerr-apply",
+    "maintainerr-apply",
+    "plex-apply",
+    "tunnel-up",
+)
+
+PLACEHOLDER_RE = re.compile(r"^your_[A-Za-z0-9_./-]+$")
+
+
+class BootstrapError(RuntimeError):
+    """Expected operational error reported cleanly without a traceback."""
+
+
+def is_placeholder(value: str | None) -> bool:
+    """Return True if a value is missing, blank, or an example placeholder."""
+    if value is None:
+        return True
+    cleaned = value.strip()
+    if not cleaned:
+        return True
+    # Example files carry inline `# ...` comments on unquoted placeholders.
+    uncommented = re.split(r"\s+#", cleaned, maxsplit=1)[0].strip()
+    if (
+        len(uncommented) >= 2
+        and uncommented[0] == uncommented[-1]
+        and uncommented[0] in ("'", '"')
+    ):
+        uncommented = uncommented[1:-1].strip()
+    return not uncommented or bool(PLACEHOLDER_RE.match(uncommented))
+
+
+def parse_env_file(path: Path) -> dict[str, str]:
+    """Parse KEY=VALUE lines from an env file without printing values."""
+    if not path.is_file():
+        raise BootstrapError(f"Missing env file: {path}")
+    raw = path.read_text(encoding="utf-8-sig")
+    result: dict[str, str] = {}
+    for line in raw.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        match = re.match(r"^\s*([A-Za-z0-9_]+)\s*=(.*)$", line)
+        if not match:
+            continue
+        key, val = match.group(1), match.group(2).strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+            val = val[1:-1]
+        result[key] = val
+    return result
+
+
+def update_env_keys(path: Path, updates: dict[str, str]) -> list[str]:
+    """Atomically update or append KEY=VALUE entries, preserving BOM and EOL."""
+    if not updates:
+        return []
+    raw_bytes = path.read_bytes()
+    has_bom = raw_bytes.startswith(b"\xef\xbb\xbf")
+    text = raw_bytes.decode("utf-8-sig")
+    nl = "\r\n" if "\r\n" in text else "\n"
+    lines = text.split(nl)
+
+    remaining = dict(updates)
+    changed: list[str] = []
+    for idx, line in enumerate(lines):
+        match = re.match(r"^\s*([A-Za-z0-9_]+)\s*=", line)
+        if not match:
+            continue
+        key = match.group(1)
+        if key in remaining:
+            lines[idx] = f"{key}={remaining.pop(key)}"
+            changed.append(key)
+
+    if remaining:
+        while lines and lines[-1].strip() == "":
+            lines.pop()
+        lines.append("")
+        lines.append("# Generated by scripts/bootstrap.py init-secrets")
+        for key, val in remaining.items():
+            lines.append(f"{key}={val}")
+            changed.append(key)
+        lines.append("")
+
+    tmp = path.with_name(path.name + ".tmp")
+    encoding = "utf-8-sig" if has_bom else "utf-8"
+    with open(tmp, "w", encoding=encoding, newline="") as fh:
+        fh.write(nl.join(lines))
+    os.replace(tmp, path)
+    if os.name == "posix":
+        os.chmod(path, 0o600)
+    return sorted(changed)
+
+
+def resolve_host_path(raw: str, repo_root: Path = REPO_ROOT) -> Path:
+    """Resolve a host path from `.env.config` cleanly on Windows or POSIX."""
+    expanded = os.path.expandvars(raw.strip())
+    path = Path(expanded)
+    if not path.is_absolute():
+        path = repo_root / path
+    return Path(os.path.normpath(str(path)))
+
+
+def run_cmd(
+    cmd: Sequence[str],
+    *,
+    cwd: Path = REPO_ROOT,
+    capture: bool = False,
+    check: bool = True,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Run a command with explicit error reporting."""
+    proc = subprocess.run(
+        list(cmd),
+        cwd=str(cwd),
+        capture_output=capture,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+    )
+    if check and proc.returncode != 0:
+        detail = ""
+        if capture:
+            snippet = (proc.stderr or proc.stdout or "").strip()
+            if snippet:
+                detail = f": {snippet}"
+        raise BootstrapError(f"Command failed (exit {proc.returncode}): {' '.join(cmd)}{detail}")
+    return proc
+
+
+def find_bash_with_docker() -> str | None:
+    """Return a bash executable that has `docker` on PATH (avoids WSL stub on Windows)."""
+    candidates: list[str] = []
+    which_bash = shutil.which("bash")
+    if which_bash:
+        candidates.append(which_bash)
+    if sys.platform == "win32":
+        for p in (
+            r"C:\Program Files\Git\bin\bash.exe",
+            r"C:\Program Files\Git\usr\bin\bash.exe",
+        ):
+            if os.path.isfile(p) and p not in candidates:
+                candidates.append(p)
+    for bash_exe in candidates:
+        if sys.platform == "win32" and bash_exe.lower().endswith(r"\system32\bash.exe"):
+            continue
+        try:
+            res = subprocess.run(
+                [bash_exe, "-c", "command -v docker >/dev/null 2>&1"],
+                capture_output=True,
+                timeout=5,
+            )
+            if res.returncode == 0:
+                return bash_exe
+        except OSError:
+            continue
+    return None
+
+
+def _install_hints() -> list[str]:
+    system = platform.system()
+    if system == "Windows":
+        return [
+            "Windows install hints:",
+            "  Docker Desktop : winget install Docker.DockerDesktop  (or choco install docker-desktop)",
+            "  Git + Git Bash : winget install Git.Git               (or choco install git)",
+            "  Python 3       : winget install Python.Python.3.12    (or choco install python)",
+            "  Make (optional): winget install GnuWin32.Make         (or use scripts\\apply.cmd)",
+        ]
+    if system == "Darwin":
+        return [
+            "macOS install hints:",
+            "  Docker Desktop : brew install --cask docker",
+            "  Python 3 / Make: brew install python make bash",
+        ]
+    return [
+        "Linux install hints:",
+        "  Docker Engine  : https://docs.docker.com/engine/install/ (or distro docker.io + docker-compose-v2)",
+        "  Python 3 / Make: sudo apt-get install -y python3 make curl  (or dnf/pacman equivalent)",
+    ]
+
+
+def cmd_doctor(repo_root: Path = REPO_ROOT, *, quiet_ok: bool = False) -> int:
+    """Check required host CLIs, Docker daemon, env files, and `proxy` network."""
+    if not quiet_ok:
+        print(f"==> Doctor ({platform.system()} {platform.release()}, repo={repo_root})")
+
+    hard_fail = False
+
+    def check_line(label: str, ok: bool, detail: str, *, required: bool = True) -> None:
+        nonlocal hard_fail
+        status = "OK" if ok else ("MISSING" if required else "WARN")
+        if not ok and required:
+            hard_fail = True
+        if not quiet_ok or not ok:
+            print(f"    [{status:7}] {label}: {detail}")
+
+    py_ok = sys.version_info >= (3, 10)
+    check_line("python", py_ok, platform.python_version())
+
+    docker_bin = shutil.which("docker")
+    check_line("docker", bool(docker_bin), docker_bin or "not on PATH")
+
+    compose_ok = False
+    daemon_ok = False
+    if docker_bin:
+        c_res = run_cmd(["docker", "compose", "version"], capture=True, check=False)
+        compose_ok = c_res.returncode == 0
+        compose_detail = (c_res.stdout or c_res.stderr).strip().splitlines()[0] if compose_ok else "plugin missing"
+        check_line("docker compose", compose_ok, compose_detail)
+
+        d_res = run_cmd(["docker", "info"], capture=True, check=False)
+        daemon_ok = d_res.returncode == 0
+        check_line("docker daemon", daemon_ok, "reachable" if daemon_ok else "not running / unreachable")
+    else:
+        check_line("docker compose", False, "skipped (docker missing)")
+        check_line("docker daemon", False, "skipped (docker missing)")
+
+    bash_exe = find_bash_with_docker()
+    check_line(
+        "bash (with docker)",
+        bool(bash_exe),
+        bash_exe or "missing (needed for `make check`/`tunnel-up`; Python fallback works in `apply`)",
+        required=False,
+    )
+
+    make_bin = shutil.which("make")
+    check_line(
+        "make",
+        bool(make_bin),
+        make_bin or "not on PATH (use scripts\\apply.cmd or python scripts/bootstrap.py)",
+        required=False,
+    )
+
+    if sys.platform == "win32":
+        ps_bin = shutil.which("powershell") or shutil.which("pwsh")
+        check_line("powershell", bool(ps_bin), ps_bin or "not on PATH", required=False)
+
+    if not quiet_ok:
+        cfg_exists = (repo_root / ".env.config").is_file()
+        sec_exists = (repo_root / ".env.secrets").is_file()
+        check_line(".env.config", cfg_exists, "present" if cfg_exists else "copy from .env.config.example", required=False)
+        check_line(".env.secrets", sec_exists, "present" if sec_exists else "copy from .env.secrets.example", required=False)
+        if daemon_ok:
+            net_res = run_cmd(["docker", "network", "inspect", "proxy"], capture=True, check=False)
+            check_line(
+                "network `proxy`",
+                net_res.returncode == 0,
+                "present" if net_res.returncode == 0 else "missing (created by `bootstrap` / `apply`)",
+                required=False,
+            )
+
+    if hard_fail:
+        print("")
+        for line in _install_hints():
+            print(line)
+        raise BootstrapError("Doctor failed: required tools or Docker daemon are unavailable.")
+    if not quiet_ok:
+        print("==> Doctor passed")
+    return 0
+
+
+def cmd_init_secrets(
+    *,
+    repo_root: Path = REPO_ROOT,
+    dry_run: bool = False,
+    from_example: bool = False,
+) -> int:
+    """Generate secure random internal API keys and UI passwords for placeholders."""
+    secrets_path = repo_root / ".env.secrets"
+    example_path = repo_root / ".env.secrets.example"
+
+    if not secrets_path.is_file():
+        if from_example and example_path.is_file():
+            if dry_run:
+                print(f"[plan] Would copy {example_path.name} -> {secrets_path.name}")
+                current: dict[str, str] = parse_env_file(example_path)
+            else:
+                shutil.copyfile(example_path, secrets_path)
+                if os.name == "posix":
+                    os.chmod(secrets_path, 0o600)
+                print(f"Created {secrets_path.name} from {example_path.name}")
+                current = parse_env_file(secrets_path)
+        else:
+            raise BootstrapError(
+                f"Missing {secrets_path}. Copy .env.secrets.example to .env.secrets first (or pass --from-example)."
+            )
+    else:
+        current = parse_env_file(secrets_path)
+
+    planned: dict[str, str] = {}
+    for var in INTERNAL_API_KEY_VARS:
+        if is_placeholder(current.get(var)):
+            planned[var] = secrets.token_hex(16)
+
+    for user_var, pass_var in INTERNAL_AUTH_PAIRS:
+        if is_placeholder(current.get(user_var)):
+            planned[user_var] = "admin"
+        if is_placeholder(current.get(pass_var)):
+            planned[pass_var] = secrets.token_urlsafe(24)
+
+    print("==> init-secrets (values are never printed)")
+    for var in INTERNAL_API_KEY_VARS + tuple(k for pair in INTERNAL_AUTH_PAIRS for k in pair):
+        action = "GENERATE" if var in planned else "keep"
+        print(f"    [{action:8}] {var}")
+
+    if not planned:
+        print("==> All internal API keys and service logins are already populated")
+        return 0
+
+    if dry_run:
+        print(f"[plan] Would write {len(planned)} generated key(s) into {secrets_path.name}")
+        return 0
+
+    updated = update_env_keys(secrets_path, planned)
+    print(f"==> Wrote {len(updated)} key(s) to {secrets_path.name} (values hidden)")
+    if "QBITTORRENT_PASSWORD" in updated:
+        print(
+            "NOTE: QBITTORRENT_PASSWORD was generated in .env.secrets; until `qbit-apply` is implemented,\n"
+            "      sync the qBittorrent WebUI password manually or set QBITTORRENT_PASSWORD to match."
+        )
+    return 0
+
+
+def validate_env_python(repo_root: Path = REPO_ROOT) -> None:
+    """Validate `.env.config` and `.env.secrets` without echoing any secret values."""
+    cfg_path = repo_root / ".env.config"
+    sec_path = repo_root / ".env.secrets"
+    cfg = parse_env_file(cfg_path)
+    sec = parse_env_file(sec_path)
+
+    missing_cfg = [k for k in REQUIRED_CONFIG_KEYS if is_placeholder(cfg.get(k))]
+    if missing_cfg:
+        raise BootstrapError(f"Missing or placeholder keys in .env.config: {', '.join(missing_cfg)}")
+
+    protocol = cfg["VPN_PROTOCOL"].strip().lower()
+    if protocol == "wireguard":
+        vpn_keys = ("WIREGUARD_PRIVATE_KEY", "WIREGUARD_ADDRESSES", "WIREGUARD_PRESHARED_KEY")
+    elif protocol == "openvpn":
+        vpn_keys = ("OPENVPN_USER", "OPENVPN_PASSWORD")
+    else:
+        raise BootstrapError(f"Unsupported VPN_PROTOCOL='{protocol}' in .env.config (expected wireguard or openvpn)")
+
+    missing_sec: list[str] = []
+    placeholder_sec: list[str] = []
+    for k in vpn_keys + REQUIRED_SECRET_KEYS:
+        val = sec.get(k)
+        if val is None or not val.strip():
+            missing_sec.append(k)
+        elif is_placeholder(val):
+            placeholder_sec.append(k)
+
+    if missing_sec or placeholder_sec:
+        parts: list[str] = []
+        if missing_sec:
+            parts.append(f"missing: {', '.join(missing_sec)}")
+        if placeholder_sec:
+            parts.append(
+                f"placeholder: {', '.join(placeholder_sec)} (run 'make init-secrets' for internal keys/passwords)"
+            )
+        raise BootstrapError("Environment check FAILED for .env.secrets — " + "; ".join(parts))
+
+    if not is_placeholder(cfg.get("CLOUDFLARE_TUNNEL_TOKEN")):
+        raise BootstrapError("CLOUDFLARE_TUNNEL_TOKEN has a value in .env.config — move it to .env.secrets")
+
+    token = sec.get("CLOUDFLARE_TUNNEL_TOKEN", "")
+    if not token.strip() or is_placeholder(token):
+        raise BootstrapError(
+            "CLOUDFLARE_TUNNEL_TOKEN is missing/placeholder in .env.secrets (set real token or pass --skip-check --no-tunnel)"
+        )
+
+    proc = run_cmd(
+        [*COMPOSE_ENV_ARGS, "--profile", "advanced", "config", "-q"],
+        cwd=repo_root,
+        capture=True,
+        check=False,
+    )
+    if proc.returncode != 0 or "variable is not set" in (proc.stderr or ""):
+        raise BootstrapError(f"docker compose config interpolation failed: {(proc.stderr or proc.stdout).strip()}")
+
+
+def step_env_check(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
+    """Run env validation (read-only even in dry-run)."""
+    prefix = "[plan/check]" if dry_run else "==>"
+    print(f"{prefix} Validating environment files and compose interpolation")
+    bash_exe = find_bash_with_docker()
+    if bash_exe and (repo_root / "scripts" / "env-check.sh").is_file():
+        run_cmd([bash_exe, "scripts/env-check.sh"], cwd=repo_root)
+    else:
+        validate_env_python(repo_root)
+        print("    Environment checks completed successfully")
+
+
+def _extract_yaml_auth_apikey(yaml_text: str) -> str | None:
+    """Extract `auth.apikey` from Bazarr `config.yaml` without PyYAML."""
+    in_auth = False
+    for line in yaml_text.splitlines():
+        if re.match(r"^[A-Za-z0-9_]+\s*:", line):
+            in_auth = line.lstrip().startswith("auth:")
+            continue
+        if in_auth:
+            match = re.match(r"^\s{2}apikey\s*:\s*(.*)$", line)
+            if match:
+                val = match.group(1).strip()
+                if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+                    val = val[1:-1]
+                return val
+    return None
+
+
+def _inject_yaml_auth_apikey(yaml_text: str, apikey: str) -> str:
+    """Insert or replace `auth.apikey` in Bazarr `config.yaml`."""
+    lines = yaml_text.splitlines()
+    out: list[str] = []
+    in_auth = False
+    saw_auth = False
+    wrote_key = False
+    for line in lines:
+        if re.match(r"^[A-Za-z0-9_]+\s*:", line):
+            if in_auth and not wrote_key:
+                out.append(f"  apikey: {apikey}")
+                wrote_key = True
+            in_auth = line.lstrip().startswith("auth:")
+            if in_auth:
+                saw_auth = True
+            out.append(line)
+            continue
+        if in_auth and re.match(r"^\s{2}apikey\s*:", line):
+            out.append(f"  apikey: {apikey}")
+            wrote_key = True
+            continue
+        out.append(line)
+
+    if in_auth and not wrote_key:
+        out.append(f"  apikey: {apikey}")
+        wrote_key = True
+    if not saw_auth:
+        if out and out[-1].strip():
+            out.append("")
+        out.extend(["auth:", f"  apikey: {apikey}"])
+    return "\n".join(out) + "\n"
+
+
+def ensure_api_keys_seeded(
+    config_root: Path,
+    secrets_env: dict[str, str],
+    *,
+    dry_run: bool = False,
+) -> None:
+    """Seed missing API keys into Servarr `config.xml` and Bazarr `config.yaml`, or fail on drift."""
+    for svc, secret_var in SERVARR_SERVICES.items():
+        desired = secrets_env.get(secret_var, "").strip()
+        if is_placeholder(desired):
+            raise BootstrapError(f"{secret_var} is missing or placeholder in .env.secrets")
+        xml_path = config_root / svc / "config.xml"
+        if not xml_path.is_file():
+            if dry_run:
+                print(f"    [plan] Would seed {xml_path} with {secret_var}")
+                continue
+            xml_path.parent.mkdir(parents=True, exist_ok=True)
+            root = ET.Element("Config")
+            api_el = ET.SubElement(root, "ApiKey")
+            api_el.text = desired
+            ET.indent(root, space="  ")
+            xml_bytes = ET.tostring(root, encoding="utf-8", xml_declaration=False) + b"\n"
+            tmp = xml_path.with_name("config.xml.tmp")
+            tmp.write_bytes(xml_bytes)
+            os.replace(tmp, xml_path)
+            print(f"    [seed] {svc}/config.xml initialized with {secret_var}")
+            continue
+
+        try:
+            tree = ET.parse(xml_path)
+        except ET.ParseError as exc:
+            raise BootstrapError(f"Failed to parse {xml_path}: {exc}") from exc
+        root = tree.getroot()
+        api_el = root.find("ApiKey")
+        existing = (api_el.text or "").strip() if api_el is not None else ""
+        if not existing:
+            if dry_run:
+                print(f"    [plan] Would populate missing <ApiKey> in {xml_path} from {secret_var}")
+                continue
+            if api_el is None:
+                api_el = ET.SubElement(root, "ApiKey")
+            api_el.text = desired
+            ET.indent(root, space="  ")
+            tmp = xml_path.with_name("config.xml.tmp")
+            tmp.write_bytes(ET.tostring(root, encoding="utf-8") + b"\n")
+            os.replace(tmp, xml_path)
+            print(f"    [seed] Added missing <ApiKey> to {svc}/config.xml")
+        elif existing != desired:
+            raise BootstrapError(
+                f"API key mismatch for {svc}: {xml_path} <ApiKey> does not match {secret_var} in .env.secrets (values hidden)."
+            )
+        else:
+            print(f"    [ok]   {svc}/config.xml ApiKey matches {secret_var}")
+
+    bazarr_desired = secrets_env.get("BAZARR_API_KEY", "").strip()
+    if is_placeholder(bazarr_desired):
+        raise BootstrapError("BAZARR_API_KEY is missing or placeholder in .env.secrets")
+    bazarr_yaml = config_root / "bazarr" / "config" / "config.yaml"
+    if not bazarr_yaml.is_file():
+        if dry_run:
+            print(f"    [plan] Would seed {bazarr_yaml} with BAZARR_API_KEY")
+        else:
+            bazarr_yaml.parent.mkdir(parents=True, exist_ok=True)
+            tmp = bazarr_yaml.with_name("config.yaml.tmp")
+            tmp.write_text(f"auth:\n  apikey: {bazarr_desired}\n", encoding="utf-8")
+            os.replace(tmp, bazarr_yaml)
+            print("    [seed] bazarr/config/config.yaml initialized with BAZARR_API_KEY")
+    else:
+        yaml_text = bazarr_yaml.read_text(encoding="utf-8-sig")
+        existing = (_extract_yaml_auth_apikey(yaml_text) or "").strip()
+        if not existing:
+            if dry_run:
+                print(f"    [plan] Would populate missing auth.apikey in {bazarr_yaml}")
+            else:
+                tmp = bazarr_yaml.with_name("config.yaml.tmp")
+                tmp.write_text(_inject_yaml_auth_apikey(yaml_text, bazarr_desired), encoding="utf-8")
+                os.replace(tmp, bazarr_yaml)
+                print("    [seed] Added missing auth.apikey to bazarr/config/config.yaml")
+        elif existing != bazarr_desired:
+            raise BootstrapError(
+                f"API key mismatch for bazarr: {bazarr_yaml} auth.apikey does not match BAZARR_API_KEY in .env.secrets (values hidden)."
+            )
+        else:
+            print("    [ok]   bazarr/config/config.yaml auth.apikey matches BAZARR_API_KEY")
+
+
+def step_prereqs(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
+    """Ensure Docker network `proxy`, host directories, and seeded API keys."""
+    print("==> Checking prerequisites (network, directories, API key seeds)")
+    cfg = parse_env_file(repo_root / ".env.config")
+    sec = parse_env_file(repo_root / ".env.secrets")
+
+    config_root = resolve_host_path(cfg["CONFIG_ROOT"], repo_root)
+    media_root = resolve_host_path(cfg["MEDIA_ROOT"], repo_root)
+    transcode_root = Path(os.path.normpath(str(config_root / ".." / "transcode")))
+
+    # 1. External Docker network `proxy`
+    net_res = run_cmd(["docker", "network", "inspect", "proxy"], capture=True, check=False)
+    if net_res.returncode == 0:
+        print("    [ok]   Docker network `proxy` exists")
+    elif dry_run:
+        print("    [plan] Would create Docker network `proxy`")
+    else:
+        run_cmd(["docker", "network", "create", "proxy"])
+        print("    [new]  Created Docker network `proxy`")
+
+    # 2. Host directories
+    dirs_to_ensure: list[Path] = [config_root, *(config_root / sub for sub in CONFIG_SUBDIRS), transcode_root]
+    dirs_to_ensure.extend([media_root, *(media_root / sub for sub in MEDIA_SUBDIRS)])
+
+    missing_dirs = [d for d in dirs_to_ensure if not d.exists()]
+    if not missing_dirs:
+        print(f"    [ok]   All {len(dirs_to_ensure)} config/transcode/media directories exist")
+    elif dry_run:
+        for d in missing_dirs:
+            print(f"    [plan] Would create directory {d}")
+    else:
+        for d in missing_dirs:
+            d.mkdir(parents=True, exist_ok=True)
+        print(f"    [new]  Created {len(missing_dirs)} directory(ies)")
+
+    if os.name == "posix" and not dry_run:
+        try:
+            puid = int(cfg["PUID"])
+            pgid = int(cfg["PGID"])
+            maintainerr_dir = config_root / "maintainerr"
+            if maintainerr_dir.exists() and os.geteuid() == 0:
+                os.chown(maintainerr_dir, puid, pgid)
+        except (ValueError, PermissionError, AttributeError):
+            pass
+
+    # 3. API keys
+    ensure_api_keys_seeded(config_root, sec, dry_run=dry_run)
+
+
+def step_up(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
+    """Start core services with both `.env.config` and `.env.secrets` for interpolation."""
+    cmd = [*COMPOSE_ENV_ARGS, "up", "-d"]
+    print(f"==> Starting core stack (`{' '.join(cmd)}`)")
+    if dry_run:
+        print(f"    [plan] Would run: {' '.join(cmd)}")
+        return
+    run_cmd(cmd, cwd=repo_root)
+
+
+def _container_state(name: str) -> tuple[str, str]:
+    proc = run_cmd(
+        [
+            "docker",
+            "inspect",
+            "-f",
+            "{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}",
+            name,
+        ],
+        capture=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return ("missing", "")
+    parts = proc.stdout.strip().split("|", 1)
+    return (parts[0], parts[1] if len(parts) > 1 else "")
+
+
+def _probe_http(url: str, ok_codes: tuple[int, ...], timeout_s: float = 2.0) -> bool:
+    try:
+        with urllib.request.urlopen(url, timeout=timeout_s) as resp:
+            return resp.status in ok_codes
+    except urllib.error.HTTPError as exc:
+        return exc.code in ok_codes
+    except Exception:
+        return False
+
+
+def wait_for_services(
+    *,
+    services: Iterable[str] = CORE_SERVICES,
+    endpoints: Sequence[tuple[str, str, tuple[int, ...]]] = READINESS_ENDPOINTS,
+    timeout_s: int = 180,
+    poll_s: float = 3.0,
+) -> None:
+    """Wait until target containers are running/healthy and HTTP endpoints respond."""
+    deadline = time.monotonic() + timeout_s
+    svc_list = tuple(services)
+    ep_map = {name: (url, codes) for name, url, codes in endpoints}
+    last_pending: list[str] = []
+
+    while time.monotonic() < deadline:
+        pending: list[str] = []
+        for svc in svc_list:
+            status, health = _container_state(svc)
+            if status != "running":
+                pending.append(f"{svc}(status={status})")
+                continue
+            if health and health != "healthy":
+                pending.append(f"{svc}(health={health})")
+                continue
+            if svc in ep_map:
+                url, codes = ep_map[svc]
+                if not _probe_http(url, codes):
+                    pending.append(f"{svc}(http-wait)")
+        if not pending:
+            print(f"    [ok]   All {len(svc_list)} core service(s) running and ready")
+            return
+        last_pending = pending
+        time.sleep(poll_s)
+
+    raise BootstrapError(
+        f"Timed out after {timeout_s}s waiting for services: {', '.join(last_pending)}. "
+        "Inspect logs with `docker logs <container> --tail 50`."
+    )
+
+
+def step_wait_healthy(*, dry_run: bool = False, timeout_s: int = 180) -> None:
+    """Wait for core services to become healthy and accept HTTP requests."""
+    print("==> Waiting for core services to report healthy/ready")
+    if dry_run:
+        print(f"    [plan] Would wait up to {timeout_s}s for {len(CORE_SERVICES)} core services")
+        return
+    wait_for_services(timeout_s=timeout_s)
+
+
+def step_buildarr_apply(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
+    """Run Buildarr one-shot config applier (Prowlarr, Radarr, Sonarr)."""
+    print("==> Applying Buildarr config (Prowlarr, Radarr, Sonarr)")
+    cmd = [*COMPOSE_ENV_ARGS, "--profile", "advanced", "run", "--rm", "buildarr"]
+    if dry_run:
+        print(f"    [plan] Would run: {' '.join(cmd)}")
+        return
+    run_cmd(cmd, cwd=repo_root)
+
+
+def step_bazarr_apply(
+    repo_root: Path = REPO_ROOT,
+    *,
+    dry_run: bool = False,
+    restart: bool = True,
+) -> None:
+    """Apply Bazarr settings and optionally restart Bazarr once."""
+    print("==> Applying Bazarr config")
+    py_applier = repo_root / "scripts" / "bazarr-apply.py"
+    ps_applier = repo_root / "scripts" / "bazarr-apply.ps1"
+    ps_exe = shutil.which("powershell") or shutil.which("pwsh")
+
+    if py_applier.is_file():
+        cmd = [sys.executable, str(py_applier)]
+    elif sys.platform == "win32" and ps_applier.is_file() and ps_exe:
+        cmd = [ps_exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps_applier)]
+    else:
+        cmd = [*COMPOSE_ENV_ARGS, "--profile", "advanced", "run", "--rm", "bazarr-config"]
+
+    if dry_run:
+        print(f"    [plan] Would run: {' '.join(cmd)}")
+        if restart:
+            print("    [plan] Would restart `bazarr` and wait for ping")
+        return
+
+    run_cmd(cmd, cwd=repo_root)
+    if restart:
+        print("    Restarting `bazarr` so updated settings reload...")
+        run_cmd([*COMPOSE_ENV_ARGS, "restart", "bazarr"], cwd=repo_root)
+        wait_for_services(
+            services=("bazarr",),
+            endpoints=(("bazarr", "http://localhost:6767/api/system/ping", (200,)),),
+            timeout_s=60,
+            poll_s=2.0,
+        )
+
+
+def _overseerr_http(url: str, api_key: str, *, method: str = "GET", payload: dict | None = None) -> dict:
+    headers = {"X-Api-Key": api_key, "Accept": "application/json"}
+    data: bytes | None = None
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            body = resp.read().decode("utf-8")
+            return json.loads(body) if body else {}
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")
+        raise BootstrapError(f"Overseerr {method} {url} failed (HTTP {exc.code}): {err_body}") from exc
+
+
+def step_overseerr_apply(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
+    """Apply Overseerr default user policy when initialized (cross-platform)."""
+    print("==> Applying Overseerr default user policy")
+    py_applier = repo_root / "scripts" / "overseerr-apply.py"
+    if py_applier.is_file():
+        cmd = [sys.executable, str(py_applier)] + (["--dry-run"] if dry_run else [])
+        run_cmd(cmd, cwd=repo_root)
+        return
+
+    cfg = parse_env_file(repo_root / ".env.config")
+    config_root = resolve_host_path(cfg["CONFIG_ROOT"], repo_root)
+    settings_file = config_root / "overseerr" / "settings.json"
+    if not settings_file.is_file():
+        print("    [skip] overseerr-apply: config/overseerr/settings.json not found yet")
+        return
+
+    settings = json.loads(settings_file.read_text(encoding="utf-8"))
+    if not (settings.get("public") or {}).get("initialized"):
+        print("    [skip] overseerr-apply: Overseerr setup wizard not yet completed (`initialized: false`)")
+        return
+
+    api_key = (settings.get("main") or {}).get("apiKey", "")
+    if not api_key:
+        raise BootstrapError("Overseerr settings.json is initialized but missing main.apiKey")
+
+    app_host = cfg.get("PUBLIC_OVERSEERR_HOST", "overseerr.cooperstation.stream").strip()
+    desired = {
+        "defaultPermissions": 288,
+        "globalMovieLimit": {"limit": 10, "days": 7},
+        "globalSeriesLimit": {"limit": 5, "days": 7},
+        "applicationUrl": f"https://{app_host}",
+    }
+
+    base_url = "http://localhost:5055"
+    if dry_run and not _probe_http(f"{base_url}/api/v1/status", (200,)):
+        print("    [plan] Would verify/apply Overseerr default policy via POST /api/v1/settings/main")
+        return
+
+    current = _overseerr_http(f"{base_url}/api/v1/settings/main", api_key)
+    diffs = {k: (current.get(k), v) for k, v in desired.items() if current.get(k) != v}
+    if not diffs:
+        print("    [ok]   Overseerr default policy already matches")
+        return
+
+    for k, (before, after) in diffs.items():
+        print(f"    diff {k}: {before} -> {after}")
+    if dry_run:
+        print("    [plan] Would POST updated main settings to Overseerr")
+        return
+
+    body = {k: v for k, v in current.items() if k != "apiKey"}
+    body.update(desired)
+    _overseerr_http(f"{base_url}/api/v1/settings/main", api_key, method="POST", payload=body)
+
+    after = _overseerr_http(f"{base_url}/api/v1/settings/main", api_key)
+    for k, v in desired.items():
+        if after.get(k) != v:
+            raise BootstrapError(f"Overseerr read-back mismatch on `{k}`")
+    print("    [ok]   Overseerr default policy applied and verified")
+
+
+def step_optional_applier(
+    name: str,
+    repo_root: Path = REPO_ROOT,
+    *,
+    dry_run: bool = False,
+    skip_note: str,
+) -> None:
+    """Invoke `<name>.py` or `<name>.ps1` if present, else skip gracefully."""
+    print(f"==> Running {name}")
+    py_script = repo_root / "scripts" / f"{name}.py"
+    ps_script = repo_root / "scripts" / f"{name}.ps1"
+    ps_exe = shutil.which("powershell") or shutil.which("pwsh")
+
+    if py_script.is_file():
+        cmd = [sys.executable, str(py_script)] + (["--dry-run"] if dry_run else [])
+        if dry_run:
+            print(f"    [plan] Would run: {' '.join(cmd)}")
+        else:
+            run_cmd(cmd, cwd=repo_root)
+        return
+
+    if sys.platform == "win32" and ps_script.is_file() and ps_exe:
+        cmd = [ps_exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps_script)]
+        if dry_run:
+            print(f"    [plan] Would run: {' '.join(cmd)}")
+        else:
+            run_cmd(cmd, cwd=repo_root)
+        return
+
+    print(f"    [skip] {name}: not implemented yet ({skip_note})")
+
+
+def step_tunnel_up(
+    repo_root: Path = REPO_ROOT,
+    *,
+    dry_run: bool = False,
+    no_tunnel: bool = False,
+) -> None:
+    """Start `site` and verify/start `cloudflared` when `CLOUDFLARE_TUNNEL_TOKEN` is set."""
+    print("==> Converging public edge (`site` + `cloudflared`)")
+    if no_tunnel:
+        print("    [skip] tunnel-up (--no-tunnel)")
+        return
+
+    sec = parse_env_file(repo_root / ".env.secrets")
+    token = sec.get("CLOUDFLARE_TUNNEL_TOKEN", "")
+    if is_placeholder(token):
+        print("    [skip] tunnel-up (CLOUDFLARE_TUNNEL_TOKEN missing or placeholder)")
+        return
+
+    img_res = run_cmd(["docker", "image", "inspect", "cooper-station-site:latest"], capture=True, check=False)
+    needs_build = img_res.returncode != 0
+    if dry_run:
+        if needs_build:
+            print("    [plan] Would build `site` image (`cooper-station-site:latest` missing)")
+        print("    [plan] Would ensure `site` is running and execute `scripts/tunnel-up.sh`")
+        return
+
+    if needs_build:
+        run_cmd([*COMPOSE_ENV_ARGS, "--profile", "advanced", "build", "site"], cwd=repo_root)
+    run_cmd([*COMPOSE_ENV_ARGS, "--profile", "advanced", "up", "-d", "--no-deps", "site"], cwd=repo_root)
+
+    bash_exe = find_bash_with_docker()
+    if bash_exe and (repo_root / "scripts" / "tunnel-up.sh").is_file():
+        run_cmd([bash_exe, "scripts/tunnel-up.sh"], cwd=repo_root)
+        return
+
+    run_cmd([*COMPOSE_ENV_ARGS, "--profile", "advanced", "up", "-d", "--no-deps", "cloudflared"], cwd=repo_root)
+    _verify_tunnel_python()
+
+
+def _verify_tunnel_python(container: str = "cloudflared", wait_s: int = 20) -> None:
+    """Cross-platform equivalent of `scripts/verify-tunnel-env.sh`."""
+    status, _ = _container_state(container)
+    if status != "running":
+        raise BootstrapError(f"{container} container is '{status}', not running")
+
+    env_res = run_cmd(
+        ["docker", "inspect", "-f", "{{range .Config.Env}}{{println .}}{{end}}", container],
+        capture=True,
+    )
+    token_len = 0
+    for line in env_res.stdout.splitlines():
+        if line.startswith("TUNNEL_TOKEN="):
+            token_len = len(line.split("=", 1)[1].strip())
+            break
+    if token_len < 100:
+        raise BootstrapError(
+            f"TUNNEL_TOKEN in {container} is empty/too short (length {token_len}, expected >= 100)"
+        )
+
+    started = run_cmd(
+        ["docker", "inspect", "-f", "{{.State.StartedAt}}", container],
+        capture=True,
+    ).stdout.strip()
+    deadline = time.monotonic() + wait_s
+    while True:
+        logs = run_cmd(["docker", "logs", "--since", started, container], capture=True, check=False)
+        combined = (logs.stdout or "") + (logs.stderr or "")
+        conns = combined.count("Registered tunnel connection")
+        if conns > 0:
+            print(f"    [ok]   tunnel OK: {container} running, TUNNEL_TOKEN length {token_len}, {conns} connection(s) registered")
+            return
+        if time.monotonic() >= deadline:
+            raise BootstrapError(
+                f"No 'Registered tunnel connection' in {container} logs since {started} (token length {token_len})."
+            )
+        time.sleep(2)
+
+
+def _selected_steps(only: Sequence[str], skip: Sequence[str]) -> list[str]:
+    valid = set(APPLY_STEPS)
+    only_list = [s.strip() for item in only for s in item.split(",") if s.strip()]
+    skip_set = {s.strip() for item in skip for s in item.split(",") if s.strip()}
+    unknown = (set(only_list) | skip_set) - valid
+    if unknown:
+        raise BootstrapError(f"Unknown step(s): {', '.join(sorted(unknown))}. Valid: {', '.join(APPLY_STEPS)}")
+    base = [s for s in APPLY_STEPS if s in only_list] if only_list else list(APPLY_STEPS)
+    return [s for s in base if s not in skip_set]
+
+
+def cmd_bootstrap(*, repo_root: Path = REPO_ROOT, dry_run: bool = False, skip_check: bool = False, timeout_s: int = 180) -> int:
+    """Run fresh-host prerequisites, seed API keys, bring up core stack, and wait healthy."""
+    cmd_doctor(repo_root, quiet_ok=True)
+    if not skip_check:
+        step_env_check(repo_root, dry_run=dry_run)
+    step_prereqs(repo_root, dry_run=dry_run)
+    step_up(repo_root, dry_run=dry_run)
+    step_wait_healthy(dry_run=dry_run, timeout_s=timeout_s)
+    print("==> Bootstrap complete" + (" (dry-run)" if dry_run else ""))
+    return 0
+
+
+def cmd_apply(
+    *,
+    repo_root: Path = REPO_ROOT,
+    dry_run: bool = False,
+    skip_check: bool = False,
+    no_tunnel: bool = False,
+    no_restart: bool = False,
+    only: Sequence[str] = (),
+    skip: Sequence[str] = (),
+    timeout_s: int = 180,
+) -> int:
+    """Run the full idempotent stack convergence pipeline."""
+    cmd_doctor(repo_root, quiet_ok=True)
+    steps = _selected_steps(only, skip)
+    if skip_check and "env-check" in steps:
+        steps.remove("env-check")
+
+    print("==> Cooper Station apply" + (" (DRY RUN)" if dry_run else ""))
+    print(f"    Steps: {', '.join(steps)}")
+
+    for step in steps:
+        if step == "env-check":
+            step_env_check(repo_root, dry_run=dry_run)
+        elif step == "prereqs":
+            step_prereqs(repo_root, dry_run=dry_run)
+        elif step == "up":
+            step_up(repo_root, dry_run=dry_run)
+        elif step == "wait-healthy":
+            step_wait_healthy(dry_run=dry_run, timeout_s=timeout_s)
+        elif step == "buildarr-apply":
+            step_buildarr_apply(repo_root, dry_run=dry_run)
+        elif step == "bazarr-apply":
+            step_bazarr_apply(repo_root, dry_run=dry_run, restart=not no_restart)
+        elif step == "qbit-apply":
+            step_optional_applier(
+                "qbit-apply",
+                repo_root,
+                dry_run=dry_run,
+                skip_note="90-bind-tun0.sh runs on container start",
+            )
+        elif step == "overseerr-apply":
+            step_overseerr_apply(repo_root, dry_run=dry_run)
+        elif step == "maintainerr-apply":
+            step_optional_applier(
+                "maintainerr-apply",
+                repo_root,
+                dry_run=dry_run,
+                skip_note="UI-managed until Maintainerr config-as-code lands",
+            )
+        elif step == "plex-apply":
+            step_optional_applier(
+                "plex-apply",
+                repo_root,
+                dry_run=dry_run,
+                skip_note="UI-managed until Plex config-as-code lands",
+            )
+        elif step == "tunnel-up":
+            step_tunnel_up(repo_root, dry_run=dry_run, no_tunnel=no_tunnel)
+
+    print("==> Apply complete" + (" (dry-run)" if dry_run else ""))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="bootstrap.py",
+        description="Cross-platform bootstrap, secret initialization, doctor, and apply entrypoint.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("doctor", help="Check required host CLIs, Docker daemon, and env files.")
+
+    p_init = sub.add_parser("init-secrets", help="Generate missing/placeholder internal API keys and UI logins.")
+    p_init.add_argument("--dry-run", "--plan", action="store_true", dest="dry_run", help="Show planned changes without writing.")
+    p_init.add_argument("--from-example", action="store_true", help="Copy .env.secrets.example to .env.secrets if missing.")
+
+    p_boot = sub.add_parser("bootstrap", help="Create network/dirs, seed API keys, start core stack, wait healthy.")
+    p_boot.add_argument("--dry-run", "--plan", action="store_true", dest="dry_run", help="Preview actions without mutating state.")
+    p_boot.add_argument("--skip-check", action="store_true", help="Skip env-check preflight.")
+    p_boot.add_argument("--timeout", type=int, default=180, help="Health wait timeout in seconds (default: 180).")
+
+    p_apply = sub.add_parser("apply", help="Full orchestrated stack convergence (prereqs -> up -> appliers -> tunnel).")
+    p_apply.add_argument("--dry-run", "--plan", action="store_true", dest="dry_run", help="Preview actions without mutating state.")
+    p_apply.add_argument("--skip-check", action="store_true", help="Skip env-check preflight.")
+    p_apply.add_argument("--no-tunnel", action="store_true", help="Skip `site` + `cloudflared` tunnel convergence.")
+    p_apply.add_argument("--no-restart", action="store_true", help="Do not restart Bazarr after bazarr-apply.")
+    p_apply.add_argument("--only", action="append", default=[], help=f"Run only comma-separated step(s) from: {', '.join(APPLY_STEPS)}")
+    p_apply.add_argument("--skip", action="append", default=[], help="Skip comma-separated step(s).")
+    p_apply.add_argument("--timeout", type=int, default=180, help="Health wait timeout in seconds (default: 180).")
+
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        if args.command == "doctor":
+            return cmd_doctor(REPO_ROOT)
+        if args.command == "init-secrets":
+            return cmd_init_secrets(repo_root=REPO_ROOT, dry_run=args.dry_run, from_example=args.from_example)
+        if args.command == "bootstrap":
+            return cmd_bootstrap(
+                repo_root=REPO_ROOT,
+                dry_run=args.dry_run,
+                skip_check=args.skip_check,
+                timeout_s=args.timeout,
+            )
+        if args.command == "apply":
+            return cmd_apply(
+                repo_root=REPO_ROOT,
+                dry_run=args.dry_run,
+                skip_check=args.skip_check,
+                no_tunnel=args.no_tunnel,
+                no_restart=args.no_restart,
+                only=args.only,
+                skip=args.skip,
+                timeout_s=args.timeout,
+            )
+        return 2
+    except BootstrapError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

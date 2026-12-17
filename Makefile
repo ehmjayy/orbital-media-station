@@ -1,13 +1,36 @@
-.PHONY: buildarr-apply bazarr-apply tunnel-up tunnel-check site-build site-check up up-d down restart logs clean pull build check
+.PHONY: doctor init-secrets bootstrap apply plan buildarr-apply bazarr-apply tunnel-up tunnel-check site-build site-check up up-d down restart logs clean pull build check
 
 # Windows host without a POSIX shell: make + cmd.exe mangle `if ... then`,
 # `$(...)` and quoting, and a bare `sh`/`bash` resolves to nothing or to WSL
 # (which has no Docker CLI). So every recipe below is a single plain program
-# call and the shell logic lives in scripts/*.sh, run with `bash` (Git Bash on
-# PATH; `make` runs the same way on Linux/macOS).
+# call and the shell logic lives in scripts/*.sh or scripts/*.py, run with `bash`
+# or `$(PYTHON)`.
 ifneq ($(and $(OS),$(filter Windows_NT,$(OS))),)
 override SHELL := cmd.exe
+PYTHON ?= python
+else
+PYTHON ?= python3
 endif
+
+# Verify required host CLIs, Docker daemon, and env files
+doctor:
+	$(PYTHON) scripts/bootstrap.py doctor
+
+# Generate secure random internal API keys and UI logins for placeholders in .env.secrets
+init-secrets:
+	$(PYTHON) scripts/bootstrap.py init-secrets
+
+# Create network/dirs, seed API keys, start core stack, and wait healthy
+bootstrap:
+	$(PYTHON) scripts/bootstrap.py bootstrap
+
+# Full idempotent convergence across prereqs, core stack, config appliers, and tunnel
+apply:
+	$(PYTHON) scripts/bootstrap.py apply
+
+# Dry-run preview of `make apply` without mutating state
+plan:
+	$(PYTHON) scripts/bootstrap.py apply --dry-run
 
 # Apply buildarr configuration
 buildarr-apply:

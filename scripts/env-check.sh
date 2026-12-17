@@ -19,6 +19,10 @@ has_key_line() {
     tr -d '\r' < "$2" | grep -q "^$1="
 }
 
+is_placeholder_key() {
+    tr -d '\r' < "$2" | grep -Eq "^$1=[\"']?your_"
+}
+
 failed=0
 for var in PUID PGID TZ MEDIA_ROOT DOWNLOAD_ROOT CONFIG_ROOT VPN_PROVIDER VPN_PROTOCOL \
            VPN_SERVER_CITIES PLEX_FRIENDLY_NAME PLEX_LAN_URL BAZARR_SUBTITLE_PROFILE \
@@ -55,6 +59,8 @@ for var in $vpn_secret_vars PLEX_CLAIM PROWLARR_API_KEY PROWLARR_AUTH_USERNAME \
            QBITTORRENT_USERNAME QBITTORRENT_PASSWORD; do
     if ! has_nonempty_key "$var" .env.secrets; then
         echo "MISSING in .env.secrets: $var"; failed=1
+    elif is_placeholder_key "$var" .env.secrets; then
+        echo "PLACEHOLDER in .env.secrets: $var (run 'make init-secrets' for internal keys/passwords, or set external secrets)"; failed=1
     fi
 done
 if [ "$failed" -ne 0 ]; then
@@ -70,6 +76,10 @@ if has_nonempty_key CLOUDFLARE_TUNNEL_TOKEN .env.config 2>/dev/null; then
     exit 1
 fi
 if has_nonempty_key CLOUDFLARE_TUNNEL_TOKEN .env.secrets 2>/dev/null; then
+    if is_placeholder_key CLOUDFLARE_TUNNEL_TOKEN .env.secrets 2>/dev/null; then
+        echo "ERROR: CLOUDFLARE_TUNNEL_TOKEN in .env.secrets is still a placeholder - set the real token"
+        exit 1
+    fi
     echo "CLOUDFLARE_TUNNEL_TOKEN: set in .env.secrets"
 elif has_key_line CLOUDFLARE_TUNNEL_TOKEN .env.secrets 2>/dev/null; then
     echo "ERROR: CLOUDFLARE_TUNNEL_TOKEN in .env.secrets is EMPTY - make tunnel-up would start a dead tunnel"
