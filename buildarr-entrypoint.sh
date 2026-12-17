@@ -17,8 +17,16 @@ else
   PYTHON_BIN=python
 fi
 
-echo "Ensuring Buildarr is installed..."
-"$PYTHON_BIN" -m pip install --no-cache-dir buildarr buildarr-prowlarr buildarr-radarr buildarr-sonarr
+if ! "$PYTHON_BIN" -c "import buildarr, buildarr_prowlarr, buildarr_radarr, buildarr_sonarr" >/dev/null 2>&1; then
+  echo "Installing pinned Buildarr packages..."
+  "$PYTHON_BIN" -m pip install --no-cache-dir \
+    buildarr==0.7.1 \
+    buildarr-prowlarr==0.5.3 \
+    buildarr-radarr==0.2.6 \
+    buildarr-sonarr==0.6.4 \
+    pydantic==1.10.27 \
+    aenum==3.1.15
+fi
 
 "$PYTHON_BIN" - << 'EOF'
 import os
@@ -37,7 +45,7 @@ echo "Rendered Buildarr config to $OUTPUT_PATH"
 echo "Running buildarr run against rendered config..."
 
 cd /config
-exec "$PYTHON_BIN" - "$@" << 'EOF'
+"$PYTHON_BIN" - "$@" << 'EOF'
 import sys
 from pydantic import SecretStr
 
@@ -162,7 +170,167 @@ from buildarr.cli.main import main
 
 args = sys.argv[1:] if len(sys.argv) > 1 else ["run"]
 sys.argv = ["buildarr", *args]
-sys.exit(main())
+raise SystemExit(main())
 EOF
 
+# Post-apply sync for PlexServer notifications (Buildarr lacks Radarr Plex
+# notifications and omits Sonarr mapFrom/mapTo path mappings).
+"$PYTHON_BIN" - << 'EOF'
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
 
+
+def _is_placeholder(val: str) -> bool:
+    v = val.strip().strip('"').strip("'")
+    return not v or v.startswith("your_")
+
+
+def _req(url: str, api_key: str, method: str = "GET", payload=None):
+    headers = {"X-Api-Key": api_key, "Accept": "application/json"}
+    data = None
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        raw = resp.read().decode("utf-8")
+        return json.loads(raw) if raw else None
+
+
+def _norm(val):
+    if val is None:
+        return ""
+    if isinstance(val, bool):
+        return val
+    return val
+
+
+def _sync_plex_connect(app_name: str, base_url: str, api_key: str, plex_token: str, map_from: str, map_to: str, triggers: dict) -> None:
+    if _is_placeholder(api_key):
+        print(f"    [skip] {app_name}: API key missing", file=sys.stderr)
+        return
+
+    items = _req(f"{base_url}/api/v3/notification", api_key)
+    existing = next((n for n in items if n.get("implementation") == "PlexServer" and n.get("name") == "Plex"), None)
+    if existing is None:
+        existing = next((n for n in items if n.get("implementation") == "PlexServer"), None)
+
+    desired_fields = {
+        "server": "",
+        "host": "plex",
+        "port": 32400,
+        "useSsl": False,
+        "urlBase": "",
+        "signIn": "startOAuth",
+        "updateLibrary": True,
+        "mapFrom": map_from,
+        "mapTo": map_to,
+    }
+
+    if existing is not None:
+        field_map = {f.get("name"): f.get("value") for f in existing.get("fields") or []}
+        non_secret_ok = (
+            existing.get("name") == "Plex"
+            and all(existing.get(k) == v for k, v in triggers.items())
+            and all(_norm(field_map.get(k)) == v for k, v in desired_fields.items())
+            and bool(field_map.get("authToken"))
+        )
+        if non_secret_ok:
+            try:
+                _req(f"{base_url}/api/v3/notification/test", api_key, method="POST", payload=existing)
+                print(f"    [ok]   {app_name}: Plex Connect notification up to date ({map_from} -> {map_to})")
+                return
+            except urllib.error.HTTPError as exc:
+                err_text = exc.read().decode("utf-8", errors="replace").lower()
+                if "unauthor" not in err_text and "token" not in err_text and "401" not in err_text:
+                    print(f"    [ok]   {app_name}: Plex Connect fields match ({map_from} -> {map_to}); Plex test skipped ({exc.code})")
+                    return
+            except Exception:
+                print(f"    [ok]   {app_name}: Plex Connect fields match ({map_from} -> {map_to}); Plex unreachable for test")
+                return
+
+        payload = json.loads(json.dumps(existing))
+        action = "updated"
+    else:
+        schemas = _req(f"{base_url}/api/v3/notification/schema", api_key)
+        schema = next((s for s in schemas if s.get("implementation") == "PlexServer"), None)
+        if schema is None:
+            raise RuntimeError(f"{app_name}: PlexServer notification schema not found")
+        payload = json.loads(json.dumps(schema))
+        action = "created"
+
+    payload["name"] = "Plex"
+    for k, v in triggers.items():
+        payload[k] = v
+
+    all_fields = {**desired_fields, "authToken": plex_token}
+    existing_fields = {f.get("name"): f for f in payload.get("fields") or [] if isinstance(f, dict)}
+    for k, v in all_fields.items():
+        if k in existing_fields:
+            existing_fields[k]["value"] = v
+        else:
+            payload.setdefault("fields", []).append({"name": k, "value": v})
+
+    if existing is not None:
+        _req(f"{base_url}/api/v3/notification/{existing['id']}", api_key, method="PUT", payload=payload)
+    else:
+        _req(f"{base_url}/api/v3/notification", api_key, method="POST", payload=payload)
+    print(f"    [sync] {app_name}: {action} Plex Connect notification ({map_from} -> {map_to})")
+
+
+plex_token = os.environ.get("PLEX_LOCAL_TOKEN", "")
+if _is_placeholder(plex_token):
+    plex_token = os.environ.get("PLEX_ADMIN_TOKEN", "")
+
+if _is_placeholder(plex_token):
+    print("==> [skip] Plex Connect notification sync (PLEX_LOCAL_TOKEN not set)")
+    sys.exit(0)
+
+print("==> Syncing Plex Connect notifications (Radarr & Sonarr)")
+_sync_plex_connect(
+    "radarr",
+    "http://radarr:7878",
+    os.environ.get("RADARR_API_KEY", ""),
+    plex_token,
+    "/media/movies",
+    "/movies",
+    {
+        "onGrab": False,
+        "onDownload": True,
+        "onUpgrade": True,
+        "onRename": True,
+        "onMovieDelete": True,
+        "onMovieFileDelete": True,
+        "onMovieFileDeleteForUpgrade": True,
+        "onHealthIssue": False,
+        "onHealthRestored": False,
+        "onApplicationUpdate": False,
+        "onManualInteractionRequired": False,
+    },
+)
+_sync_plex_connect(
+    "sonarr",
+    "http://sonarr:8989",
+    os.environ.get("SONARR_API_KEY", ""),
+    plex_token,
+    "/media/tv",
+    "/tv",
+    {
+        "onGrab": False,
+        "onDownload": True,
+        "onUpgrade": True,
+        "onRename": True,
+        "onSeriesAdd": False,
+        "onSeriesDelete": True,
+        "onEpisodeFileDelete": True,
+        "onEpisodeFileDeleteForUpgrade": True,
+        "onHealthIssue": False,
+        "onHealthRestored": False,
+        "onApplicationUpdate": False,
+        "onManualInteractionRequired": False,
+    },
+)
+EOF

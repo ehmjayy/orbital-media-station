@@ -36,6 +36,17 @@ $repoRoot = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } else { (Get-
 if (-not $EnvFile) { $EnvFile = Join-Path $repoRoot '.env.secrets' }
 if (-not $ConfigFile) { $ConfigFile = Join-Path $repoRoot '.env.config' }
 
+$pyApplier = Join-Path $repoRoot 'scripts\bazarr-apply.py'
+$pyCmd = Get-Command python -ErrorAction SilentlyContinue
+if (-not $pyCmd) { $pyCmd = Get-Command python3 -ErrorAction SilentlyContinue }
+if ($pyCmd -and (Test-Path -LiteralPath $pyApplier)) {
+  $pyArgs = @($pyApplier, '--env-file', $EnvFile, '--config-file', $ConfigFile, '--bazarr-url', $BazarrUrl)
+  if ($PSBoundParameters.ContainsKey('Profile')) { $pyArgs += @('--profile', $Profile) }
+  if ($PSBoundParameters.ContainsKey('Langs')) { $pyArgs += @('--langs', $Langs) }
+  & $pyCmd.Source @pyArgs
+  exit $LASTEXITCODE
+}
+
 if (-not (Test-Path -LiteralPath $EnvFile)) {
   Write-Error ".env.secrets not found at $EnvFile"
   exit 1
@@ -119,7 +130,7 @@ function Send-Settings([System.Collections.Specialized.OrderedDictionary]$Fields
 
 # One list value per element - never a nested list (Bazarr then fails to read
 # its own config.yaml on the next start).
-$providerList = @('embedsubtitles')
+$providerList = @('embeddedsubtitles')
 if ($hasOscom) { $providerList += 'opensubtitlescom' }
 
 Write-Host '==> Applying application links and API keys'
@@ -140,6 +151,7 @@ $links = [ordered]@{
   'settings-general-serie_default_enabled' = 'true'
   'settings-general-movie_default_profile' = $Profile
   'settings-general-serie_default_profile' = $Profile
+  'settings-general-use_embedded_subs'     = 'true'
   'settings-general-enabled_integrations'  = @('radarr', 'sonarr')
   'settings-general-enabled_providers'     = $providerList
 }
@@ -231,8 +243,8 @@ Write-Host ("    signalr: sonarr={0} radarr={1}" -f $badges.sonarr_signalr, $bad
 Write-Host ("    language profiles: " + ((@($profiles | ForEach-Object { $_.name }) -join ', ')))
 
 # Providers/integrations must come back as one flat list. A nested list
-# ([[embedsubtitles, opensubtitlescom]]) is written to config.yaml as
-# "enabled_providers: [ - - embedsubtitles ...]" and stops Bazarr from starting.
+# ([[embeddedsubtitles, opensubtitlescom]]) is written to config.yaml as
+# "enabled_providers: [ - - embeddedsubtitles ...]" and stops Bazarr from starting.
 $raw = (Invoke-WebRequest -Uri "$api/system/settings" -Headers $headers -TimeoutSec 30 -UseBasicParsing).Content
 $flatOk = $true
 foreach ($field in 'enabled_providers', 'enabled_integrations') {

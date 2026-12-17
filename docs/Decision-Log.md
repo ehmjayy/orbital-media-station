@@ -113,6 +113,14 @@ Concise record of the choices that shape the stack today. Git history has the bl
   3. Added `PlexServer` notifications (`plex:32400`, `updateLibrary=true`) to both Radarr (maps `/media/movies` → `/movies`) and Sonarr (maps `/media/tv` → `/tv`), tested live.
   4. Normalized `buildarr-entrypoint.sh` checkout to LF and added `allowedHosts=""` when `None` in the `HostConfigResource` patch so `make buildarr-apply` completes cleanly against Prowlarr v3.
 
+## 2026-12-17 — Arrs naming/Plex Connect sync, Bazarr applier unification & qBittorrent declarative init (Phase 3)
+
+- **What:**
+  1. Baked pinned Buildarr image (`buildarr/Dockerfile` + `buildarr/requirements.txt`: `buildarr==0.7.1`, `buildarr-prowlarr==0.5.3`, `buildarr-radarr==0.2.6`, `buildarr-sonarr==0.6.4`, `pydantic==1.10.27`, `aenum==3.1.15`), added explicit Radarr/Sonarr naming config to `buildarr.yml` (keeping `rename_movies`/`rename_episodes: false` with `colon_replacement: space_dash_space` and `multiepisode_style: prefixed_range`), and added an idempotent post-apply `PlexServer` notification sync in `buildarr-entrypoint.sh` using `PLEX_LOCAL_TOKEN`.
+  2. Created unified stdlib `scripts/bazarr-apply.py` (invoked by `make apply`, `bazarr-config.sh` in `bazarr-config`, and `scripts/bazarr-apply.ps1`), fixed the `embedsubtitles` → `embeddedsubtitles` provider typo, and verified in Bazarr v1.6.3 source that OpenSubtitles.com's consumer `api_key` is embedded in Bazarr (`config.yaml` has no `api_key` key).
+  3. Added `env_file: .env.secrets` to `qbittorrent` and `scripts/qbittorrent-init/91-configure-qbt.sh` to idempotently enforce `qBittorrent.conf` defaults, `categories.json` (`movies`, `tv`), and `WebUI\Username` / `Password_PBKDF2` (verified via `pbkdf2_hmac('sha512')` before rewriting to avoid salt churn).
+- **Why:** Close remaining UI/manual config gaps for clean portable re-deploys: `buildarr-radarr` has no Plex notification model and `buildarr-sonarr` omits `mapFrom`/`mapTo`; `bazarr-config` (`python:3.11-alpine`) lacked `curl` and Bazarr's `init.py` stripped the misspelled `embedsubtitles` on every boot; qBittorrent needed declarative download/seeding/WebUI settings on fresh start.
+
 ## 2026-12-17 — Bootstrap & single apply entrypoint (`scripts/bootstrap.py`)
 
 - **What:** Added cross-platform stdlib orchestrator `scripts/bootstrap.py` with `Makefile` targets (`doctor`, `init-secrets`, `bootstrap`, `apply`, `plan`), Windows wrappers (`scripts/bootstrap.cmd`, `scripts/apply.cmd`, `scripts/apply.ps1`), unit tests (`scripts/test_bootstrap.py`), and placeholder detection in `scripts/env-check.sh`.

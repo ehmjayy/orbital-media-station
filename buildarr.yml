@@ -143,6 +143,11 @@ radarr:
         password: "${RADARR_AUTH_PASSWORD}"
 
     media_management:
+      rename_movies: false
+      replace_illegal_characters: true
+      colon_replacement: space_dash_space
+      standard_movie_format: "{Movie Title} ({Release Year}) {Quality Full}"
+      movie_folder_format: "{Movie Title} ({Release Year})"
       unmonitor_deleted_movies: true
       recycling_bin: /media/.trash
       recycling_bin_cleanup: 14
@@ -227,6 +232,15 @@ sonarr:
         password: "${SONARR_AUTH_PASSWORD}"
 
     media_management:
+      rename_episodes: false
+      replace_illegal_characters: true
+      standard_episode_format: "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}"
+      daily_episode_format: "{Series Title} - {Air-Date} - {Episode Title} {Quality Full}"
+      anime_episode_format: "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}"
+      series_folder_format: "{Series Title}"
+      season_folder_format: "Season {season}"
+      specials_folder_format: "Specials"
+      multiepisode_style: prefixed_range
       unmonitor_deleted_episodes: true
       recycling_bin: /media/.trash
       recycling_bin_cleanup: 14

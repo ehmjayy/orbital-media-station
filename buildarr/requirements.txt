@@ -1,0 +1,6 @@
+buildarr==0.7.1
+buildarr-prowlarr==0.5.3
+buildarr-radarr==0.2.6
+buildarr-sonarr==0.6.4
+pydantic==1.10.27
+aenum==3.1.15

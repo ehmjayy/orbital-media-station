@@ -56,12 +56,12 @@ Changing provider/protocol, credentials, or the kill switch: see [Configuration 
 | Depends on | `vpn` healthy |
 | Ports | none of its own. Reachable on `localhost:8080` (WebUI) because `vpn` publishes 8080. Other containers reach it as `vpn:8080` on `proxy` |
 | Volumes | `${CONFIG_ROOT}/qbittorrent:/config`, `${MEDIA_ROOT}:/media` |
-| Env | `PUID`, `PGID`, `TZ`, `WEBUI_PORT=8080`, `TORRENTING_PORT=8694` |
-| Login | WebUI password stored as a PBKDF2 hash in `config/qbittorrent/qBittorrent/qBittorrent.conf` (`WebUI\Password_PBKDF2`); the username is `QBITTORRENT_USERNAME` in `.env.secrets` (same credential Buildarr uses for the API) |
-| Save paths | Default save path `/media/downloads`, temp path `/media/downloads/incomplete`; categories `movies` and `tv` with empty `savePath`. Live categories: `movies`, `tv` |
-| Seeding limits | `max_ratio_enabled=true`, `max_ratio=0`, `max_ratio_act=0` (pause immediately when done so Radarr/Sonarr import and remove the torrent) |
-| Listening port | 8694 (`Session\Port=8694`), **not port-forwarded anywhere** (no router forwards; IVPN does not offer port forwarding). Outgoing peer connections work; seeding and inbound connections are limited |
-| Interface bind | `Session\Interface=tun0` / `Session\InterfaceName=tun0` in `qBittorrent.conf`, (re)written at every container start by the read-only custom-init mount `./scripts/qbittorrent-init:/custom-cont-init.d:ro` (see [Configuration § VPN](Configuration.md#vpn-gluetun)). Required under WireGuard: an unbound session sends tracker UDP out `eth0` and the kill switch drops it (`Operation not permitted`) |
+| Env | `PUID`, `PGID`, `TZ`, `WEBUI_PORT=8080`, `TORRENTING_PORT=8694` (`env_file: .env.secrets` for init WebUI sync) |
+| Login | WebUI username/password enforced on container start by `scripts/qbittorrent-init/91-configure-qbt.sh` from `QBITTORRENT_USERNAME` / `QBITTORRENT_PASSWORD` in `.env.secrets` (`qBittorrent.conf` stores only `WebUI\Password_PBKDF2`, verified before rewriting so salts do not churn) |
+| Save paths | Default save path `/media/downloads`, temp path `/media/downloads/incomplete`; categories `movies` and `tv` with empty `savePath`. Enforced on start by `91-configure-qbt.sh` (extra UI categories preserved) |
+| Seeding limits | `GlobalMaxRatio=0`, `ShareLimitAction=Stop` (`max_ratio_enabled=true`, `max_ratio=0`, `max_ratio_act=0` — pause immediately when done so Radarr/Sonarr import and remove the torrent), enforced by `91-configure-qbt.sh` |
+| Listening port | 8694 (`Session\Port=8694`, enforced by `91-configure-qbt.sh`), **not port-forwarded anywhere** (no router forwards; IVPN does not offer port forwarding). Outgoing peer connections work; seeding and inbound connections are limited |
+| Interface bind | `Session\Interface=tun0` / `Session\InterfaceName=tun0` in `qBittorrent.conf`, (re)written at every container start by the read-only custom-init mount `./scripts/qbittorrent-init:/custom-cont-init.d:ro` (`90-bind-tun0.sh`, see [Configuration § VPN](Configuration.md#vpn-gluetun)). Required under WireGuard: an unbound session sends tracker UDP out `eth0` and the kill switch drops it (`Operation not permitted`) |
 
 Never add `ports:` to this service, and never attach it to `proxy` directly: both would break the VPN-only guarantee. qBittorrent's traffic must only exist in `vpn`'s namespace.
 
@@ -95,9 +95,9 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 | Root folder | `/media/movies` (accessible) |
 | Quality profiles | `HD-1080p` (upgrades on, until Bluray-1080p), `Ultra-HD` (upgrades on, until Remux-2160p); both allow only 1080p / 2160p tiers respectively. Apply-time defaults also exist (`Any`, `SD`, `HD-720p`, `HD - 720p/1080p`) and are managed with `delete_unmanaged: false` |
 | Download client | qBittorrent, host `vpn`, port `8080`, no SSL, category `movies`, username/password `QBITTORRENT_*`, `remove_completed_downloads: true`, `remove_failed_downloads: true` |
-| Notifications | `Plex` (`PlexServer` at `plex:32400`, `updateLibrary=true`, maps `/media/movies` → `/movies` on download/upgrade/rename/delete; unmanaged by Buildarr) |
+| Notifications | `Plex` (`PlexServer` at `plex:32400`, `updateLibrary=true`, maps `/media/movies` → `/movies` on download/upgrade/rename/delete; synced idempotently post-apply by `buildarr-entrypoint.sh` using `PLEX_LOCAL_TOKEN`) |
 | Indexers | synced from Prowlarr (`fullSync`): LimeTorrents, The Pirate Bay, YTS — RSS, automatic and interactive search on, priority 25 |
-| Naming | default template; `buildarr.yml` does not set naming *(not verified live)* |
+| Naming | managed in `buildarr.yml` (`rename_movies: false`, `replace_illegal_characters: true`, `colon_replacement: space_dash_space`, `{Movie Title} ({Release Year}) {Quality Full}`) |
 | API | `http://localhost:7878/api/v3/…`, header `X-Api-Key: <RADARR_API_KEY>` |
 | Backups | `config/radarr/Backups/scheduled/` (built-in scheduled backup) |
 
@@ -113,8 +113,9 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 | Root folder | `/media/tv` (accessible) |
 | Quality profile | `HD-1080p` (upgrades on, until Bluray-1080p) — 1080p tiers only |
 | Download client | qBittorrent, host `vpn`, port `8080`, no SSL, category `tv`, `remove_completed_downloads: true`, `remove_failed_downloads: true` |
-| Notifications | `Plex` (`PlexServer` at `plex:32400`, `updateLibrary=true`, maps `/media/tv` → `/tv` on download/upgrade/rename/delete; unmanaged by Buildarr) |
+| Notifications | `Plex` (`PlexServer` at `plex:32400`, `updateLibrary=true`, maps `/media/tv` → `/tv` on download/upgrade/rename/delete; synced idempotently post-apply by `buildarr-entrypoint.sh` using `PLEX_LOCAL_TOKEN`) |
 | Indexers | synced from Prowlarr: LimeTorrents, The Pirate Bay (YTS does not index TV, so Prowlarr does not push it) |
+| Naming | managed in `buildarr.yml` (`rename_episodes: false`, `replace_illegal_characters: true`, `multiepisode_style: prefixed_range`, `{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}`) |
 | API | `http://localhost:8989/api/v3/…`, header `X-Api-Key: <SONARR_API_KEY>` |
 | Backups | `config/sonarr/Backups/scheduled/` |
 
@@ -143,17 +144,14 @@ Adding an indexer: prefer adding it under `indexers.indexers.definitions` in `bu
 | Image | `lscr.io/linuxserver/bazarr:latest` (live v1.6.3) |
 | Network | `proxy` + host port `6767` (API key only) |
 | Volumes | `${CONFIG_ROOT}/bazarr:/config`, `${MEDIA_ROOT}:/media` |
-| Configured by | **`bazarr-config.sh`** (container `bazarr-config`, `make bazarr-apply`) or **`scripts/bazarr-apply.ps1`** on Windows. Bazarr has no Buildarr plugin; its real settings are in `config/bazarr/config/config.yaml` |
-| Authentication | Optional forms login (`settings-auth-type=form`) pushed by `bazarr-config.sh` / `bazarr-apply.ps1` when `BAZARR_AUTH_USERNAME` / `BAZARR_AUTH_PASSWORD` are set in `.env.secrets` |
+| Configured by | **`scripts/bazarr-apply.py`** (used by `make apply`, `make bazarr-apply` via `bazarr-config.sh`, and `scripts/bazarr-apply.ps1` / `.cmd`). Bazarr has no Buildarr plugin; its real settings are in `config/bazarr/config/config.yaml` |
+| Authentication | Optional forms login (`settings-auth-type=form`) pushed by `scripts/bazarr-apply.py` when `BAZARR_AUTH_USERNAME` / `BAZARR_AUTH_PASSWORD` are set in `.env.secrets` |
 | Links | Radarr `radarr:7878`, Sonarr `sonarr:8989`, API keys from `.env.secrets`; **SignalR** `LIVE` for both (badges: `sonarr_signalr=LIVE`, `radarr_signalr=LIVE`) |
 | Language profile | `English` (one language `en`, not forced, not HI), default for movies and series. Created only if a profile with that name is missing (re-saving trips a UNIQUE constraint — see [Troubleshooting](Troubleshooting.md#bazarr)) |
-| Providers | **Embedded Subtitles** (`embedsubtitles`) and **OpenSubtitles.com** (`opensubtitlescom`, account `OPENSUBTITLES_*`, free tier = 5 downloads/day) |
+| Providers | **Embedded Subtitles** (`embeddedsubtitles`, plus `use_embedded_subs: true`) and **OpenSubtitles.com** (`opensubtitlescom`, account `OPENSUBTITLES_*`, free tier = 5 downloads/day; Bazarr embeds its own consumer API key in code so `config.yaml` has no `api_key` setting) |
 | Path mappings | none — `/media/movies` and `/media/tv` match Radarr and Sonarr |
 | API | `http://localhost:6767/api/…`, header `X-API-KEY: <BAZARR_API_KEY>` |
 | Backups | built in: weekly, to `config/bazarr/backup` (Bazarr setting) |
-
-> **Live discrepancy found 2026-12-16 — fix in the Bazarr UI/API then re-apply:**
-> The running Bazarr has `enabled_providers: [opensubtitlescom]` only — **Embedded Subtitles is not enabled** even though both appliers send `embedsubtitles` + `opensubtitlescom`. `opensubtitlescom` also reads empty in the API view (`use_opensubtitlescom`), and the free OpenSubtitles tier needs its own API key, which is not an env key in this repo. Expected state after fix: `enabled_providers` = `[embedsubtitles, opensubtitlescom]`, both flat; `enabled_integrations` = `[radarr, sonarr]`. Verify with the read-back in [Troubleshooting § Bazarr](Troubleshooting.md#bazarr). Until then subtitle download is unproven.
 
 ### `overseerr` — requests
 
@@ -252,8 +250,8 @@ Both are short-lived helper containers (`restart: "no"`, `advanced` profile) tha
 
 | Container | Script | What it does |
 |---|---|---|
-| `buildarr` (`python:3.11-slim`) | `buildarr-entrypoint.sh` + `buildarr.yml` (mounted read-only as `/config/buildarr.yml.tpl`) | pip-installs `buildarr`, `buildarr-prowlarr`, `buildarr-radarr`, `buildarr-sonarr`; renders `${VAR}` from its environment (`.env.secrets` via `env_file`) into `/config/buildarr.yml`; applies compatibility patches; runs `buildarr run`. Reaches `prowlarr`, `radarr`, `sonarr`, `vpn` on `proxy` |
-| `bazarr-config` (`python:3.11-alpine`) | `bazarr-config.sh` | Pushes the Bazarr settings from `.env.secrets` and `.env.config` (`BAZARR_SUBTITLE_PROFILE`, `BAZARR_SUBTITLE_LANGS`) to `http://bazarr:6767` (links, API keys, default language profile, providers, optional OpenSubtitles.com account); verifies the result and prints `signalr: …` |
+| `buildarr` (`cooper-station-buildarr:latest`, built from `buildarr/Dockerfile`) | `buildarr-entrypoint.sh` + `buildarr.yml` (mounted read-only as `/config/buildarr.yml.tpl`) | Uses pre-installed pinned `buildarr==0.7.1`, `buildarr-prowlarr==0.5.3`, `buildarr-radarr==0.2.6`, `buildarr-sonarr==0.6.4` (with pinned pip fallback); renders `${VAR}` from `.env.secrets` into `/config/buildarr.yml`; applies compatibility patches; runs `buildarr run`; then idempotently syncs `PlexServer` Connect notifications on Radarr/Sonarr (`PLEX_LOCAL_TOKEN`). Reaches `prowlarr`, `radarr`, `sonarr`, `vpn` on `proxy` |
+| `bazarr-config` (`python:3.11-alpine`) | `bazarr-config.sh` → `scripts/bazarr-apply.py` | Pushes the Bazarr settings from `.env.secrets` and `.env.config` (`BAZARR_SUBTITLE_PROFILE`, `BAZARR_SUBTITLE_LANGS`) to `http://bazarr:6767` using Python stdlib (links, API keys, default language profile, `embeddedsubtitles` + optional `opensubtitlescom` account); verifies `signalr` + flat provider lists |
 
 What the Buildarr patches work around (all in `buildarr-entrypoint.sh`, upstream plugins lag the Arr versions): Pydantic `SecretStr` serialization; Radarr v5/Sonarr v4 `minUpgradeFormatScore >= 1`; `HostConfigResource` password confirmation + `logSizeLimit`; Prowlarr v2 duplicate `Other` category (0 vs 8000 → rewritten to 8000); Sonarr `NabCategory.OTHER = 8000` so LimeTorrents syncs. Without them `make buildarr-apply` fails at validation. Don't upgrade the pinned plugin behaviour without re-testing; see [Configuration § Automation-as-code](Configuration.md#automation-as-code).
 

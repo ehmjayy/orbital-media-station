@@ -101,12 +101,11 @@ for the shared conventions, and obeys the *Documentation loop*.
   (never the Arr UI); Bazarr → `bazarr-apply`; Overseerr policy →
   `.\scripts\overseerr-user-policy.ps1` (`-WhatIf` first); NPM/Plex/Overseerr
   wizard → UI, verify against docs.
-- Quirks not to re-learn: Bazarr form-field API + repeated list fields (and
-  `enabled_providers` currently only `[opensubtitlescom]` — Embedded Subtitles
-  missing; OpenSubtitles.com needs an API key); Overseerr `PATCH` 405 + thin
-  admin flag; Buildarr shims; Cloudflare Host header.
-- Open: `make buildarr-apply` / `make bazarr-apply` untested on this host (use
-  the fallback); real subtitle download not yet proven; notifications deferred.
+- Quirks not to re-learn: Bazarr form-field API + repeated list fields (provider
+  name is `embeddedsubtitles`, not `embedsubtitles`; Bazarr embeds its own
+  OpenSubtitles.com API key in code); Overseerr `PATCH` 405 + thin admin flag;
+  Buildarr shims + out-of-band `PlexServer` sync; Cloudflare Host header.
+- Open: real subtitle download not yet proven; notifications deferred.
 
 ### 4. Storage & retention — `plex-admin-storage`
 - Docs: [docs/Storage.md](C:/plex-server/ultimate-plex-stack/docs/Storage.md) ·
@@ -180,10 +179,9 @@ list and open watch items are in
    `Session\Interface -> tun0`.
 6. Disk: > 15 % free on C:; `docker system df`; `downloads/`, `config/plex/`
    growth.
-7. Open watch items (full list in Health-Watch-List.md): Bazarr
-   `enabled_providers` only `opensubtitlescom`; `make bazarr-apply` untested on
-   this host (`scripts\bazarr-apply.cmd` works); notifications deferred; Plex
-   remote access stays green.
+7. Open watch items (full list in Health-Watch-List.md): real subtitle
+   download not yet proven; notifications deferred; Plex remote access stays
+   green.
 
 ## Documentation loop (mandatory — docs/ stays the source of truth)
 

@@ -83,6 +83,8 @@ services:
     depends_on:
       vpn:
         condition: service_healthy
+    env_file:
+      - .env.secrets
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
@@ -370,7 +372,9 @@ services:
 
   # Buildarr - Configuration-as-code for Arr services
   buildarr:
-    image: python:3.11-slim
+    build:
+      context: ./buildarr
+    image: cooper-station-buildarr:latest
     container_name: buildarr
     profiles:
       - advanced            # run only when explicitly requested
@@ -409,6 +413,7 @@ services:
       - BAZARR_SUBTITLE_LANGS=${BAZARR_SUBTITLE_LANGS}
     volumes:
       - ./bazarr-config.sh:/config/bazarr-config.sh:ro
+      - ./scripts/bazarr-apply.py:/config/bazarr-apply.py:ro
     entrypoint: /bin/sh
     command: /config/bazarr-config.sh
     networks:
