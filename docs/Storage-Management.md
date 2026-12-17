@@ -1,7 +1,25 @@
 ﻿# Storage Management - options research (decision pending)
 
-Status: research only, nothing deployed. Recommendation waits on the user's pick.
-Date: 2026-12-16. Sources checked live on that date.
+Status: research + one implementation done (TV stale-purge script, option B); engine choice still
+waits on the user. Date: 2026-12-16. Sources checked live on that date.
+
+## Built so far (option B, TV only)
+
+- `scripts/purge-stale-tv.ps1` (pushed `33e75a7`): removes whole TV **series** nobody has watched in
+  `-Months` (default 3). Watch signal: Plex `lastViewedAt`/`viewedLeafCount` across all users plus
+  `/status/sessions/history/all`. Guards: `scripts/purge-stale-tv.keep`, Sonarr tag `tv-purge-keep`,
+  playing now, `-GraceDays` 30, airing (monitored season with no files), Sonarr queue, unknown to
+  Sonarr, optional `-MinSeriesKeep`. **Dry-run by default**; `-Apply` deletes through Sonarr
+  (`DELETE /api/v3/series/{id}?deleteFiles=true`, never the filesystem); `-Only` for an approved
+  subset; `-Json` for schedulers; logs applied deletes to `scripts/logs/purge-stale-tv.log`. No
+  hardcoded media paths. Token: `PLEX_LOCAL_TOKEN` in `.env.secrets`.
+- `scripts/test-purge-stale-tv.ps1`: 34 offline fixture checks, all passing. Live dry run: 0 shows
+  (TV library was empty at the time). Real deletion and Overseerr re-request are unproven until real
+  media exists.
+- Runbook + opt-in Task Scheduler recipe: `docs/Maintenance.md` -> "Stale TV purge". Nothing is
+  scheduled and nothing has been deleted.
+- Not built yet: the disk-status script, the Recycle Bin / Minimum Free Space settings in
+  `buildarr.yml`, any movie rule, and Maintainerr (option A) if chosen.
 
 ## Problem
 
@@ -60,7 +78,8 @@ movie rules and the disk check.
      + Radarr/Sonarr APIs, dry-run by default, Recycle Bin for undo. Cheapest in moving parts; you own it.
    - **C. Tdarr flow (space saving, not deletion):** revisit with Step 17.1 - re-encode to shrink files,
      not to remove titles.
-4. **TV purge thread** then implements its rule in the engine chosen in 3.
+4. **TV purge:** built as option B (`scripts/purge-stale-tv.ps1`, see above). If Maintainerr (A) is
+   chosen later, that script stays a dry-run checker and the same rule moves into Maintainerr.
 
 ## Decision needed from user
 
