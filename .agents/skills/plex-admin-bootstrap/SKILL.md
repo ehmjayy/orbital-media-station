@@ -97,6 +97,10 @@ the user:
     `scripts/set-cloudflare-api-token.cmd` (`CLOUDFLARED_ENABLED=true`),
     `scripts/set-opensubtitles-secret.cmd` *(optional, Bazarr)*,
     `scripts/set-plex-admin-token.ps1` *(optional, Plex/Maintainerr/Site)*.
+- **Back up `.env.secrets` offline now:** Once initial internal keys (`make
+  init-secrets`) and external secrets are populated, remind the user to store
+  the full `.env.secrets` in their password manager (e.g., 1Password) since it
+  is gitignored and not in Git.
 
 ### 3. Converge stack & edge
 1. `make check` — verify enabled-service env completeness, dependency rules,
@@ -165,7 +169,9 @@ the user:
   `config/bazarr/config/config.yaml` and **aborts on mismatch** rather than
   overwriting app configs. If `.env.secrets` is missing or mismatches, treat the
   **restored `config/`** as authoritative and update `.env.secrets` to match
-  (so Overseerr/Maintainerr/Arr links stay intact) — never print secret values.
+  (so Overseerr/Maintainerr/Arr links stay intact) — never print secret values,
+  and remind the user to update their password-manager backup of `.env.secrets`
+  afterward.
 
 ### 3. Update host-specific `.env.config`
 - Copy `.env.config` from the source repo (or `.env.config.example`) and update

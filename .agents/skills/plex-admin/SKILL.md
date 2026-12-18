@@ -162,6 +162,10 @@ under `.agents/skills/<name>/SKILL.md`, inherit *Shared conventions* +
   [docs/Future.md](../../../docs/Future.md).
 - Updates are manual and explicit; back up `config/` before major updates or
   host moves; rotate secrets via the hidden-input scripts in `scripts/`.
+- **`.env.secrets` backup reminder:** Remind the user to update their offline
+  password-manager copy (e.g., 1Password) of `.env.secrets` after initial
+  generation or any secret rotation (`set-*.ps1`/`.cmd`/`.py`, IVPN key regen,
+  or `make init-secrets`), since `.env.secrets` is gitignored.
 
 ## Things to watch for and check
 
