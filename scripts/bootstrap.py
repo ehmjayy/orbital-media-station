@@ -41,48 +41,76 @@ from typing import Any, Iterable, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-REQUIRED_CONFIG_KEYS = (
-    "PUID",
-    "PGID",
-    "TZ",
-    "MEDIA_ROOT",
-    "DOWNLOAD_ROOT",
-    "CONFIG_ROOT",
-    "VPN_PROVIDER",
-    "VPN_PROTOCOL",
-    "VPN_SERVER_CITIES",
-    "PLEX_FRIENDLY_NAME",
-    "PLEX_LAN_URL",
-    "PLEX_SCAN_INTERVAL",
-    "BAZARR_SUBTITLE_PROFILE",
-    "BAZARR_SUBTITLE_LANGS",
-    "DOMAIN",
-    "ACME_EMAIL",
-    "SITE_ENABLED",
-    "PUBLIC_SITE_HOST",
-    "PUBLIC_ADMIN_HOST",
-    "PUBLIC_OVERSEERR_HOST",
-    "CLOUDFLARE_ACCOUNT_ID",
-    "CLOUDFLARE_ZONE_ID",
-    "CLOUDFLARE_TUNNEL_ID",
-    "CLOUDFLARE_ACCESS_TEAM_DOMAIN",
+ALL_SERVICES: tuple[str, ...] = (
+    "plex",
+    "vpn",
+    "qbittorrent",
+    "radarr",
+    "sonarr",
+    "prowlarr",
+    "bazarr",
+    "overseerr",
+    "maintainerr",
+    "npm",
+    "cloudflared",
+    "site",
+    "tdarr",
 )
 
-REQUIRED_SECRET_KEYS = (
-    "PLEX_CLAIM",
-    "PROWLARR_API_KEY",
-    "PROWLARR_AUTH_USERNAME",
-    "PROWLARR_AUTH_PASSWORD",
-    "BAZARR_API_KEY",
-    "RADARR_API_KEY",
-    "RADARR_AUTH_USERNAME",
-    "RADARR_AUTH_PASSWORD",
-    "SONARR_API_KEY",
-    "SONARR_AUTH_USERNAME",
-    "SONARR_AUTH_PASSWORD",
-    "QBITTORRENT_USERNAME",
-    "QBITTORRENT_PASSWORD",
+CORE_RUNTIME_SERVICES: tuple[str, ...] = (
+    "vpn",
+    "qbittorrent",
+    "plex",
+    "radarr",
+    "sonarr",
+    "prowlarr",
+    "bazarr",
+    "overseerr",
+    "maintainerr",
+    "npm",
+    "tdarr",
 )
+
+SERVICE_TOGGLE_VARS: tuple[tuple[str, str, bool], ...] = (
+    ("plex", "PLEX_ENABLED", True),
+    ("vpn", "VPN_ENABLED", True),
+    ("qbittorrent", "QBITTORRENT_ENABLED", True),
+    ("radarr", "RADARR_ENABLED", True),
+    ("sonarr", "SONARR_ENABLED", True),
+    ("prowlarr", "PROWLARR_ENABLED", True),
+    ("bazarr", "BAZARR_ENABLED", True),
+    ("overseerr", "OVERSEERR_ENABLED", True),
+    ("maintainerr", "MAINTAINERR_ENABLED", True),
+    ("npm", "NPM_ENABLED", True),
+    ("cloudflared", "CLOUDFLARED_ENABLED", True),
+    ("site", "SITE_ENABLED", False),
+    ("tdarr", "TDARR_ENABLED", False),
+)
+
+SERVICE_TOGGLE_BY_NAME: dict[str, tuple[str, bool]] = {
+    svc: (var, default) for svc, var, default in SERVICE_TOGGLE_VARS
+}
+
+# Retained as default list for backwards-compatible direct callers of wait_for_services.
+CORE_SERVICES = (
+    "vpn",
+    "qbittorrent",
+    "plex",
+    "radarr",
+    "sonarr",
+    "prowlarr",
+    "bazarr",
+    "overseerr",
+    "maintainerr",
+    "npm",
+)
+
+INTERNAL_API_KEY_BY_SERVICE: dict[str, str] = {
+    "prowlarr": "PROWLARR_API_KEY",
+    "radarr": "RADARR_API_KEY",
+    "sonarr": "SONARR_API_KEY",
+    "bazarr": "BAZARR_API_KEY",
+}
 
 INTERNAL_API_KEY_VARS = (
     "PROWLARR_API_KEY",
@@ -91,32 +119,33 @@ INTERNAL_API_KEY_VARS = (
     "BAZARR_API_KEY",
 )
 
-INTERNAL_AUTH_PAIRS = (
-    ("PROWLARR_AUTH_USERNAME", "PROWLARR_AUTH_PASSWORD"),
-    ("RADARR_AUTH_USERNAME", "RADARR_AUTH_PASSWORD"),
-    ("SONARR_AUTH_USERNAME", "SONARR_AUTH_PASSWORD"),
-    ("BAZARR_AUTH_USERNAME", "BAZARR_AUTH_PASSWORD"),
-    ("QBITTORRENT_USERNAME", "QBITTORRENT_PASSWORD"),
-)
+INTERNAL_AUTH_PAIRS_BY_SERVICE: dict[str, tuple[str, str]] = {
+    "prowlarr": ("PROWLARR_AUTH_USERNAME", "PROWLARR_AUTH_PASSWORD"),
+    "radarr": ("RADARR_AUTH_USERNAME", "RADARR_AUTH_PASSWORD"),
+    "sonarr": ("SONARR_AUTH_USERNAME", "SONARR_AUTH_PASSWORD"),
+    "bazarr": ("BAZARR_AUTH_USERNAME", "BAZARR_AUTH_PASSWORD"),
+    "qbittorrent": ("QBITTORRENT_USERNAME", "QBITTORRENT_PASSWORD"),
+}
 
-CONFIG_SUBDIRS = (
-    "vpn",
-    "qbittorrent",
-    "plex",
-    "radarr",
-    "sonarr",
-    "prowlarr",
-    "bazarr",
-    "bazarr/config",
-    "overseerr",
-    "maintainerr",
-    "npm/data",
-    "npm/letsencrypt",
-    "site",
-    "site/pages",
-    "tdarr/server",
-    "tdarr/configs",
-    "tdarr/logs",
+INTERNAL_AUTH_PAIRS = tuple(INTERNAL_AUTH_PAIRS_BY_SERVICE.values())
+
+CONFIG_SUBDIRS_BY_SERVICE: dict[str, tuple[str, ...]] = {
+    "vpn": ("vpn",),
+    "qbittorrent": ("qbittorrent",),
+    "plex": ("plex",),
+    "radarr": ("radarr",),
+    "sonarr": ("sonarr",),
+    "prowlarr": ("prowlarr",),
+    "bazarr": ("bazarr", "bazarr/config"),
+    "overseerr": ("overseerr",),
+    "maintainerr": ("maintainerr",),
+    "npm": ("npm/data", "npm/letsencrypt"),
+    "site": ("site", "site/pages"),
+    "tdarr": ("tdarr/server", "tdarr/configs", "tdarr/logs"),
+}
+
+CONFIG_SUBDIRS = tuple(
+    sub for subs in CONFIG_SUBDIRS_BY_SERVICE.values() for sub in subs
 )
 
 MEDIA_SUBDIRS = (
@@ -132,19 +161,6 @@ SERVARR_SERVICES = {
     "radarr": "RADARR_API_KEY",
     "sonarr": "SONARR_API_KEY",
 }
-
-CORE_SERVICES = (
-    "vpn",
-    "qbittorrent",
-    "plex",
-    "radarr",
-    "sonarr",
-    "prowlarr",
-    "bazarr",
-    "overseerr",
-    "maintainerr",
-    "npm",
-)
 
 READINESS_ENDPOINTS: tuple[tuple[str, str, tuple[int, ...]], ...] = (
     ("radarr", "http://localhost:7878/ping", (200,)),
@@ -222,6 +238,89 @@ def is_placeholder(value: str | None) -> bool:
     ):
         uncommented = uncommented[1:-1].strip()
     return not uncommented or bool(PLACEHOLDER_RE.match(uncommented))
+
+
+def parse_bool_flag(raw: str | None, *, var_name: str, default: bool | None = None) -> bool:
+    """Parse a boolean env toggle (`true|false|1|0|yes|no|on|off`), stripping inline comments."""
+    if raw is None:
+        if default is not None:
+            return default
+        raise BootstrapError(f"Missing required toggle `{var_name}` in .env.config")
+    cleaned = re.split(r"\s+#", raw.strip(), maxsplit=1)[0].strip().strip('"').strip("'").lower()
+    if not cleaned:
+        if default is not None:
+            return default
+        raise BootstrapError(f"Empty toggle `{var_name}` in .env.config (expected true or false)")
+    if cleaned in ("true", "1", "yes", "on"):
+        return True
+    if cleaned in ("false", "0", "no", "off"):
+        return False
+    raise BootstrapError(f"Invalid {var_name}={raw!r} in .env.config (expected true or false)")
+
+
+def resolve_enabled_services(cfg: dict[str, str], *, require_all_flags: bool = False) -> set[str]:
+    """Return the set of enabled service names from `.env.config` toggles."""
+    enabled: set[str] = set()
+    missing: list[str] = []
+    for svc, var_name, default in SERVICE_TOGGLE_VARS:
+        if require_all_flags and var_name not in cfg:
+            missing.append(var_name)
+            continue
+        val = parse_bool_flag(
+            cfg.get(var_name),
+            var_name=var_name,
+            default=None if require_all_flags else default,
+        )
+        if val:
+            enabled.add(svc)
+    if missing:
+        raise BootstrapError(f"Missing service toggle(s) in .env.config: {', '.join(missing)}")
+    return enabled
+
+
+def validate_service_dependencies(enabled: set[str]) -> list[str]:
+    """Enforce hard cross-service dependencies and return non-fatal topology warnings."""
+    errors: list[str] = []
+    if "qbittorrent" in enabled and "vpn" not in enabled:
+        errors.append("QBITTORRENT_ENABLED=true requires VPN_ENABLED=true (qbittorrent uses network_mode: service:vpn)")
+    if "bazarr" in enabled and not ({"radarr", "sonarr"} & enabled):
+        errors.append("BAZARR_ENABLED=true requires RADARR_ENABLED=true and/or SONARR_ENABLED=true")
+    if "overseerr" in enabled and "plex" not in enabled:
+        errors.append("OVERSEERR_ENABLED=true requires PLEX_ENABLED=true")
+    if "maintainerr" in enabled and ("plex" not in enabled or not ({"radarr", "sonarr"} & enabled)):
+        errors.append("MAINTAINERR_ENABLED=true requires PLEX_ENABLED=true and (RADARR_ENABLED=true or SONARR_ENABLED=true)")
+    if "site" in enabled and not ({"cloudflared", "npm"} & enabled):
+        errors.append("SITE_ENABLED=true requires CLOUDFLARED_ENABLED=true or NPM_ENABLED=true (site publishes no host ports)")
+    if errors:
+        raise BootstrapError("; ".join(errors))
+
+    warnings: list[str] = []
+    if "site" in enabled and "npm" in enabled and "cloudflared" not in enabled:
+        warnings.append("SITE_ENABLED=true with CLOUDFLARED_ENABLED=false — PUBLIC_ADMIN_HOST has no Cloudflare Access auth unless gated in NPM")
+    if ({"radarr", "sonarr"} & enabled) and "qbittorrent" not in enabled:
+        warnings.append("radarr/sonarr enabled without qbittorrent (assuming external download client)")
+    if ({"radarr", "sonarr"} & enabled) and "prowlarr" not in enabled:
+        warnings.append("radarr/sonarr enabled without prowlarr (assuming manual indexers)")
+    return warnings
+
+
+def compose_profile_args(services: Iterable[str]) -> list[str]:
+    """Build `--profile <svc>` args for Docker Compose."""
+    args: list[str] = []
+    for svc in services:
+        args.extend(["--profile", svc])
+    return args
+
+
+def _enabled_core_runtime_services(enabled: set[str]) -> list[str]:
+    return [svc for svc in CORE_RUNTIME_SERVICES if svc in enabled]
+
+
+def _load_enabled_services_if_config(repo_root: Path) -> set[str]:
+    cfg_path = repo_root / ".env.config"
+    if not cfg_path.is_file():
+        return {svc for svc, _, default in SERVICE_TOGGLE_VARS if default}
+    return resolve_enabled_services(parse_env_file(cfg_path))
 
 
 def parse_env_file(path: Path) -> dict[str, str]:
@@ -482,19 +581,36 @@ def cmd_init_secrets(
     else:
         current = parse_env_file(secrets_path)
 
+    cfg_path = repo_root / ".env.config"
+    if cfg_path.is_file():
+        enabled = resolve_enabled_services(parse_env_file(cfg_path))
+    else:
+        enabled = set(ALL_SERVICES)
+
+    target_api_vars = [
+        var for svc, var in INTERNAL_API_KEY_BY_SERVICE.items() if svc in enabled
+    ]
+    target_auth_pairs = [
+        pair for svc, pair in INTERNAL_AUTH_PAIRS_BY_SERVICE.items() if svc in enabled
+    ]
+
     planned: dict[str, str] = {}
-    for var in INTERNAL_API_KEY_VARS:
+    for var in target_api_vars:
         if is_placeholder(current.get(var)):
             planned[var] = secrets.token_hex(16)
 
-    for user_var, pass_var in INTERNAL_AUTH_PAIRS:
+    for user_var, pass_var in target_auth_pairs:
         if is_placeholder(current.get(user_var)):
             planned[user_var] = "admin"
         if is_placeholder(current.get(pass_var)):
             planned[pass_var] = secrets.token_urlsafe(24)
 
     print("==> init-secrets (values are never printed)")
-    for var in INTERNAL_API_KEY_VARS + tuple(k for pair in INTERNAL_AUTH_PAIRS for k in pair):
+    all_target_vars = list(target_api_vars) + [k for pair in target_auth_pairs for k in pair]
+    if not all_target_vars:
+        print("    No internal API keys/logins needed for the enabled service set")
+        return 0
+    for var in all_target_vars:
         action = "GENERATE" if var in planned else "keep"
         print(f"    [{action:8}] {var}")
 
@@ -508,42 +624,75 @@ def cmd_init_secrets(
 
     updated = update_env_keys(secrets_path, planned)
     print(f"==> Wrote {len(updated)} key(s) to {secrets_path.name} (values hidden)")
-    if "QBITTORRENT_PASSWORD" in updated:
-        print(
-            "NOTE: QBITTORRENT_PASSWORD was generated in .env.secrets; until `qbit-apply` is implemented,\n"
-            "      sync the qBittorrent WebUI password manually or set QBITTORRENT_PASSWORD to match."
-        )
     return 0
 
 
-def validate_env_python(repo_root: Path = REPO_ROOT) -> None:
-    """Validate `.env.config` and `.env.secrets` without echoing any secret values."""
+def validate_env_python(repo_root: Path = REPO_ROOT) -> set[str]:
+    """Validate `.env.config` and `.env.secrets` for enabled services without echoing secrets."""
     cfg_path = repo_root / ".env.config"
     sec_path = repo_root / ".env.secrets"
     cfg = parse_env_file(cfg_path)
     sec = parse_env_file(sec_path)
 
-    missing_cfg = [k for k in REQUIRED_CONFIG_KEYS if is_placeholder(cfg.get(k))]
+    enabled = resolve_enabled_services(cfg, require_all_flags=True)
+    for warn in validate_service_dependencies(enabled):
+        print(f"    [warn] {warn}")
+
+    required_cfg: list[str] = ["PUID", "PGID", "TZ", "CONFIG_ROOT"]
+    if {"plex", "qbittorrent", "radarr", "sonarr", "bazarr", "tdarr", "site"} & enabled:
+        required_cfg.append("MEDIA_ROOT")
+    if {"qbittorrent", "radarr", "sonarr"} & enabled:
+        required_cfg.append("DOWNLOAD_ROOT")
+    if "vpn" in enabled:
+        required_cfg.extend(["VPN_PROVIDER", "VPN_PROTOCOL", "VPN_SERVER_CITIES"])
+    if "plex" in enabled:
+        required_cfg.extend(["PLEX_FRIENDLY_NAME", "PLEX_LAN_URL", "PLEX_SCAN_INTERVAL"])
+    if "bazarr" in enabled:
+        required_cfg.extend(["BAZARR_SUBTITLE_PROFILE", "BAZARR_SUBTITLE_LANGS"])
+    if "npm" in enabled:
+        required_cfg.append("ACME_EMAIL")
+    if "site" in enabled:
+        required_cfg.extend(["PUBLIC_SITE_HOST", "PUBLIC_ADMIN_HOST"])
+    if "cloudflared" in enabled:
+        required_cfg.extend([
+            "DOMAIN",
+            "CLOUDFLARE_ACCOUNT_ID",
+            "CLOUDFLARE_ZONE_ID",
+            "CLOUDFLARE_TUNNEL_ID",
+            "CLOUDFLARE_ACCESS_TEAM_DOMAIN",
+        ])
+        if "overseerr" in enabled:
+            required_cfg.append("PUBLIC_OVERSEERR_HOST")
+
+    missing_cfg = [k for k in dict.fromkeys(required_cfg) if is_placeholder(cfg.get(k))]
     if missing_cfg:
         raise BootstrapError(f"Missing or placeholder keys in .env.config: {', '.join(missing_cfg)}")
 
-    site_enabled_raw = cfg.get("SITE_ENABLED", "").strip().lower()
-    if site_enabled_raw not in ("true", "false", "1", "0", "yes", "no", "on", "off"):
-        raise BootstrapError(
-            f"Invalid SITE_ENABLED='{cfg.get('SITE_ENABLED', '')}' in .env.config (expected true or false)"
-        )
-
-    protocol = cfg["VPN_PROTOCOL"].strip().lower()
-    if protocol == "wireguard":
-        vpn_keys = ("WIREGUARD_PRIVATE_KEY", "WIREGUARD_ADDRESSES", "WIREGUARD_PRESHARED_KEY")
-    elif protocol == "openvpn":
-        vpn_keys = ("OPENVPN_USER", "OPENVPN_PASSWORD")
-    else:
-        raise BootstrapError(f"Unsupported VPN_PROTOCOL='{protocol}' in .env.config (expected wireguard or openvpn)")
+    required_sec: list[str] = []
+    if "vpn" in enabled:
+        protocol = cfg["VPN_PROTOCOL"].strip().lower()
+        if protocol == "wireguard":
+            required_sec.extend(["WIREGUARD_PRIVATE_KEY", "WIREGUARD_ADDRESSES", "WIREGUARD_PRESHARED_KEY"])
+        elif protocol == "openvpn":
+            required_sec.extend(["OPENVPN_USER", "OPENVPN_PASSWORD"])
+        else:
+            raise BootstrapError(f"Unsupported VPN_PROTOCOL='{protocol}' in .env.config (expected wireguard or openvpn)")
+    if "plex" in enabled:
+        required_sec.append("PLEX_CLAIM")
+    if "prowlarr" in enabled:
+        required_sec.extend(["PROWLARR_API_KEY", "PROWLARR_AUTH_USERNAME", "PROWLARR_AUTH_PASSWORD"])
+    if "radarr" in enabled:
+        required_sec.extend(["RADARR_API_KEY", "RADARR_AUTH_USERNAME", "RADARR_AUTH_PASSWORD"])
+    if "sonarr" in enabled:
+        required_sec.extend(["SONARR_API_KEY", "SONARR_AUTH_USERNAME", "SONARR_AUTH_PASSWORD"])
+    if "bazarr" in enabled:
+        required_sec.append("BAZARR_API_KEY")
+    if "qbittorrent" in enabled:
+        required_sec.extend(["QBITTORRENT_USERNAME", "QBITTORRENT_PASSWORD"])
 
     missing_sec: list[str] = []
     placeholder_sec: list[str] = []
-    for k in vpn_keys + REQUIRED_SECRET_KEYS:
+    for k in required_sec:
         val = sec.get(k)
         if val is None or not val.strip():
             missing_sec.append(k)
@@ -566,20 +715,24 @@ def validate_env_python(repo_root: Path = REPO_ROOT) -> None:
         if not is_placeholder(cfg.get(edge_secret)):
             raise BootstrapError(f"{edge_secret} has a value in .env.config — move it to .env.secrets")
 
-    token = sec.get("CLOUDFLARE_TUNNEL_TOKEN", "")
-    if not token.strip() or is_placeholder(token):
-        raise BootstrapError(
-            "CLOUDFLARE_TUNNEL_TOKEN is missing/placeholder in .env.secrets (set real token or pass --skip-check --no-tunnel)"
-        )
+    if "cloudflared" in enabled:
+        token = sec.get("CLOUDFLARE_TUNNEL_TOKEN", "")
+        if not token.strip() or is_placeholder(token):
+            raise BootstrapError(
+                "CLOUDFLARE_TUNNEL_TOKEN is missing/placeholder in .env.secrets (set real token or set CLOUDFLARED_ENABLED=false)"
+            )
 
-    proc = run_cmd(
-        [*COMPOSE_ENV_ARGS, "--profile", "advanced", "config", "-q"],
-        cwd=repo_root,
-        capture=True,
-        check=False,
-    )
-    if proc.returncode != 0 or "variable is not set" in (proc.stderr or ""):
-        raise BootstrapError(f"docker compose config interpolation failed: {(proc.stderr or proc.stdout).strip()}")
+    active_profiles = [svc for svc in ALL_SERVICES if svc in enabled]
+    if active_profiles:
+        proc = run_cmd(
+            [*COMPOSE_ENV_ARGS, *compose_profile_args(active_profiles), "config", "-q"],
+            cwd=repo_root,
+            capture=True,
+            check=False,
+        )
+        if proc.returncode != 0 or "variable is not set" in (proc.stderr or ""):
+            raise BootstrapError(f"docker compose config interpolation failed: {(proc.stderr or proc.stdout).strip()}")
+    return enabled
 
 
 def step_env_check(repo_root: Path = REPO_ROOT, *, dry_run: bool = False, capture: bool = False) -> None:
@@ -649,9 +802,13 @@ def ensure_api_keys_seeded(
     secrets_env: dict[str, str],
     *,
     dry_run: bool = False,
+    enabled_services: set[str] | None = None,
 ) -> None:
-    """Seed missing API keys into Servarr `config.xml` and Bazarr `config.yaml`, or fail on drift."""
+    """Seed missing API keys into enabled Servarr `config.xml` and Bazarr `config.yaml`, or fail on drift."""
+    active = enabled_services if enabled_services is not None else set(ALL_SERVICES)
     for svc, secret_var in SERVARR_SERVICES.items():
+        if svc not in active:
+            continue
         desired = secrets_env.get(secret_var, "").strip()
         if is_placeholder(desired):
             raise BootstrapError(f"{secret_var} is missing or placeholder in .env.secrets")
@@ -698,47 +855,48 @@ def ensure_api_keys_seeded(
         else:
             print(f"    [ok]   {svc}/config.xml ApiKey matches {secret_var}")
 
-    bazarr_desired = secrets_env.get("BAZARR_API_KEY", "").strip()
-    if is_placeholder(bazarr_desired):
-        raise BootstrapError("BAZARR_API_KEY is missing or placeholder in .env.secrets")
-    bazarr_yaml = config_root / "bazarr" / "config" / "config.yaml"
-    if not bazarr_yaml.is_file():
-        if dry_run:
-            print(f"    [plan] Would seed {bazarr_yaml} with BAZARR_API_KEY")
-        else:
-            bazarr_yaml.parent.mkdir(parents=True, exist_ok=True)
-            tmp = bazarr_yaml.with_name("config.yaml.tmp")
-            tmp.write_text(f"auth:\n  apikey: {bazarr_desired}\n", encoding="utf-8")
-            os.replace(tmp, bazarr_yaml)
-            print("    [seed] bazarr/config/config.yaml initialized with BAZARR_API_KEY")
-    else:
-        yaml_text = bazarr_yaml.read_text(encoding="utf-8-sig")
-        existing = (_extract_yaml_auth_apikey(yaml_text) or "").strip()
-        if not existing:
+    if "bazarr" in active:
+        bazarr_desired = secrets_env.get("BAZARR_API_KEY", "").strip()
+        if is_placeholder(bazarr_desired):
+            raise BootstrapError("BAZARR_API_KEY is missing or placeholder in .env.secrets")
+        bazarr_yaml = config_root / "bazarr" / "config" / "config.yaml"
+        if not bazarr_yaml.is_file():
             if dry_run:
-                print(f"    [plan] Would populate missing auth.apikey in {bazarr_yaml}")
+                print(f"    [plan] Would seed {bazarr_yaml} with BAZARR_API_KEY")
             else:
+                bazarr_yaml.parent.mkdir(parents=True, exist_ok=True)
                 tmp = bazarr_yaml.with_name("config.yaml.tmp")
-                tmp.write_text(_inject_yaml_auth_apikey(yaml_text, bazarr_desired), encoding="utf-8")
+                tmp.write_text(f"auth:\n  apikey: {bazarr_desired}\n", encoding="utf-8")
                 os.replace(tmp, bazarr_yaml)
-                print("    [seed] Added missing auth.apikey to bazarr/config/config.yaml")
-        elif existing != bazarr_desired:
-            raise BootstrapError(
-                f"API key mismatch for bazarr: {bazarr_yaml} auth.apikey does not match BAZARR_API_KEY in .env.secrets (values hidden)."
-            )
+                print("    [seed] bazarr/config/config.yaml initialized with BAZARR_API_KEY")
         else:
-            print("    [ok]   bazarr/config/config.yaml auth.apikey matches BAZARR_API_KEY")
+            yaml_text = bazarr_yaml.read_text(encoding="utf-8-sig")
+            existing = (_extract_yaml_auth_apikey(yaml_text) or "").strip()
+            if not existing:
+                if dry_run:
+                    print(f"    [plan] Would populate missing auth.apikey in {bazarr_yaml}")
+                else:
+                    tmp = bazarr_yaml.with_name("config.yaml.tmp")
+                    tmp.write_text(_inject_yaml_auth_apikey(yaml_text, bazarr_desired), encoding="utf-8")
+                    os.replace(tmp, bazarr_yaml)
+                    print("    [seed] Added missing auth.apikey to bazarr/config/config.yaml")
+            elif existing != bazarr_desired:
+                raise BootstrapError(
+                    f"API key mismatch for bazarr: {bazarr_yaml} auth.apikey does not match BAZARR_API_KEY in .env.secrets (values hidden)."
+                )
+            else:
+                print("    [ok]   bazarr/config/config.yaml auth.apikey matches BAZARR_API_KEY")
 
 
 def step_prereqs(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
-    """Ensure Docker network `proxy`, host directories, and seeded API keys."""
+    """Ensure Docker network `proxy`, host directories for enabled services, and seeded API keys."""
     print("==> Checking prerequisites (network, directories, API key seeds)")
     cfg = parse_env_file(repo_root / ".env.config")
     sec = parse_env_file(repo_root / ".env.secrets")
+    enabled = resolve_enabled_services(cfg)
+    validate_service_dependencies(enabled)
 
     config_root = resolve_host_path(cfg["CONFIG_ROOT"], repo_root)
-    media_root = resolve_host_path(cfg["MEDIA_ROOT"], repo_root)
-    transcode_root = Path(os.path.normpath(str(config_root / ".." / "transcode")))
 
     # 1. External Docker network `proxy`
     net_res = run_cmd(["docker", "network", "inspect", "proxy"], capture=True, check=False)
@@ -750,9 +908,25 @@ def step_prereqs(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
         run_cmd(["docker", "network", "create", "proxy"])
         print("    [new]  Created Docker network `proxy`")
 
-    # 2. Host directories
-    dirs_to_ensure: list[Path] = [config_root, *(config_root / sub for sub in CONFIG_SUBDIRS), transcode_root]
-    dirs_to_ensure.extend([media_root, *(media_root / sub for sub in MEDIA_SUBDIRS)])
+    # 2. Host directories (scoped to enabled services)
+    dirs_to_ensure: list[Path] = [config_root]
+    for svc, subdirs in CONFIG_SUBDIRS_BY_SERVICE.items():
+        if svc in enabled:
+            dirs_to_ensure.extend(config_root / sub for sub in subdirs)
+    if {"plex", "tdarr"} & enabled:
+        dirs_to_ensure.append(Path(os.path.normpath(str(config_root / ".." / "transcode"))))
+
+    if {"plex", "qbittorrent", "radarr", "sonarr", "bazarr", "tdarr", "site"} & enabled:
+        media_root = resolve_host_path(cfg["MEDIA_ROOT"], repo_root)
+        dirs_to_ensure.append(media_root)
+        if {"plex", "radarr"} & enabled:
+            dirs_to_ensure.append(media_root / "movies")
+        if {"plex", "sonarr"} & enabled:
+            dirs_to_ensure.append(media_root / "tv")
+        if {"qbittorrent", "radarr", "sonarr"} & enabled:
+            dirs_to_ensure.extend([media_root / "downloads", media_root / "downloads/incomplete"])
+        if {"radarr", "sonarr", "maintainerr"} & enabled:
+            dirs_to_ensure.append(media_root / ".trash")
 
     missing_dirs = [d for d in dirs_to_ensure if not d.exists()]
     if not missing_dirs:
@@ -765,7 +939,7 @@ def step_prereqs(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
             d.mkdir(parents=True, exist_ok=True)
         print(f"    [new]  Created {len(missing_dirs)} directory(ies)")
 
-    if os.name == "posix" and not dry_run:
+    if os.name == "posix" and not dry_run and "maintainerr" in enabled:
         try:
             puid = int(cfg["PUID"])
             pgid = int(cfg["PGID"])
@@ -776,13 +950,18 @@ def step_prereqs(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
             pass
 
     # 3. API keys
-    ensure_api_keys_seeded(config_root, sec, dry_run=dry_run)
+    ensure_api_keys_seeded(config_root, sec, dry_run=dry_run, enabled_services=enabled)
 
 
 def step_up(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
-    """Start core services with both `.env.config` and `.env.secrets` for interpolation."""
-    cmd = [*COMPOSE_ENV_ARGS, "up", "-d"]
-    print(f"==> Starting core stack (`{' '.join(cmd)}`)")
+    """Start enabled core runtime services with both `.env.config` and `.env.secrets`."""
+    enabled = _load_enabled_services_if_config(repo_root)
+    services = _enabled_core_runtime_services(enabled)
+    if not services:
+        print("==> [skip] Starting core stack (no core runtime services enabled)")
+        return
+    cmd = [*COMPOSE_ENV_ARGS, *compose_profile_args(services), "up", "-d"]
+    print(f"==> Starting enabled core stack ({', '.join(services)})")
     if dry_run:
         print(f"    [plan] Would run: {' '.join(cmd)}")
         return
@@ -856,19 +1035,30 @@ def wait_for_services(
     )
 
 
-def step_wait_healthy(*, dry_run: bool = False, timeout_s: int = 180) -> None:
-    """Wait for core services to become healthy and accept HTTP requests."""
-    print("==> Waiting for core services to report healthy/ready")
-    if dry_run:
-        print(f"    [plan] Would wait up to {timeout_s}s for {len(CORE_SERVICES)} core services")
+def step_wait_healthy(repo_root: Path = REPO_ROOT, *, dry_run: bool = False, timeout_s: int = 180) -> None:
+    """Wait for enabled core services to become healthy and accept HTTP requests."""
+    enabled = _load_enabled_services_if_config(repo_root)
+    services = _enabled_core_runtime_services(enabled)
+    if not services:
+        print("==> [skip] Waiting for core services (none enabled)")
         return
-    wait_for_services(timeout_s=timeout_s)
+    print(f"==> Waiting for {len(services)} enabled service(s) to report healthy/ready")
+    if dry_run:
+        print(f"    [plan] Would wait up to {timeout_s}s for: {', '.join(services)}")
+        return
+    endpoints = tuple(ep for ep in READINESS_ENDPOINTS if ep[0] in enabled)
+    wait_for_services(services=services, endpoints=endpoints, timeout_s=timeout_s)
 
 
 def step_buildarr_apply(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
-    """Run Buildarr one-shot config applier (Prowlarr, Radarr, Sonarr)."""
-    print("==> Applying Buildarr config (Prowlarr, Radarr, Sonarr)")
-    cmd = [*COMPOSE_ENV_ARGS, "--profile", "advanced", "run", "--rm", "buildarr"]
+    """Run Buildarr one-shot config applier for enabled Arr/Prowlarr services."""
+    enabled = _load_enabled_services_if_config(repo_root)
+    active_arrs = [svc for svc in ("prowlarr", "radarr", "sonarr") if svc in enabled]
+    if not active_arrs:
+        print("==> [skip] Buildarr config (prowlarr, radarr, and sonarr all disabled)")
+        return
+    print(f"==> Applying Buildarr config ({', '.join(active_arrs)})")
+    cmd = [*COMPOSE_ENV_ARGS, "--profile", "buildarr", "run", "--rm", "buildarr"]
     if dry_run:
         print(f"    [plan] Would run: {' '.join(cmd)}")
         return
@@ -882,6 +1072,10 @@ def step_bazarr_apply(
     restart: bool = True,
 ) -> None:
     """Apply Bazarr settings and optionally restart Bazarr once."""
+    enabled = _load_enabled_services_if_config(repo_root)
+    if "bazarr" not in enabled:
+        print("==> [skip] Bazarr config (BAZARR_ENABLED=false)")
+        return
     print("==> Applying Bazarr config")
     py_applier = repo_root / "scripts" / "bazarr-apply.py"
     ps_applier = repo_root / "scripts" / "bazarr-apply.ps1"
@@ -892,7 +1086,7 @@ def step_bazarr_apply(
     elif sys.platform == "win32" and ps_applier.is_file() and ps_exe:
         cmd = [ps_exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps_applier)]
     else:
-        cmd = [*COMPOSE_ENV_ARGS, "--profile", "advanced", "run", "--rm", "bazarr-config"]
+        cmd = [*COMPOSE_ENV_ARGS, "--profile", "bazarr-config", "run", "--rm", "bazarr-config"]
 
     if dry_run:
         print(f"    [plan] Would run: {' '.join(cmd)}")
@@ -903,7 +1097,7 @@ def step_bazarr_apply(
     run_cmd(cmd, cwd=repo_root)
     if restart:
         print("    Restarting `bazarr` so updated settings reload...")
-        run_cmd([*COMPOSE_ENV_ARGS, "restart", "bazarr"], cwd=repo_root)
+        run_cmd([*COMPOSE_ENV_ARGS, "--profile", "bazarr", "restart", "bazarr"], cwd=repo_root)
         wait_for_services(
             services=("bazarr",),
             endpoints=(("bazarr", "http://localhost:6767/api/system/ping", (200,)),),
@@ -929,7 +1123,11 @@ def _overseerr_http(url: str, api_key: str, *, method: str = "GET", payload: dic
 
 
 def step_overseerr_apply(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
-    """Apply Overseerr settings (main policy, Plex, Radarr, Sonarr, initialized)."""
+    """Apply Overseerr settings (main policy, Plex, enabled Arrs, initialized)."""
+    enabled = _load_enabled_services_if_config(repo_root)
+    if "overseerr" not in enabled:
+        print("==> [skip] Overseerr config (OVERSEERR_ENABLED=false)")
+        return
     print("==> Applying Overseerr config")
     py_applier = repo_root / "scripts" / "overseerr-apply.py"
     if py_applier.is_file():
@@ -991,6 +1189,10 @@ def step_overseerr_apply(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) 
 
 def step_plex_apply(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
     """Apply Plex preferences and seed missing libraries (cross-platform)."""
+    enabled = _load_enabled_services_if_config(repo_root)
+    if "plex" not in enabled:
+        print("==> [skip] Plex config (PLEX_ENABLED=false)")
+        return
     print("==> Applying Plex config")
     py_applier = repo_root / "scripts" / "plex-apply.py"
     if py_applier.is_file():
@@ -1002,6 +1204,10 @@ def step_plex_apply(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> No
 
 def step_maintainerr_apply(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
     """Apply Maintainerr settings, service links, and rule groups from maintainerr.yml."""
+    enabled = _load_enabled_services_if_config(repo_root)
+    if "maintainerr" not in enabled:
+        print("==> [skip] Maintainerr config (MAINTAINERR_ENABLED=false)")
+        return
     print("==> Applying Maintainerr config")
     py_applier = repo_root / "scripts" / "maintainerr-apply.py"
     if py_applier.is_file():
@@ -1017,10 +1223,14 @@ def step_edge_apply(
     dry_run: bool = False,
     no_tunnel: bool = False,
 ) -> None:
-    """Reconcile Cloudflare Tunnel, DNS, and Access when edge credentials are configured."""
+    """Reconcile Cloudflare Tunnel, DNS, and Access when enabled and credentials are configured."""
     print("==> Reconciling Cloudflare Edge (`cloudflare-edge.yml`)")
     if no_tunnel:
         print("    [skip] edge-apply (--no-tunnel)")
+        return
+    enabled = _load_enabled_services_if_config(repo_root)
+    if "cloudflared" not in enabled:
+        print("    [skip] edge-apply (CLOUDFLARED_ENABLED=false)")
         return
     py_applier = repo_root / "scripts" / "cloudflare-edge.py"
     if not py_applier.is_file():
@@ -1076,21 +1286,13 @@ def step_tunnel_up(
     dry_run: bool = False,
     no_tunnel: bool = False,
 ) -> None:
-    """Start optional `site` (when SITE_ENABLED=true) and verify/start `cloudflared`."""
-    print("==> Converging public edge (`cloudflared`" + ", plus optional `site`" + ")")
-    if no_tunnel:
-        print("    [skip] tunnel-up (--no-tunnel)")
-        return
-
+    """Start optional `site` (when SITE_ENABLED=true) and verify/start `cloudflared` (when enabled)."""
+    print("==> Converging public edge (`site` / `cloudflared`)")
     cfg = parse_env_file(repo_root / ".env.config")
     sec = parse_env_file(repo_root / ".env.secrets")
-    token = sec.get("CLOUDFLARE_TUNNEL_TOKEN", "")
-    if is_placeholder(token):
-        print("    [skip] tunnel-up (CLOUDFLARE_TUNNEL_TOKEN missing or placeholder)")
-        return
+    enabled = resolve_enabled_services(cfg)
 
-    site_enabled = cfg.get("SITE_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on")
-    if site_enabled:
+    if "site" in enabled:
         config_root = resolve_host_path(cfg["CONFIG_ROOT"], repo_root)
         pages_dir = config_root / "site" / "pages"
         missing_pages = [name for name in ("index.html", "admin.html") if not (pages_dir / name).is_file()]
@@ -1108,10 +1310,22 @@ def step_tunnel_up(
             print("    [plan] Would ensure `site` is running")
         else:
             if needs_build:
-                run_cmd([*COMPOSE_ENV_ARGS, "--profile", "advanced", "build", "site"], cwd=repo_root)
-            run_cmd([*COMPOSE_ENV_ARGS, "--profile", "advanced", "up", "-d", "--no-deps", "site"], cwd=repo_root)
+                run_cmd([*COMPOSE_ENV_ARGS, "--profile", "site", "build", "site"], cwd=repo_root)
+            run_cmd([*COMPOSE_ENV_ARGS, "--profile", "site", "up", "-d", "--no-deps", "site"], cwd=repo_root)
     else:
         print("    [skip] site (SITE_ENABLED=false; no custom UI configured)")
+
+    if no_tunnel:
+        print("    [skip] cloudflared (--no-tunnel)")
+        return
+    if "cloudflared" not in enabled:
+        print("    [skip] cloudflared (CLOUDFLARED_ENABLED=false)")
+        return
+
+    token = sec.get("CLOUDFLARE_TUNNEL_TOKEN", "")
+    if is_placeholder(token):
+        print("    [skip] cloudflared (CLOUDFLARE_TUNNEL_TOKEN missing or placeholder)")
+        return
 
     if dry_run:
         print("    [plan] Would execute `scripts/tunnel-up.sh`")
@@ -1122,7 +1336,7 @@ def step_tunnel_up(
         run_cmd([bash_exe, "scripts/tunnel-up.sh"], cwd=repo_root)
         return
 
-    run_cmd([*COMPOSE_ENV_ARGS, "--profile", "advanced", "up", "-d", "--no-deps", "cloudflared"], cwd=repo_root)
+    run_cmd([*COMPOSE_ENV_ARGS, "--profile", "cloudflared", "up", "-d", "--no-deps", "cloudflared"], cwd=repo_root)
     _verify_tunnel_python()
 
 
@@ -1288,14 +1502,17 @@ def _parse_buildarr_managed_names(yaml_text: str) -> dict[str, dict[str, set[str
 
 
 def check_secrets_parity(repo_root: Path = REPO_ROOT) -> tuple[int, list[str]]:
-    """Verify on-disk config files and live auth match `.env.secrets` in memory (never prints secrets)."""
+    """Verify on-disk config files and live auth for enabled services match `.env.secrets` (never prints secrets)."""
     cfg = parse_env_file(repo_root / ".env.config")
     sec = parse_env_file(repo_root / ".env.secrets")
+    enabled = resolve_enabled_services(cfg)
     config_root = resolve_host_path(cfg["CONFIG_ROOT"], repo_root)
     drifts: list[str] = []
 
     # 1. On-disk Servarr config.xml & Bazarr config.yaml API keys
     for svc, secret_var in SERVARR_SERVICES.items():
+        if svc not in enabled:
+            continue
         desired = sec.get(secret_var, "").strip()
         if is_placeholder(desired):
             drifts.append(f"{svc}: {secret_var} missing/placeholder in .env.secrets")
@@ -1315,17 +1532,18 @@ def check_secrets_parity(repo_root: Path = REPO_ROOT) -> tuple[int, list[str]]:
             print(f"    [ok]   {svc}/config.xml ApiKey matches {secret_var}")
 
     bazarr_desired = sec.get("BAZARR_API_KEY", "").strip()
-    bazarr_yaml = config_root / "bazarr" / "config" / "config.yaml"
-    if is_placeholder(bazarr_desired):
-        drifts.append("bazarr: BAZARR_API_KEY missing/placeholder in .env.secrets")
-    elif not bazarr_yaml.is_file():
-        drifts.append(f"bazarr: missing {bazarr_yaml}")
-    else:
-        existing_bz = (_extract_yaml_auth_apikey(bazarr_yaml.read_text(encoding="utf-8-sig")) or "").strip()
-        if existing_bz != bazarr_desired:
-            drifts.append("bazarr: config.yaml auth.apikey differs from BAZARR_API_KEY")
+    if "bazarr" in enabled:
+        bazarr_yaml = config_root / "bazarr" / "config" / "config.yaml"
+        if is_placeholder(bazarr_desired):
+            drifts.append("bazarr: BAZARR_API_KEY missing/placeholder in .env.secrets")
+        elif not bazarr_yaml.is_file():
+            drifts.append(f"bazarr: missing {bazarr_yaml}")
         else:
-            print("    [ok]   bazarr/config/config.yaml auth.apikey matches BAZARR_API_KEY")
+            existing_bz = (_extract_yaml_auth_apikey(bazarr_yaml.read_text(encoding="utf-8-sig")) or "").strip()
+            if existing_bz != bazarr_desired:
+                drifts.append("bazarr: config.yaml auth.apikey differs from BAZARR_API_KEY")
+            else:
+                print("    [ok]   bazarr/config/config.yaml auth.apikey matches BAZARR_API_KEY")
 
     # 2. Live API key acceptance + forms login parity
     arr_specs = (
@@ -1334,6 +1552,8 @@ def check_secrets_parity(repo_root: Path = REPO_ROOT) -> tuple[int, list[str]]:
         ("sonarr", "http://localhost:8989", "/api/v3/system/status", "SONARR_API_KEY", "SONARR_AUTH_USERNAME", "SONARR_AUTH_PASSWORD"),
     )
     for svc, base_url, status_path, key_var, user_var, pass_var in arr_specs:
+        if svc not in enabled:
+            continue
         api_key = sec.get(key_var, "").strip()
         if not is_placeholder(api_key):
             try:
@@ -1357,7 +1577,7 @@ def check_secrets_parity(repo_root: Path = REPO_ROOT) -> tuple[int, list[str]]:
             except urllib.error.URLError as exc:
                 raise BootstrapError(f"{svc} login probe unreachable at {base_url}: {exc.reason}") from exc
 
-    if not is_placeholder(bazarr_desired):
+    if "bazarr" in enabled and not is_placeholder(bazarr_desired):
         try:
             code, _ = _http_json_get("http://localhost:6767/api/system/ping", headers={"X-API-KEY": bazarr_desired})
             if code == 200:
@@ -1368,67 +1588,70 @@ def check_secrets_parity(repo_root: Path = REPO_ROOT) -> tuple[int, list[str]]:
             raise BootstrapError(f"bazarr unreachable at http://localhost:6767: {exc.reason}") from exc
 
     # 3. qBittorrent live login parity
-    qbt_user = sec.get("QBITTORRENT_USERNAME", "").strip()
-    qbt_pass = sec.get("QBITTORRENT_PASSWORD", "").strip()
-    if is_placeholder(qbt_user) or is_placeholder(qbt_pass):
-        drifts.append("qbittorrent: QBITTORRENT_USERNAME or QBITTORRENT_PASSWORD missing/placeholder")
-    else:
-        try:
-            ok_qbt, _, qbt_detail = _qbit_opener(qbt_user, qbt_pass)
-            if ok_qbt:
-                print("    [ok]   qbittorrent live login matches QBITTORRENT_USERNAME/QBITTORRENT_PASSWORD")
-            else:
-                drifts.append(f"qbittorrent: {qbt_detail}")
-        except urllib.error.URLError as exc:
-            raise BootstrapError(f"qbittorrent unreachable at http://localhost:8080: {exc.reason}") from exc
+    if "qbittorrent" in enabled:
+        qbt_user = sec.get("QBITTORRENT_USERNAME", "").strip()
+        qbt_pass = sec.get("QBITTORRENT_PASSWORD", "").strip()
+        if is_placeholder(qbt_user) or is_placeholder(qbt_pass):
+            drifts.append("qbittorrent: QBITTORRENT_USERNAME or QBITTORRENT_PASSWORD missing/placeholder")
+        else:
+            try:
+                ok_qbt, _, qbt_detail = _qbit_opener(qbt_user, qbt_pass)
+                if ok_qbt:
+                    print("    [ok]   qbittorrent live login matches QBITTORRENT_USERNAME/QBITTORRENT_PASSWORD")
+                else:
+                    drifts.append(f"qbittorrent: {qbt_detail}")
+            except urllib.error.URLError as exc:
+                raise BootstrapError(f"qbittorrent unreachable at http://localhost:8080: {exc.reason}") from exc
 
-    # 4. Overseerr settings.json API key live check (when initialized)
-    ov_settings = config_root / "overseerr" / "settings.json"
-    if ov_settings.is_file():
-        try:
-            ov_data = json.loads(ov_settings.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            raise BootstrapError(f"Invalid JSON in {ov_settings}: {exc}") from exc
-        if (ov_data.get("public") or {}).get("initialized"):
-            ov_key = ((ov_data.get("main") or {}).get("apiKey") or "").strip()
-            if not ov_key:
-                drifts.append("overseerr: initialized but missing main.apiKey in settings.json")
-            else:
-                try:
-                    code, _ = _http_json_get("http://localhost:5055/api/v1/settings/main", headers={"X-Api-Key": ov_key})
-                    if code == 200:
-                        print("    [ok]   overseerr live API accepted settings.json main.apiKey")
-                    else:
-                        drifts.append(f"overseerr: live API rejected main.apiKey (HTTP {code})")
-                except urllib.error.URLError as exc:
-                    raise BootstrapError(f"overseerr unreachable at http://localhost:5055: {exc.reason}") from exc
+    # 4. Overseerr settings.json API key live check (when enabled & initialized)
+    if "overseerr" in enabled:
+        ov_settings = config_root / "overseerr" / "settings.json"
+        if ov_settings.is_file():
+            try:
+                ov_data = json.loads(ov_settings.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                raise BootstrapError(f"Invalid JSON in {ov_settings}: {exc}") from exc
+            if (ov_data.get("public") or {}).get("initialized"):
+                ov_key = ((ov_data.get("main") or {}).get("apiKey") or "").strip()
+                if not ov_key:
+                    drifts.append("overseerr: initialized but missing main.apiKey in settings.json")
+                else:
+                    try:
+                        code, _ = _http_json_get("http://localhost:5055/api/v1/settings/main", headers={"X-Api-Key": ov_key})
+                        if code == 200:
+                            print("    [ok]   overseerr live API accepted settings.json main.apiKey")
+                        else:
+                            drifts.append(f"overseerr: live API rejected main.apiKey (HTTP {code})")
+                    except urllib.error.URLError as exc:
+                        raise BootstrapError(f"overseerr unreachable at http://localhost:5055: {exc.reason}") from exc
 
-    # 5. Optional Plex tokens (when set in .env.secrets)
-    admin_tok = sec.get("PLEX_ADMIN_TOKEN", "").strip()
-    admin_ok = False
-    if not is_placeholder(admin_tok):
-        try:
-            code, _ = _http_json_get("http://localhost:32400/library/sections", headers={"X-Plex-Token": admin_tok})
-            if code == 200:
-                admin_ok = True
-                print("    [ok]   plex live API accepted PLEX_ADMIN_TOKEN")
-            else:
-                drifts.append(f"plex: live API rejected PLEX_ADMIN_TOKEN (HTTP {code})")
-        except urllib.error.URLError as exc:
-            raise BootstrapError(f"plex unreachable at http://localhost:32400: {exc.reason}") from exc
+    # 5. Optional Plex tokens (when enabled & set in .env.secrets)
+    if "plex" in enabled:
+        admin_tok = sec.get("PLEX_ADMIN_TOKEN", "").strip()
+        admin_ok = False
+        if not is_placeholder(admin_tok):
+            try:
+                code, _ = _http_json_get("http://localhost:32400/library/sections", headers={"X-Plex-Token": admin_tok})
+                if code == 200:
+                    admin_ok = True
+                    print("    [ok]   plex live API accepted PLEX_ADMIN_TOKEN")
+                else:
+                    drifts.append(f"plex: live API rejected PLEX_ADMIN_TOKEN (HTTP {code})")
+            except urllib.error.URLError as exc:
+                raise BootstrapError(f"plex unreachable at http://localhost:32400: {exc.reason}") from exc
 
-    local_tok = sec.get("PLEX_LOCAL_TOKEN", "").strip()
-    if not is_placeholder(local_tok):
-        try:
-            code, _ = _http_json_get("http://localhost:32400/library/sections", headers={"X-Plex-Token": local_tok})
-            if code == 200:
-                print("    [ok]   plex live API accepted PLEX_LOCAL_TOKEN")
-            elif admin_ok:
-                print(f"    [info] plex: PLEX_LOCAL_TOKEN returned HTTP {code} (expected on claimed server; PLEX_ADMIN_TOKEN active)")
-            else:
-                drifts.append(f"plex: live API rejected PLEX_LOCAL_TOKEN (HTTP {code})")
-        except urllib.error.URLError as exc:
-            raise BootstrapError(f"plex unreachable at http://localhost:32400: {exc.reason}") from exc
+        local_tok = sec.get("PLEX_LOCAL_TOKEN", "").strip()
+        if not is_placeholder(local_tok):
+            try:
+                code, _ = _http_json_get("http://localhost:32400/library/sections", headers={"X-Plex-Token": local_tok})
+                if code == 200:
+                    print("    [ok]   plex live API accepted PLEX_LOCAL_TOKEN")
+                elif admin_ok:
+                    print(f"    [info] plex: PLEX_LOCAL_TOKEN returned HTTP {code} (expected on claimed server; PLEX_ADMIN_TOKEN active)")
+                else:
+                    drifts.append(f"plex: live API rejected PLEX_LOCAL_TOKEN (HTTP {code})")
+            except urllib.error.URLError as exc:
+                raise BootstrapError(f"plex unreachable at http://localhost:32400: {exc.reason}") from exc
 
     for d in drifts:
         print(f"    [diff] {d}")
@@ -1499,7 +1722,15 @@ def audit_buildarr_unmanaged(repo_root: Path = REPO_ROOT) -> list[str]:
     if not yml_path.is_file():
         return []
     sec = parse_env_file(repo_root / ".env.secrets")
+    enabled = _load_enabled_services_if_config(repo_root)
     managed = _parse_buildarr_managed_names(yml_path.read_text(encoding="utf-8"))
+    if "radarr" not in enabled:
+        managed["prowlarr"]["applications"].discard("Radarr")
+    if "sonarr" not in enabled:
+        managed["prowlarr"]["applications"].discard("Sonarr")
+    if "qbittorrent" not in enabled:
+        managed["radarr"]["download_clients"].discard("qBittorrent")
+        managed["sonarr"]["download_clients"].discard("qBittorrent")
     unmanaged: list[str] = []
 
     endpoints = (
@@ -1514,6 +1745,8 @@ def audit_buildarr_unmanaged(repo_root: Path = REPO_ROOT) -> list[str]:
         ("sonarr", "download_clients", "http://localhost:8989/api/v3/downloadclient", "SONARR_API_KEY", "name"),
     )
     for svc, resource, url, key_var, field in endpoints:
+        if svc not in enabled:
+            continue
         api_key = sec.get(key_var, "").strip()
         if is_placeholder(api_key):
             continue
@@ -1631,6 +1864,7 @@ def cmd_drift(
     sink = io.StringIO() if json_output else sys.stdout
     with contextlib.redirect_stdout(sink):
         cmd_doctor(repo_root, quiet_ok=True)
+        enabled = _load_enabled_services_if_config(repo_root)
         print("==> Cooper Station drift check" + (" (strict)" if strict else ""))
         print(f"    Steps: {', '.join(steps)}")
 
@@ -1644,6 +1878,10 @@ def cmd_drift(
                     if no_tunnel:
                         print("    [skip] tunnel-check (--no-tunnel)")
                         _emit_step(step, EXIT_OK, note="skipped (--no-tunnel)")
+                        continue
+                    if "cloudflared" not in enabled:
+                        print("    [skip] tunnel-check (CLOUDFLARED_ENABLED=false)")
+                        _emit_step(step, EXIT_OK, note="skipped (cloudflared disabled)")
                         continue
                     sec = parse_env_file(repo_root / ".env.secrets")
                     if is_placeholder(sec.get("CLOUDFLARE_TUNNEL_TOKEN")):
@@ -1660,7 +1898,7 @@ def cmd_drift(
                     }
                     clean_env = {k: v for k, v in os.environ.items() if k.upper() in keep_keys}
                     cfg_proc = run_cmd(
-                        [*COMPOSE_ENV_ARGS, "--profile", "advanced", "config"],
+                        [*COMPOSE_ENV_ARGS, "--profile", "cloudflared", "config"],
                         cwd=repo_root,
                         capture=True,
                         check=False,
@@ -1683,8 +1921,12 @@ def cmd_drift(
                     rc, _ = check_secrets_parity(repo_root)
                     _emit_step(step, rc)
                 elif step == "buildarr":
+                    if not ({"prowlarr", "radarr", "sonarr"} & enabled):
+                        print("    [skip] buildarr (prowlarr, radarr, and sonarr all disabled)")
+                        _emit_step(step, EXIT_OK, note="skipped (disabled)")
+                        continue
                     rc, _ = _run_subprocess_check(
-                        [*COMPOSE_ENV_ARGS, "--profile", "advanced", "run", "--rm", "--no-deps", "-e", "BUILDARR_DRY_RUN=1", "buildarr"],
+                        [*COMPOSE_ENV_ARGS, "--profile", "buildarr", "run", "--rm", "--no-deps", "-e", "BUILDARR_DRY_RUN=1", "buildarr"],
                         cwd=repo_root,
                         quiet=json_output,
                     )
@@ -1695,6 +1937,10 @@ def cmd_drift(
                         rc = EXIT_DRIFT
                     _emit_step(step, rc, unmanaged=unmanaged)
                 elif step == "bazarr":
+                    if "bazarr" not in enabled:
+                        print("    [skip] bazarr (BAZARR_ENABLED=false)")
+                        _emit_step(step, EXIT_OK, note="skipped (disabled)")
+                        continue
                     rc, _ = _run_subprocess_check(
                         [sys.executable, str(repo_root / "scripts" / "bazarr-apply.py"), "--dry-run", "--check"],
                         cwd=repo_root,
@@ -1702,11 +1948,19 @@ def cmd_drift(
                     )
                     _emit_step(step, rc if rc in (EXIT_OK, EXIT_DRIFT) else EXIT_ERROR)
                 elif step == "qbittorrent":
+                    if "qbittorrent" not in enabled:
+                        print("    [skip] qbittorrent (QBITTORRENT_ENABLED=false)")
+                        _emit_step(step, EXIT_OK, note="skipped (disabled)")
+                        continue
                     rc, _, unmanaged = check_qbit_drift(repo_root)
                     if strict and unmanaged and rc == EXIT_OK:
                         rc = EXIT_DRIFT
                     _emit_step(step, rc, unmanaged=unmanaged)
                 elif step == "overseerr":
+                    if "overseerr" not in enabled:
+                        print("    [skip] overseerr (OVERSEERR_ENABLED=false)")
+                        _emit_step(step, EXIT_OK, note="skipped (disabled)")
+                        continue
                     rc, _ = _run_subprocess_check(
                         [sys.executable, str(repo_root / "scripts" / "overseerr-apply.py"), "--dry-run", "--check"],
                         cwd=repo_root,
@@ -1714,6 +1968,10 @@ def cmd_drift(
                     )
                     _emit_step(step, rc if rc in (EXIT_OK, EXIT_DRIFT) else EXIT_ERROR)
                 elif step == "plex":
+                    if "plex" not in enabled:
+                        print("    [skip] plex (PLEX_ENABLED=false)")
+                        _emit_step(step, EXIT_OK, note="skipped (disabled)")
+                        continue
                     rc, _ = _run_subprocess_check(
                         [sys.executable, str(repo_root / "scripts" / "plex-apply.py"), "--dry-run", "--check"],
                         cwd=repo_root,
@@ -1726,6 +1984,10 @@ def cmd_drift(
                         rc = EXIT_DRIFT
                     _emit_step(step, rc, unmanaged=unmanaged)
                 elif step == "maintainerr":
+                    if "maintainerr" not in enabled:
+                        print("    [skip] maintainerr (MAINTAINERR_ENABLED=false)")
+                        _emit_step(step, EXIT_OK, note="skipped (disabled)")
+                        continue
                     cmd = [sys.executable, str(repo_root / "scripts" / "maintainerr-apply.py"), "--dry-run", "--check"]
                     if strict:
                         cmd.append("--strict")
@@ -1735,6 +1997,10 @@ def cmd_drift(
                     if no_tunnel:
                         print("    [skip] edge (--no-tunnel)")
                         _emit_step(step, EXIT_OK, note="skipped (--no-tunnel)")
+                        continue
+                    if "cloudflared" not in enabled:
+                        print("    [skip] edge (CLOUDFLARED_ENABLED=false)")
+                        _emit_step(step, EXIT_OK, note="skipped (cloudflared disabled)")
                         continue
                     sec = parse_env_file(repo_root / ".env.secrets")
                     api_tok = os.environ.get("CLOUDFLARE_API_TOKEN") or sec.get("CLOUDFLARE_API_TOKEN", "")
@@ -1780,10 +2046,12 @@ def cmd_export(*, target: str = "all", repo_root: Path = REPO_ROOT) -> int:
     if norm not in EXPORT_TARGETS:
         raise BootstrapError(f"Unknown export target '{target}'. Valid: {', '.join(EXPORT_TARGETS)}")
 
+    enabled = _load_enabled_services_if_config(repo_root)
+
     if norm in ("buildarr", "prowlarr", "radarr", "sonarr"):
         b_target = "all" if norm == "buildarr" else norm
         run_cmd(
-            [*COMPOSE_ENV_ARGS, "--profile", "advanced", "run", "--rm", "--no-deps", "-e", f"BUILDARR_EXPORT={b_target}", "buildarr"],
+            [*COMPOSE_ENV_ARGS, "--profile", "buildarr", "run", "--rm", "--no-deps", "-e", f"BUILDARR_EXPORT={b_target}", "buildarr"],
             cwd=repo_root,
         )
         return EXIT_OK
@@ -1797,29 +2065,65 @@ def cmd_export(*, target: str = "all", repo_root: Path = REPO_ROOT) -> int:
         return EXIT_OK
 
     # norm == "all"
-    print("# ===========================================================================")
-    print("# 1/3 Buildarr (prowlarr, radarr, sonarr)")
-    print("# ===========================================================================")
-    run_cmd(
-        [*COMPOSE_ENV_ARGS, "--profile", "advanced", "run", "--rm", "--no-deps", "-e", "BUILDARR_EXPORT=all", "buildarr"],
-        cwd=repo_root,
-    )
-    print("")
-    print("# ===========================================================================")
-    print("# 2/3 Maintainerr (maintainerr.yml)")
-    print("# ===========================================================================")
-    run_cmd([sys.executable, str(repo_root / "scripts" / "maintainerr-apply.py"), "--export"], cwd=repo_root)
+    if {"prowlarr", "radarr", "sonarr"} & enabled:
+        print("# ===========================================================================")
+        print("# 1/3 Buildarr (prowlarr, radarr, sonarr)")
+        print("# ===========================================================================")
+        run_cmd(
+            [*COMPOSE_ENV_ARGS, "--profile", "buildarr", "run", "--rm", "--no-deps", "-e", "BUILDARR_EXPORT=all", "buildarr"],
+            cwd=repo_root,
+        )
+    else:
+        print("# [skip] Buildarr export: prowlarr, radarr, and sonarr all disabled", file=sys.stderr)
+
+    if "maintainerr" in enabled:
+        print("")
+        print("# ===========================================================================")
+        print("# 2/3 Maintainerr (maintainerr.yml)")
+        print("# ===========================================================================")
+        run_cmd([sys.executable, str(repo_root / "scripts" / "maintainerr-apply.py"), "--export"], cwd=repo_root)
+    else:
+        print("\n# [skip] Maintainerr export: MAINTAINERR_ENABLED=false", file=sys.stderr)
 
     sec = parse_env_file(repo_root / ".env.secrets")
     api_tok = os.environ.get("CLOUDFLARE_API_TOKEN") or sec.get("CLOUDFLARE_API_TOKEN", "")
-    if not is_placeholder(api_tok):
+    if "cloudflared" in enabled and not is_placeholder(api_tok):
         print("")
         print("# ===========================================================================")
         print("# 3/3 Cloudflare Edge (cloudflare-edge.yml)")
         print("# ===========================================================================")
         run_cmd([sys.executable, str(repo_root / "scripts" / "cloudflare-edge.py"), "--export"], cwd=repo_root)
+    elif "cloudflared" not in enabled:
+        print("\n# [skip] Cloudflare Edge export: CLOUDFLARED_ENABLED=false", file=sys.stderr)
     else:
         print("\n# [skip] Cloudflare Edge export: CLOUDFLARE_API_TOKEN not set", file=sys.stderr)
+    return EXIT_OK
+
+
+def cmd_compose(
+    *,
+    compose_args: Sequence[str],
+    repo_root: Path = REPO_ROOT,
+) -> int:
+    """Run `docker compose` scoped to active core service profiles from `.env.config`."""
+    if not compose_args:
+        raise BootstrapError("No docker compose subcommand provided.")
+    subcmd = compose_args[0].lower()
+    env_args: list[str] = ["docker", "compose", "--env-file", ".env.config"]
+    if (repo_root / ".env.secrets").is_file():
+        env_args.extend(["--env-file", ".env.secrets"])
+
+    if subcmd == "down":
+        profiles = list(ALL_SERVICES)
+    else:
+        enabled = _load_enabled_services_if_config(repo_root)
+        profiles = _enabled_core_runtime_services(enabled)
+        if not profiles:
+            print(f"==> [skip] docker compose {' '.join(compose_args)} (no core runtime services enabled)")
+            return EXIT_OK
+
+    cmd = [*env_args, *compose_profile_args(profiles), *compose_args]
+    run_cmd(cmd, cwd=repo_root)
     return EXIT_OK
 
 
@@ -1848,6 +2152,7 @@ def cmd_apply(
 ) -> int:
     """Run the full idempotent stack convergence pipeline."""
     cmd_doctor(repo_root, quiet_ok=True)
+    enabled = _load_enabled_services_if_config(repo_root)
     steps = _selected_steps(only, skip)
     if skip_check and "env-check" in steps:
         steps.remove("env-check")
@@ -1863,18 +2168,21 @@ def cmd_apply(
         elif step == "up":
             step_up(repo_root, dry_run=dry_run)
         elif step == "wait-healthy":
-            step_wait_healthy(dry_run=dry_run, timeout_s=timeout_s)
+            step_wait_healthy(repo_root, dry_run=dry_run, timeout_s=timeout_s)
         elif step == "buildarr-apply":
             step_buildarr_apply(repo_root, dry_run=dry_run)
         elif step == "bazarr-apply":
             step_bazarr_apply(repo_root, dry_run=dry_run, restart=not no_restart)
         elif step == "qbit-apply":
-            step_optional_applier(
-                "qbit-apply",
-                repo_root,
-                dry_run=dry_run,
-                skip_note="90-bind-tun0.sh runs on container start",
-            )
+            if "qbittorrent" not in enabled:
+                print("==> [skip] qbit-apply (QBITTORRENT_ENABLED=false)")
+            else:
+                step_optional_applier(
+                    "qbit-apply",
+                    repo_root,
+                    dry_run=dry_run,
+                    skip_note="90-bind-tun0.sh runs on container start",
+                )
         elif step == "overseerr-apply":
             step_overseerr_apply(repo_root, dry_run=dry_run)
         elif step == "maintainerr-apply":
@@ -1935,6 +2243,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_export = sub.add_parser("export", help="Export live Buildarr, Maintainerr, or Cloudflare Edge config (secrets redacted).")
     p_export.add_argument("target", nargs="?", default="all", choices=EXPORT_TARGETS, help="Service/target to export (default: all).")
 
+    p_compose = sub.add_parser("compose", help="Run docker compose with enabled core service profiles from .env.config.")
+    p_compose.add_argument("compose_args", nargs=argparse.REMAINDER, help="Arguments passed to docker compose.")
+
     return parser
 
 
@@ -1976,6 +2287,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         if args.command == "export":
             return cmd_export(target=args.target, repo_root=REPO_ROOT)
+        if args.command == "compose":
+            return cmd_compose(compose_args=args.compose_args, repo_root=REPO_ROOT)
         return 2
     except BootstrapError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

@@ -89,6 +89,16 @@ def _as_bool(val: object) -> bool:
     return bool(val)
 
 
+def _is_enabled(env: dict[str, str], key: str, default: bool = True) -> bool:
+    raw = env.get(key)
+    if raw is None or not raw.strip():
+        return default
+    cleaned = raw.split("#", 1)[0].strip().strip('"').strip("'").lower()
+    if not cleaned:
+        return default
+    return cleaned in ("1", "true", "yes", "on")
+
+
 def _is_flat_str_list(val: object) -> bool:
     return isinstance(val, list) and all(isinstance(item, str) for item in val)
 
@@ -106,6 +116,8 @@ def diff_bazarr(
     os_pass: str,
     has_auth: bool,
     auth_user: str,
+    radarr_enabled: bool = True,
+    sonarr_enabled: bool = True,
 ) -> list[str]:
     """Compare live Bazarr settings/profiles against desired state without printing secrets."""
     diffs: list[str] = []
@@ -120,22 +132,29 @@ def diff_bazarr(
         provider_list.append("opensubtitlescom")
 
     desired_general: dict[str, object] = {
-        "use_radarr": True,
-        "use_sonarr": True,
-        "movie_default_enabled": True,
-        "serie_default_enabled": True,
-        "movie_default_profile": profile,
-        "serie_default_profile": profile,
+        "use_radarr": radarr_enabled,
+        "use_sonarr": sonarr_enabled,
+        "movie_default_enabled": radarr_enabled,
+        "serie_default_enabled": sonarr_enabled,
         "use_embedded_subs": True,
     }
+    if radarr_enabled:
+        desired_general["movie_default_profile"] = profile
+    if sonarr_enabled:
+        desired_general["serie_default_profile"] = profile
     for k, exp in desired_general.items():
         cur = general.get(k)
         cur_cmp = _as_bool(cur) if isinstance(exp, bool) else cur
         if cur_cmp != exp:
             diffs.append(f"general.{k}: {cur!r} -> {exp!r}")
 
+    expected_integrations = [
+        name
+        for name, on in (("radarr", radarr_enabled), ("sonarr", sonarr_enabled))
+        if on
+    ]
     for field, exp_list in (
-        ("enabled_integrations", ["radarr", "sonarr"]),
+        ("enabled_integrations", expected_integrations),
         ("enabled_providers", provider_list),
     ):
         cur_list = general.get(field)
@@ -144,10 +163,13 @@ def diff_bazarr(
         elif cur_list != exp_list:
             diffs.append(f"general.{field}: {cur_list!r} -> {exp_list!r}")
 
-    for svc_name, cur_sec, desired_sec, exp_key in (
-        ("radarr", radarr, {"use_radarr": True, "ip": "radarr", "port": 7878, "base_url": "/"}, radarr_key),
-        ("sonarr", sonarr, {"use_sonarr": True, "ip": "sonarr", "port": 8989, "base_url": "/"}, sonarr_key),
-    ):
+    arr_targets: list[tuple[str, dict, dict[str, object], str]] = []
+    if radarr_enabled:
+        arr_targets.append(("radarr", radarr, {"use_radarr": True, "ip": "radarr", "port": 7878, "base_url": "/"}, radarr_key))
+    if sonarr_enabled:
+        arr_targets.append(("sonarr", sonarr, {"use_sonarr": True, "ip": "sonarr", "port": 8989, "base_url": "/"}, sonarr_key))
+
+    for svc_name, cur_sec, desired_sec, exp_key in arr_targets:
         for k, exp in desired_sec.items():
             cur = cur_sec.get(k)
             if isinstance(exp, bool):
@@ -197,11 +219,23 @@ def apply_bazarr(
     dry_run: bool = False,
     check: bool = False,
 ) -> int:
+    radarr_enabled = _is_enabled(env, "RADARR_ENABLED", True)
+    sonarr_enabled = _is_enabled(env, "SONARR_ENABLED", True)
+    if not radarr_enabled and not sonarr_enabled:
+        print("ERROR: Bazarr requires RADARR_ENABLED=true and/or SONARR_ENABLED=true.", file=sys.stderr)
+        return 1
+
     bazarr_key = env.get("BAZARR_API_KEY", "").strip()
     radarr_key = env.get("RADARR_API_KEY", "").strip()
     sonarr_key = env.get("SONARR_API_KEY", "").strip()
 
-    for name, val in (("BAZARR_API_KEY", bazarr_key), ("RADARR_API_KEY", radarr_key), ("SONARR_API_KEY", sonarr_key)):
+    required_keys: list[tuple[str, str]] = [("BAZARR_API_KEY", bazarr_key)]
+    if radarr_enabled:
+        required_keys.append(("RADARR_API_KEY", radarr_key))
+    if sonarr_enabled:
+        required_keys.append(("SONARR_API_KEY", sonarr_key))
+
+    for name, val in required_keys:
         if _is_placeholder(val):
             print(f"ERROR: {name} is missing or placeholder.", file=sys.stderr)
             return 1
@@ -217,8 +251,8 @@ def apply_bazarr(
     api = f"{bazarr_url.rstrip('/')}/api"
     print(f"==> Bazarr config applier -> {bazarr_url} (profile: {profile}, languages: {langs})")
     print("    Bazarr API key:    present")
-    print("    Radarr API key:    present")
-    print("    Sonarr API key:    present")
+    print(f"    Radarr API key:    {'present' if radarr_enabled else 'skipped (RADARR_ENABLED=false)'}")
+    print(f"    Sonarr API key:    {'present' if sonarr_enabled else 'skipped (SONARR_ENABLED=false)'}")
     print(f"    OpenSubtitles.com: {'present' if has_oscom else 'missing (provider left unchanged)'}")
     print(f"    Bazarr UI auth:    {'present' if has_auth else 'missing (auth left unchanged)'}")
 
@@ -249,6 +283,8 @@ def apply_bazarr(
             os_pass=os_pass,
             has_auth=has_auth,
             auth_user=auth_user,
+            radarr_enabled=radarr_enabled,
+            sonarr_enabled=sonarr_enabled,
         )
         if not diffs:
             print("    [ok]   Bazarr settings and profile already match")
@@ -264,27 +300,32 @@ def apply_bazarr(
 
     print("==> Applying application links and API keys")
     links: list[tuple[str, str]] = [
-        ("settings-general-use_radarr", "true"),
-        ("settings-general-use_sonarr", "true"),
-        ("settings-radarr-use_radarr", "true"),
-        ("settings-radarr-ip", "radarr"),
-        ("settings-radarr-port", "7878"),
-        ("settings-radarr-base_url", "/"),
-        ("settings-radarr-apikey", radarr_key),
-        ("settings-sonarr-use_sonarr", "true"),
-        ("settings-sonarr-ip", "sonarr"),
-        ("settings-sonarr-port", "8989"),
-        ("settings-sonarr-base_url", "/"),
-        ("settings-sonarr-apikey", sonarr_key),
-        ("settings-general-movie_default_enabled", "true"),
-        ("settings-general-serie_default_enabled", "true"),
-        ("settings-general-movie_default_profile", profile),
-        ("settings-general-serie_default_profile", profile),
+        ("settings-general-use_radarr", "true" if radarr_enabled else "false"),
+        ("settings-general-use_sonarr", "true" if sonarr_enabled else "false"),
+        ("settings-radarr-use_radarr", "true" if radarr_enabled else "false"),
+        ("settings-sonarr-use_sonarr", "true" if sonarr_enabled else "false"),
+        ("settings-general-movie_default_enabled", "true" if radarr_enabled else "false"),
+        ("settings-general-serie_default_enabled", "true" if sonarr_enabled else "false"),
         ("settings-general-use_embedded_subs", "true"),
-        # Repeated keys so Bazarr stores flat YAML lists (not nested [[...]]).
-        ("settings-general-enabled_integrations", "radarr"),
-        ("settings-general-enabled_integrations", "sonarr"),
     ]
+    if radarr_enabled:
+        links.extend([
+            ("settings-radarr-ip", "radarr"),
+            ("settings-radarr-port", "7878"),
+            ("settings-radarr-base_url", "/"),
+            ("settings-radarr-apikey", radarr_key),
+            ("settings-general-movie_default_profile", profile),
+            ("settings-general-enabled_integrations", "radarr"),
+        ])
+    if sonarr_enabled:
+        links.extend([
+            ("settings-sonarr-ip", "sonarr"),
+            ("settings-sonarr-port", "8989"),
+            ("settings-sonarr-base_url", "/"),
+            ("settings-sonarr-apikey", sonarr_key),
+            ("settings-general-serie_default_profile", profile),
+            ("settings-general-enabled_integrations", "sonarr"),
+        ])
     for provider in provider_list:
         links.append(("settings-general-enabled_providers", provider))
     _api_post_form(f"{api}/system/settings", bazarr_key, links)

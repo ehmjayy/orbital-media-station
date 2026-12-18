@@ -27,14 +27,14 @@ Everything runnable on Endurance from `C:\plex-server\ultimate-plex-stack` (Powe
 | `make skills-install` | `scripts/install-skills.ps1` (Windows) / `sh scripts/install-skills.sh` (Linux/macOS) | links `.agents/skills/*` into `~/.agents/skills/` via directory junctions / symlinks (`-DryRun`, `-Force`, `-Verify`, `-Uninstall` supported directly) |
 | `make buildarr-apply` | compose `run --rm buildarr` | one-shot using baked pinned image (`cooper-station-buildarr:latest`); applies `buildarr.yml` + Radarr/Sonarr `PlexServer` Connect sync |
 | `make bazarr-apply` | compose `run --rm bazarr-config` | container path (`bazarr-config.sh` → `scripts/bazarr-apply.py`, no `curl` needed) |
-| `make up-d` | compose `up -d` (core only) | does not start `site`/`cloudflared`/`tdarr` |
-| `make up` | compose `up` (core, attached) | |
-| `make down` | compose `down` (core; no `-v`) | data in `config/` stays |
-| `make restart` | compose `restart` (core) | not `site`/`cloudflared` |
-| `make logs` | compose `logs -f` (core) | |
-| `make pull` | compose `pull` (core) | then recreate; see [Maintenance § Updates](Maintenance.md#updates) |
-| `make build` | compose `build` (core) | `site` is built by `make site-build` |
-| `make clean` | compose `down -v --remove-orphans` | ⚠ removes the `transcode` volume and orphans; not routine |
+| `make up-d` | `python scripts/bootstrap.py compose up -d` | starts enabled core runtime services only (never `site`/`cloudflared`) |
+| `make up` | `python scripts/bootstrap.py compose up` | starts enabled core runtime services attached |
+| `make down` | `python scripts/bootstrap.py compose down` | stops + removes containers across all profiles (no `-v`; data stays) |
+| `make restart` | `python scripts/bootstrap.py compose restart` | restarts enabled core runtime services (not `site`/`cloudflared`) |
+| `make logs` | `python scripts/bootstrap.py compose logs -f` | follows logs of enabled core runtime services |
+| `make pull` | `python scripts/bootstrap.py compose pull` | pulls images for enabled core runtime services |
+| `make build` | `python scripts/bootstrap.py compose build` | builds local images for enabled core runtime services (`site` is built by `make site-build`) |
+| `make clean` | `python scripts/bootstrap.py compose down -v --remove-orphans` | ⚠ removes the `transcode` volume and orphans; not routine |
 
 Note on `make` on this host: recipes run through `cmd.exe`; `make check`, `make tunnel-*`, `make site-*` work (Git Bash provides `bash` + Docker CLI). If `make bazarr-apply` or `make buildarr-apply` fails under cmd.exe, run the compose command directly (below).
 

@@ -167,6 +167,30 @@ SERVICE_PROBES = [
 ]
 
 
+SERVICE_ENV_MAP = {
+    "plex": "PLEX_ENABLED",
+    "overseerr": "OVERSEERR_ENABLED",
+    "radarr": "RADARR_ENABLED",
+    "sonarr": "SONARR_ENABLED",
+    "prowlarr": "PROWLARR_ENABLED",
+    "bazarr": "BAZARR_ENABLED",
+    "qbittorrent": "QBITTORRENT_ENABLED",
+    "vpn": "VPN_ENABLED",
+    "maintainerr": "MAINTAINERR_ENABLED",
+    "npm": "NPM_ENABLED",
+}
+
+
+def is_service_enabled(service_id):
+    env_key = SERVICE_ENV_MAP.get(service_id)
+    if not env_key:
+        return True
+    raw = os.environ.get(env_key)
+    if raw is None or not raw.strip():
+        return True
+    return raw.split("#", 1)[0].strip().strip('"').strip("'").lower() in ("1", "true", "yes", "on")
+
+
 def _run_probe(spec):
     sid, name, role, fn = spec
     t0 = time.monotonic()
@@ -325,8 +349,12 @@ def collect_health(force=False):
         if not force and _health_cache["data"] is not None and (now - _health_cache["ts"]) < CACHE_TTL_SEC:
             return _health_cache["data"]
 
-    with ThreadPoolExecutor(max_workers=len(SERVICE_PROBES)) as pool:
-        results = list(pool.map(_run_probe, SERVICE_PROBES))
+    active_probes = [spec for spec in SERVICE_PROBES if is_service_enabled(spec[0])]
+    if active_probes:
+        with ThreadPoolExecutor(max_workers=len(active_probes)) as pool:
+            results = list(pool.map(_run_probe, active_probes))
+    else:
+        results = []
 
     results.append({
         "id": "site",
@@ -344,7 +372,7 @@ def collect_health(force=False):
     if up_count == total:
         state = "nominal"
         label = "All systems nominal"
-    elif backend_up == 0:
+    elif backend_up == 0 and active_probes:
         state = "down"
         label = "Signal lost — systems offline"
     else:
@@ -353,7 +381,11 @@ def collect_health(force=False):
 
     media_free_gb, media_total_gb = _read_disk("/media")
     sys_free_gb, sys_total_gb = _read_disk("/data")
-    streaming = _probe_plex_sessions()
+    streaming = (
+        _probe_plex_sessions()
+        if is_service_enabled("plex")
+        else {"available": False, "streamCount": 0, "transcodeCount": 0, "sessions": []}
+    )
 
     payload = {
         "state": state,
@@ -383,14 +415,44 @@ def collect_health(force=False):
 
 def build_public_status(health):
     by_id = {s["id"]: s for s in health.get("services", [])}
+    plex_enabled = is_service_enabled("plex")
+    ov_enabled = is_service_enabled("overseerr")
     plex_ok = by_id.get("plex", {}).get("status") == "nominal"
     req_ok = by_id.get("overseerr", {}).get("status") == "nominal"
 
-    if plex_ok and req_ok:
+    public_services = []
+    checks = []
+    if plex_enabled:
+        checks.append(plex_ok)
+        public_services.append({
+            "id": "plex",
+            "name": "Streaming (Plex)",
+            "status": "nominal" if plex_ok else "down",
+            "statusLabel": "Online" if plex_ok else "Offline",
+            "detail": "Library & playback available" if plex_ok else "Server unreachable",
+        })
+    if ov_enabled:
+        checks.append(req_ok)
+        public_services.append({
+            "id": "overseerr",
+            "name": "Requests",
+            "status": "nominal" if req_ok else "down",
+            "statusLabel": "Online" if req_ok else "Offline",
+            "detail": "Ready for new requests" if req_ok else "Request portal unreachable",
+        })
+
+    if not checks or all(checks):
         state = "nominal"
         label = "All systems nominal"
-        summary = "Streaming and media requests are ready."
-    elif plex_ok or req_ok:
+        if plex_enabled and ov_enabled:
+            summary = "Streaming and media requests are ready."
+        elif plex_enabled:
+            summary = "Streaming is ready."
+        elif ov_enabled:
+            summary = "Media requests are ready."
+        else:
+            summary = "Status portal is online."
+    elif any(checks):
         state = "degraded"
         label = "Partial telemetry — degraded"
         summary = (
@@ -401,7 +463,7 @@ def build_public_status(health):
     else:
         state = "down"
         label = "Signal lost — systems offline"
-        summary = "Streaming and request services are currently offline."
+        summary = "Enabled public services are currently offline."
 
     streaming = health.get("streaming") or {}
     titles = [s.get("title") for s in (streaming.get("sessions") or []) if s.get("title")]
@@ -412,22 +474,7 @@ def build_public_status(health):
         "summary": summary,
         "checkedAt": health["checkedAt"],
         "nowWatching": titles,
-        "services": [
-            {
-                "id": "plex",
-                "name": "Streaming (Plex)",
-                "status": "nominal" if plex_ok else "down",
-                "statusLabel": "Online" if plex_ok else "Offline",
-                "detail": "Library & playback available" if plex_ok else "Server unreachable",
-            },
-            {
-                "id": "overseerr",
-                "name": "Requests",
-                "status": "nominal" if req_ok else "down",
-                "statusLabel": "Online" if req_ok else "Offline",
-                "detail": "Ready for new requests" if req_ok else "Request portal unreachable",
-            },
-        ],
+        "services": public_services,
     }
 
 

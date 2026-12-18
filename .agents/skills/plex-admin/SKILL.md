@@ -35,14 +35,15 @@ sibling skill [`plex-admin-bootstrap`](../plex-admin-bootstrap/SKILL.md).
   `prowlarr.`, `bazarr.`, `qbittorrent.`, `maintainerr.`, `npm.`) → Cloudflare
   Tunnel → **Cloudflare Access (Google, single email, 24 h)**. Plex = native
   remote access (TCP `32400`), never proxied through Cloudflare.
-- **Containers** on the external `proxy` network. Core (no profile, 10): `vpn`
-  (Gluetun → **IVPN WireGuard, Zurich pool**), `qbittorrent`
-  (`network_mode: "service:vpn"`, reach it at `vpn:8080`, **bound to `tun0`**
-  and configured by `90-bind-tun0.sh` + `91-configure-qbt.sh`), `plex`, `radarr`,
-  `sonarr`, `prowlarr`, `bazarr`, `overseerr`, `maintainerr`, `npm`. `advanced`
-  profile: `site`, `cloudflared` (daily use), `tdarr` (paused), `buildarr` +
-  `bazarr-config` (one-shot jobs). `make up-d` starts core only — never
-  `site`/`cloudflared`.
+- **Containers & modular toggles** on the external `proxy` network. Every
+  runtime service has a matching Compose profile and `*_ENABLED` toggle in
+  `.env.config`: core media/infra (`plex`, `vpn` Gluetun → **IVPN WireGuard,
+  Zurich pool**, `qbittorrent` with `network_mode: "service:vpn"` bound to `tun0`
+  via `90-bind-tun0.sh` + `91-configure-qbt.sh`, `radarr`, `sonarr`, `prowlarr`,
+  `bazarr`, `overseerr`, `maintainerr`, `npm`), plus `site`, `cloudflared`,
+  `tdarr` (paused), and one-shot jobs `buildarr` + `bazarr-config` (which also
+  retain the `advanced` profile alias). `make up-d` starts enabled core runtime
+  services only — never `site`/`cloudflared`.
 - **Data** `MEDIA_ROOT` = `D:/media`, `DOWNLOAD_ROOT` = `D:/media/downloads`,
   `CONFIG_ROOT` = `C:/plex-server/ultimate-plex-stack/config`. Library +
   downloads live on `D:` (Gargantua, NTFS) so imports hardlink across one

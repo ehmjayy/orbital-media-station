@@ -110,37 +110,37 @@ site-build:
 site-check:
 	bash scripts/site-check.sh
 
-# Start services (attached) - load config from .env.config
+# Start enabled core services (attached) - load config from .env.config
 up:
-	docker compose --env-file .env.config up
+	$(PYTHON) scripts/bootstrap.py compose up
 
-# Start services in background (detached)
+# Start enabled core services in background (detached)
 up-d:
-	docker compose --env-file .env.config up -d
+	$(PYTHON) scripts/bootstrap.py compose up -d
 
-# Stop services
+# Stop services (all defined profiles so toggled-off leftovers are also stopped)
 down:
-	docker compose --env-file .env.config down
+	$(PYTHON) scripts/bootstrap.py compose down
 
-# Restart services
+# Restart enabled core services
 restart:
-	docker compose --env-file .env.config restart
+	$(PYTHON) scripts/bootstrap.py compose restart
 
-# View logs
+# View logs of enabled core services
 logs:
-	docker compose --env-file .env.config logs -f
+	$(PYTHON) scripts/bootstrap.py compose logs -f
 
 # Clean up containers and volumes
 clean:
-	docker compose --env-file .env.config down -v --remove-orphans
+	$(PYTHON) scripts/bootstrap.py compose down -v --remove-orphans
 
-# Pull latest images
+# Pull latest images for enabled core services
 pull:
-	docker compose --env-file .env.config pull
+	$(PYTHON) scripts/bootstrap.py compose pull
 
-# Build custom images (if any)
+# Build custom images for enabled core services
 build:
-	docker compose --env-file .env.config build
+	$(PYTHON) scripts/bootstrap.py compose build
 
 # Validate environment configuration files. Checks that every compose
 # interpolates is supplied (so nothing silently defaults to empty), that each

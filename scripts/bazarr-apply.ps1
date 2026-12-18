@@ -68,6 +68,7 @@ function Read-EnvFile([string]$Path) {
   return $map
 }
 
+$cfgMap = @{}
 if (Test-Path -LiteralPath $ConfigFile) {
   $cfgMap = Read-EnvFile $ConfigFile
   if (-not $PSBoundParameters.ContainsKey('Profile') -and -not [string]::IsNullOrWhiteSpace($cfgMap['BAZARR_SUBTITLE_PROFILE'])) {
@@ -78,9 +79,19 @@ if (Test-Path -LiteralPath $ConfigFile) {
   }
 }
 
+$radarrEnabled = ($cfgMap['RADARR_ENABLED'] -notin @('false', '0', 'no', 'off'))
+$sonarrEnabled = ($cfgMap['SONARR_ENABLED'] -notin @('false', '0', 'no', 'off'))
+if (-not $radarrEnabled -and -not $sonarrEnabled) {
+  Write-Error "Bazarr requires RADARR_ENABLED=true and/or SONARR_ENABLED=true."
+  exit 1
+}
+
 $envMap = Read-EnvFile $EnvFile
 
-foreach ($required in 'BAZARR_API_KEY', 'RADARR_API_KEY', 'SONARR_API_KEY') {
+$requiredKeys = @('BAZARR_API_KEY')
+if ($radarrEnabled) { $requiredKeys += 'RADARR_API_KEY' }
+if ($sonarrEnabled) { $requiredKeys += 'SONARR_API_KEY' }
+foreach ($required in $requiredKeys) {
   if ([string]::IsNullOrWhiteSpace($envMap[$required])) {
     Write-Error "$required is missing from $EnvFile"
     exit 1
@@ -96,8 +107,8 @@ $hasBazarrAuth = -not [string]::IsNullOrWhiteSpace($envMap['BAZARR_AUTH_USERNAME
 
 Write-Host "==> Bazarr config applier -> $BazarrUrl (profile: $Profile, languages: $Langs)"
 Write-Host '    Bazarr API key:    present'
-Write-Host '    Radarr API key:    present'
-Write-Host '    Sonarr API key:    present'
+Write-Host ('    Radarr API key:    ' + $(if ($radarrEnabled) { 'present' } else { 'skipped (RADARR_ENABLED=false)' }))
+Write-Host ('    Sonarr API key:    ' + $(if ($sonarrEnabled) { 'present' } else { 'skipped (SONARR_ENABLED=false)' }))
 Write-Host ('    OpenSubtitles.com: ' + $(if ($hasOscom) { 'present' } else { 'missing (provider left unchanged)' }))
 Write-Host ('    Bazarr UI auth:    ' + $(if ($hasBazarrAuth) { 'present' } else { 'missing (auth left unchanged)' }))
 
@@ -133,27 +144,35 @@ function Send-Settings([System.Collections.Specialized.OrderedDictionary]$Fields
 $providerList = @('embeddedsubtitles')
 if ($hasOscom) { $providerList += 'opensubtitlescom' }
 
+$integrations = @()
+if ($radarrEnabled) { $integrations += 'radarr' }
+if ($sonarrEnabled) { $integrations += 'sonarr' }
+
 Write-Host '==> Applying application links and API keys'
 $links = [ordered]@{
-  'settings-general-use_radarr'            = 'true'
-  'settings-general-use_sonarr'            = 'true'
-  'settings-radarr-use_radarr'             = 'true'
-  'settings-radarr-ip'                     = 'radarr'
-  'settings-radarr-port'                   = '7878'
-  'settings-radarr-base_url'               = '/'
-  'settings-radarr-apikey'                 = $envMap['RADARR_API_KEY']
-  'settings-sonarr-use_sonarr'             = 'true'
-  'settings-sonarr-ip'                     = 'sonarr'
-  'settings-sonarr-port'                   = '8989'
-  'settings-sonarr-base_url'               = '/'
-  'settings-sonarr-apikey'                 = $envMap['SONARR_API_KEY']
-  'settings-general-movie_default_enabled' = 'true'
-  'settings-general-serie_default_enabled' = 'true'
-  'settings-general-movie_default_profile' = $Profile
-  'settings-general-serie_default_profile' = $Profile
+  'settings-general-use_radarr'            = $(if ($radarrEnabled) { 'true' } else { 'false' })
+  'settings-general-use_sonarr'            = $(if ($sonarrEnabled) { 'true' } else { 'false' })
+  'settings-radarr-use_radarr'             = $(if ($radarrEnabled) { 'true' } else { 'false' })
+  'settings-sonarr-use_sonarr'             = $(if ($sonarrEnabled) { 'true' } else { 'false' })
+  'settings-general-movie_default_enabled' = $(if ($radarrEnabled) { 'true' } else { 'false' })
+  'settings-general-serie_default_enabled' = $(if ($sonarrEnabled) { 'true' } else { 'false' })
   'settings-general-use_embedded_subs'     = 'true'
-  'settings-general-enabled_integrations'  = @('radarr', 'sonarr')
+  'settings-general-enabled_integrations'  = $integrations
   'settings-general-enabled_providers'     = $providerList
+}
+if ($radarrEnabled) {
+  $links['settings-radarr-ip'] = 'radarr'
+  $links['settings-radarr-port'] = '7878'
+  $links['settings-radarr-base_url'] = '/'
+  $links['settings-radarr-apikey'] = $envMap['RADARR_API_KEY']
+  $links['settings-general-movie_default_profile'] = $Profile
+}
+if ($sonarrEnabled) {
+  $links['settings-sonarr-ip'] = 'sonarr'
+  $links['settings-sonarr-port'] = '8989'
+  $links['settings-sonarr-base_url'] = '/'
+  $links['settings-sonarr-apikey'] = $envMap['SONARR_API_KEY']
+  $links['settings-general-serie_default_profile'] = $Profile
 }
 if (-not (Send-Settings $links)) { exit 1 }
 Write-Host '    OK'

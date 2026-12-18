@@ -28,16 +28,30 @@ Key references: [docs/Configuration.md](../../../docs/Configuration.md) ·
 [docs/Storage.md](../../../docs/Storage.md#moving-the-data-drive-cutover-done-2026-12-16-repeat-for-a-bigger-disk-or-nas) ·
 [docs/Networking.md](../../../docs/Networking.md).
 
-## Step 0 — Triage (ask first, before mutating state)
+## Step 0 — Triage & Service Selection (ask first, before mutating state)
 
-Before running commands or touching `.env.*`/`config/`, ask the user which path
-applies:
+Before running commands or touching `.env.*`/`config/`, confirm two things with
+the user:
 
-- **(A) Fresh ground-up setup:** bringing up a brand-new stack from scratch on a
-  clean host.
-- **(B) Host migration:** moving an existing Cooper Station /
-  `ultimate-plex-stack` instance (with `config/` backups + media) onto a new
-  host.
+1. **Setup path:**
+   - **(A) Fresh ground-up setup:** bringing up a brand-new stack from scratch on
+     a clean host.
+   - **(B) Host migration:** moving an existing Cooper Station /
+     `ultimate-plex-stack` instance (with `config/` backups + media) onto a new
+     host.
+2. **Enabled service set (`*_ENABLED` in `.env.config`):**
+   - Present the toggles from `.env.config.example` so the user only configures
+     and provides secrets for services they actually want:
+     - **Fresh-clone defaults (`true`):** `PLEX_ENABLED`, `VPN_ENABLED`,
+       `QBITTORRENT_ENABLED`, `RADARR_ENABLED`, `SONARR_ENABLED`,
+       `PROWLARR_ENABLED`, `BAZARR_ENABLED`, `OVERSEERR_ENABLED`.
+     - **Fresh-clone defaults (`false`):** `MAINTAINERR_ENABLED`, `NPM_ENABLED`,
+       `CLOUDFLARED_ENABLED` (LAN-only until set `true`), `SITE_ENABLED`,
+       `TDARR_ENABLED`.
+   - Enforce dependencies before writing `.env.config` (`make check` also checks
+     these): `qbittorrent` → requires `vpn`; `bazarr` → `radarr` and/or
+     `sonarr`; `overseerr` → `plex`; `maintainerr` → `plex` + (`radarr` and/or
+     `sonarr`); `site` → `cloudflared` or `npm`.
 
 ---
 
@@ -54,35 +68,48 @@ applies:
 
 ### 2. Create `.env.config` and populate `.env.secrets` safely
 - Copy [`.env.config.example`](../../../.env.config.example) → `.env.config`
-  (tracked/keyless) and set host values: `PUID`, `PGID`, `TZ`, `MEDIA_ROOT`,
-  `DOWNLOAD_ROOT`, `CONFIG_ROOT`, `PLEX_FRIENDLY_NAME`, `PLEX_LAN_URL`,
-  `DOMAIN`/`PUBLIC_*`, and Cloudflare IDs (`CLOUDFLARE_ACCOUNT_ID`,
-  `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_TUNNEL_ID`, `CLOUDFLARE_ACCESS_TEAM_DOMAIN`
-  — or discover via `python scripts/cloudflare-edge.py --discover-ids --write-config`).
+  (tracked/keyless), set the chosen `*_ENABLED` toggles, and set host values
+  for **enabled services only**:
+  - Always: `PUID`, `PGID`, `TZ`, `CONFIG_ROOT` (+ `MEDIA_ROOT`/`DOWNLOAD_ROOT`
+    when media/download services are enabled).
+  - When `PLEX_ENABLED=true`: `PLEX_FRIENDLY_NAME`, `PLEX_LAN_URL`,
+    `PLEX_SCAN_INTERVAL`.
+  - When `VPN_ENABLED=true`: `VPN_PROVIDER`, `VPN_PROTOCOL`, `VPN_SERVER_CITIES`.
+  - When `BAZARR_ENABLED=true`: `BAZARR_SUBTITLE_PROFILE`, `BAZARR_SUBTITLE_LANGS`.
+  - When `CLOUDFLARED_ENABLED=true`: `DOMAIN`, `PUBLIC_*_HOST`, and Cloudflare
+    IDs (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_TUNNEL_ID`,
+    `CLOUDFLARE_ACCESS_TEAM_DOMAIN` — or discover via
+    `python scripts/cloudflare-edge.py --discover-ids --write-config`). When
+    `CLOUDFLARED_ENABLED=false` (LAN-only mode), none of these are required.
 - Seed [`.env.secrets.example`](../../../.env.secrets.example) → `.env.secrets`:
   run `python scripts/bootstrap.py init-secrets --from-example` (or `make
-  init-secrets`) to generate random internal API keys and UI logins without
-  printing values.
-- Populate external secrets **without echoing** into chat or shell history:
-  - IVPN WireGuard (`WIREGUARD_PRIVATE_KEY`, `WIREGUARD_ADDRESSES`,
-    `WIREGUARD_PRESHARED_KEY`) from an IVPN WireGuard `.conf` (quantum-resistant
-    enabled).
-  - `PLEX_CLAIM` from `https://www.plex.tv/claim` (valid ~4 min; grab right
-    before `make bootstrap`).
-  - Hidden-input scripts: `scripts/set-cloudflare-tunnel-token.ps1` (or
-    `.py --target secret`), `scripts/set-cloudflare-api-token.cmd`,
-    `scripts/set-opensubtitles-secret.cmd` *(optional)*,
-    `scripts/set-plex-admin-token.ps1`.
+  init-secrets`) to generate random internal API keys and UI logins for
+  enabled services without printing values.
+- Populate external secrets **only for enabled services** without echoing into
+  chat or shell history:
+  - If `VPN_ENABLED=true`: IVPN WireGuard (`WIREGUARD_PRIVATE_KEY`,
+    `WIREGUARD_ADDRESSES`, `WIREGUARD_PRESHARED_KEY`) from an IVPN WireGuard
+    `.conf` (quantum-resistant enabled).
+  - If `PLEX_ENABLED=true`: `PLEX_CLAIM` from `https://www.plex.tv/claim`
+    (valid ~4 min; grab right before `make bootstrap`).
+  - Hidden-input scripts (when applicable): `scripts/set-cloudflare-tunnel-token.ps1`
+    / `.py --target secret` (`CLOUDFLARED_ENABLED=true`),
+    `scripts/set-cloudflare-api-token.cmd` (`CLOUDFLARED_ENABLED=true`),
+    `scripts/set-opensubtitles-secret.cmd` *(optional, Bazarr)*,
+    `scripts/set-plex-admin-token.ps1` *(optional, Plex/Maintainerr/Site)*.
 
 ### 3. Converge stack & edge
-1. `make check` — verify env completeness, placeholder checks, and token
-   placement (`.env.secrets` only).
-2. `make bootstrap` — creates `proxy`, host dirs, seeds `config.xml` /
-   `config.yaml` API keys, starts the 10 core services, waits healthy.
-3. `make plan` (dry-run preview), then `make apply` — runs `buildarr-apply`,
-   `bazarr-apply` (+ `bazarr` restart), `qbit-apply`, `overseerr-apply`,
-   `plex-apply`, `maintainerr-apply`, `edge-apply` (when edge credentials are
-   set), and `site` + `tunnel-up` (`--no-tunnel` if testing locally first).
+1. `make check` — verify enabled-service env completeness, dependency rules,
+   placeholder checks, and token placement (`.env.secrets` only).
+2. `make bootstrap` — creates `proxy`, host dirs for enabled services, seeds
+   enabled `config.xml` / `config.yaml` API keys, starts enabled core runtime
+   services, and waits healthy.
+3. `make plan` (dry-run preview), then `make apply` — runs appliers for enabled
+   services only (`buildarr-apply`, `bazarr-apply` + `bazarr` restart,
+   `qbit-apply`, `overseerr-apply`, `plex-apply`, `maintainerr-apply`),
+   `edge-apply` (when `CLOUDFLARED_ENABLED=true` and edge credentials are set),
+   and `site` + `tunnel-up` (skips `cloudflared` automatically when
+   `CLOUDFLARED_ENABLED=false` or `--no-tunnel`).
 
 ### 4. Unavoidable manual steps
 - **Plex shares & remote access:** Sign in on Plex, share libraries with
@@ -173,17 +200,18 @@ Run in order from the new repo root:
 
 ---
 
-## Verification checklist (both paths)
+## Verification checklist (both paths, scoped to enabled services)
 
-1. `make check` and `make drift` exit `0` (no secrets printed).
-2. `docker ps`: 10 core + `cloudflared` (+ `site` if enabled) `Up`; `vpn`,
-   `maintainerr`, and `site` `healthy`.
-3. VPN & kill switch: `docker exec vpn wget -qO- https://ipinfo.io/ip` returns
-   IVPN exit IP (`CH`), and `docker logs qbittorrent` confirms
-   `Session\Interface -> tun0`.
-4. Edge & site: `make tunnel-check`, `make edge-verify` (11 hostnames: apex `200`,
-   `www` `301`, `overseerr.` `307`, 8 admin hosts `302 → Access`), and
-   `make site-check` (if `site` enabled).
-5. Hardlinks & remote access: Plex remote access green on TCP `32400`; test a
-   cross-folder hardlink inside `radarr` between `/media/downloads` and
-   `/media/movies` if storage changed.
+1. `make check` and `make drift` exit `0` (no secrets printed; disabled services
+   report `[skip]`).
+2. `docker ps`: enabled core containers + enabled edge/site containers `Up`;
+   `vpn`, `maintainerr`, and `site` `healthy` when enabled.
+3. VPN & kill switch (when `VPN_ENABLED=true` / `QBITTORRENT_ENABLED=true`):
+   `docker exec vpn wget -qO- https://ipinfo.io/ip` returns IVPN exit IP (`CH`),
+   and `docker logs qbittorrent` confirms `Session\Interface -> tun0`.
+4. Edge & site (when `CLOUDFLARED_ENABLED=true`): `make tunnel-check`,
+   `make edge-verify` (enabled hostnames only), and `make site-check` (if
+   `SITE_ENABLED=true`).
+5. Hardlinks & remote access (when `PLEX_ENABLED=true`): Plex remote access
+   green on TCP `32400`; test a cross-folder hardlink inside `radarr` between
+   `/media/downloads` and `/media/movies` if storage changed.

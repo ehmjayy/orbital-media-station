@@ -48,7 +48,7 @@ Cooper Station is a single Windows host (`Endurance`) running Docker Desktop wit
 | Docker network | `proxy` — external bridge, created once (`docker network create proxy` or automatically by `make bootstrap` / `make apply`); every container is on it |
 | Named volume | `ultimate-plex-stack_transcode` → bound to `${CONFIG_ROOT}/../transcode` (`C:/plex-server/ultimate-plex-stack/transcode`); shared by `plex` (`/transcode`) and `tdarr` (`/temp`) |
 | Apply entrypoint | `make apply` (`scripts/bootstrap.py`, Windows wrappers `scripts/apply.cmd` / `.ps1`) — single idempotent entrypoint from prerequisites (`proxy`, dirs, fresh-host API key seeding) through core startup, health checks, config appliers, and the Cloudflare edge |
-| Profiles | services without `profiles:` start with the core stack; `site`, `cloudflared`, `tdarr`, `buildarr`, `bazarr-config` are `advanced` |
+| Profiles | every service has a per-service `profiles: [<svc>]` gated by `*_ENABLED` in `.env.config`; `site`, `cloudflared`, `tdarr`, `buildarr`, `bazarr-config` also keep `advanced` |
 | Timezone | `America/Denver` (`TZ`) |
 | UID / GID | `1000` / `1000` (`PUID`/`PGID`) |
 | Public domain | `cooperstation.stream` — Cloudflare DNS + Tunnel (see [Networking](Networking.md)) |
@@ -78,8 +78,8 @@ Per-service detail (ports, mounts, env, login): [Services](Services.md).
 
 ## Profiles
 
-- **Core** (no `profiles:` key): `vpn`, `qbittorrent`, `plex`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `overseerr`, `maintainerr`, `npm`. Started by `make up-d` / `docker compose --env-file .env.config up -d`.
-- **advanced**: `site`, `cloudflared`, `tdarr`, `buildarr`, `bazarr-config`. `make up-d` never starts these. `site` and `cloudflared` are started by their own targets (`make site-build`, `make tunnel-up`). `buildarr` and `bazarr-config` are run-to-exit jobs (`run --rm`), not daemons. `tdarr` needs `--profile advanced up -d tdarr` explicitly.
+- **Per-service profiles** (`plex`, `vpn`, `qbittorrent`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `overseerr`, `maintainerr`, `npm`, `cloudflared`, `site`, `tdarr`): controlled via `*_ENABLED` flags in `.env.config`. `make up-d` / `make apply` resolve active `--profile` arguments automatically via `scripts/bootstrap.py`.
+- **`advanced` alias**: retained on `site`, `cloudflared`, `tdarr`, `buildarr`, and `bazarr-config`. `make up-d` never starts `site` or `cloudflared` (started by `make site-build`, `make tunnel-up`, or `make apply`). `buildarr` and `bazarr-config` are one-shot jobs (`run --rm`), not daemons. `tdarr` starts only when `TDARR_ENABLED=true` or `--profile tdarr` / `advanced` is passed explicitly.
 - The "core / vpn / torrent / usenet" profiles shown in pre-2026 docs were never implemented in `docker-compose.yml` — ignore them.
 
 ## Network boundaries in one table

@@ -13,6 +13,20 @@ cd "$(dirname "$0")/.." || exit 1
 # .env.secrets = token. Order does not matter (keys are disjoint).
 TUNNEL_ENV_FILES="--env-file .env.config --env-file .env.secrets"
 
+read_cfg_val() {
+    [ -f .env.config ] || return 0
+    tr -d '\r' < .env.config \
+        | sed -n "s/^[[:space:]]*$1=//p" \
+        | head -n 1 \
+        | sed -e 's/[[:space:]]*#.*$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"
+}
+
+cf_enabled=$(printf '%s' "$(read_cfg_val CLOUDFLARED_ENABLED)" | tr '[:upper:]' '[:lower:]')
+case "${cf_enabled:-true}" in
+    1|true|yes|on) cf_enabled=true ;;
+    *) cf_enabled=false ;;
+esac
+
 if [ "${1:-}" = "--config" ]; then
     # Read-only. `config` warns "variable X is not set" for anything neither
     # file supplies, so silence (exit 0, no warnings) proves a fresh shell -
@@ -29,5 +43,10 @@ if [ "${1:-}" = "--config" ]; then
     exit 0
 fi
 
-docker compose $TUNNEL_ENV_FILES --profile advanced up -d --no-deps cloudflared || exit 1
+if [ "$cf_enabled" != "true" ]; then
+    echo "[skip] tunnel-up: CLOUDFLARED_ENABLED=false in .env.config (LAN-only mode)"
+    exit 0
+fi
+
+docker compose $TUNNEL_ENV_FILES --profile cloudflared up -d --no-deps cloudflared || exit 1
 exec bash scripts/verify-tunnel-env.sh

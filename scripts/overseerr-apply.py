@@ -146,11 +146,21 @@ def _load_api_key(settings_file: Path, env: dict[str, str], cli_api_key: str | N
     return ""
 
 
+def _is_enabled(env: dict[str, str], key: str, default: bool = True) -> bool:
+    raw = env.get(key)
+    if raw is None or not raw.strip():
+        return default
+    cleaned = raw.split("#", 1)[0].strip().strip('"').strip("'").lower()
+    if not cleaned:
+        return default
+    return cleaned in ("1", "true", "yes", "on")
+
+
 def _desired_main_settings(env: dict[str, str]) -> dict[str, Any]:
-    app_host = (env.get("PUBLIC_OVERSEERR_HOST") or "overseerr.cooperstation.stream").strip()
-    return {
+    cloudflared_on = _is_enabled(env, "CLOUDFLARED_ENABLED", True)
+    raw_host = (env.get("PUBLIC_OVERSEERR_HOST") or "").strip()
+    desired: dict[str, Any] = {
         "applicationTitle": "Overseerr",
-        "applicationUrl": f"https://{app_host}",
         "csrfProtection": False,
         "cacheImages": False,
         "defaultPermissions": 288,
@@ -165,6 +175,12 @@ def _desired_main_settings(env: dict[str, str]) -> dict[str, Any]:
         "globalMovieLimit": {"limit": 10, "days": 7},
         "globalSeriesLimit": {"limit": 5, "days": 7},
     }
+    if cloudflared_on:
+        app_host = raw_host if not _is_placeholder(raw_host) else "overseerr.cooperstation.stream"
+        desired["applicationUrl"] = f"https://{app_host}"
+    elif not _is_placeholder(raw_host):
+        desired["applicationUrl"] = f"https://{raw_host}"
+    return desired
 
 
 def _reconcile_main(
@@ -200,6 +216,7 @@ def _reconcile_main(
 def _match_desired_libraries(
     libraries: list[dict[str, Any]],
     desired_specs: tuple[tuple[str, str], ...] = DESIRED_PLEX_LIBRARIES,
+    required_types: set[str] | None = None,
 ) -> tuple[list[str], list[str]]:
     selected_ids: list[str] = []
     missing_names: list[str] = []
@@ -216,7 +233,8 @@ def _match_desired_libraries(
         if match is None:
             match = next((lib for lib in libraries if lib.get("type") == wanted_type), None)
         if match is None:
-            missing_names.append(wanted_name)
+            if required_types is None or wanted_type in required_types:
+                missing_names.append(wanted_name)
         else:
             selected_ids.append(str(match["id"]))
     return selected_ids, missing_names
@@ -230,6 +248,13 @@ def _reconcile_plex(
 ) -> bool:
     expected_name = (env.get("PLEX_FRIENDLY_NAME") or "Cooper Station").strip()
     desired_conn = {"ip": "plex", "port": 32400, "useSsl": False}
+    required_types: set[str] = set()
+    if _is_enabled(env, "RADARR_ENABLED", True):
+        required_types.add("movie")
+    if _is_enabled(env, "SONARR_ENABLED", True):
+        required_types.add("show")
+    if not required_types:
+        required_types = {"movie", "show"}
 
     current = client.get("/api/v1/settings/plex") or {}
     conn_diffs: dict[str, tuple[Any, Any]] = {}
@@ -242,19 +267,19 @@ def _reconcile_plex(
         conn_diffs["plex.machineId"] = (current.get("machineId"), "<fetched from Plex>")
 
     cur_libs = current.get("libraries") or []
-    wanted_ids, missing_libs = _match_desired_libraries(cur_libs)
+    wanted_ids, missing_libs = _match_desired_libraries(cur_libs, required_types=required_types)
     enabled_ids = {str(lib.get("id")) for lib in cur_libs if lib.get("enabled")}
-    lib_needs_update = bool(missing_libs) or set(wanted_ids) != enabled_ids
+    lib_needs_update = bool(missing_libs) or (bool(wanted_ids) and set(wanted_ids) != enabled_ids)
 
     if not conn_diffs and not lib_needs_update:
-        print(f"    [ok]   plex settings match ({expected_name}, libraries Movies + TV enabled)")
+        print(f"    [ok]   plex settings match ({expected_name}, libraries enabled)")
         return False
 
     for k, (before, after) in conn_diffs.items():
         print(f"    diff {k}: {before!r} -> {after!r}")
     if lib_needs_update:
         cur_summary = [(lib.get("name"), bool(lib.get("enabled"))) for lib in cur_libs]
-        print(f"    diff plex.libraries: {cur_summary} -> sync & enable Movies, TV")
+        print(f"    diff plex.libraries: {cur_summary} -> sync & enable Movies/TV")
     if dry_run:
         return True
 
@@ -265,13 +290,14 @@ def _reconcile_plex(
         client.post("/api/v1/settings/plex", payload)
 
     synced = client.get("/api/v1/settings/plex/library?sync=true") or []
-    wanted_ids, missing_after_sync = _match_desired_libraries(synced)
+    wanted_ids, missing_after_sync = _match_desired_libraries(synced, required_types=required_types)
     if missing_after_sync:
         raise OverseerrApplyError(
             f"Plex libraries missing in Overseerr after sync: {', '.join(missing_after_sync)}"
         )
-    enable_param = urllib.parse.quote(",".join(wanted_ids), safe=",")
-    client.get(f"/api/v1/settings/plex/library?enable={enable_param}")
+    if wanted_ids:
+        enable_param = urllib.parse.quote(",".join(wanted_ids), safe=",")
+        client.get(f"/api/v1/settings/plex/library?enable={enable_param}")
 
     after = client.get("/api/v1/settings/plex") or {}
     if after.get("ip") != "plex" or after.get("port") != 32400 or bool(after.get("useSsl")) is not False:
@@ -561,8 +587,14 @@ def apply_overseerr(
     changed = False
     changed |= _reconcile_main(client, env, dry_run=dry_run)
     changed |= _reconcile_plex(client, env, dry_run=dry_run)
-    changed |= _reconcile_radarr(client, env, dry_run=dry_run)
-    changed |= _reconcile_sonarr(client, env, dry_run=dry_run)
+    if _is_enabled(env, "RADARR_ENABLED", True):
+        changed |= _reconcile_radarr(client, env, dry_run=dry_run)
+    else:
+        print("    [skip] radarr (RADARR_ENABLED=false)")
+    if _is_enabled(env, "SONARR_ENABLED", True):
+        changed |= _reconcile_sonarr(client, env, dry_run=dry_run)
+    else:
+        print("    [skip] sonarr (SONARR_ENABLED=false)")
     changed |= _reconcile_initialized(client, dry_run=dry_run)
     if not dry_run:
         _verify_admin_untouched(client)

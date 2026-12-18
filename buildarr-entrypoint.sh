@@ -34,10 +34,16 @@ import re
 import subprocess
 import sys
 
+def _env_bool(name: str, default: bool = True) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.split("#", 1)[0].strip().strip('"').strip("'").lower() in ("1", "true", "yes", "on")
+
 APP_SPECS = {
-    "prowlarr": ("http://prowlarr:9696", "PROWLARR_API_KEY"),
-    "radarr": ("http://radarr:7878", "RADARR_API_KEY"),
-    "sonarr": ("http://sonarr:8989", "SONARR_API_KEY"),
+    "prowlarr": ("http://prowlarr:9696", "PROWLARR_API_KEY", _env_bool("PROWLARR_ENABLED", True)),
+    "radarr": ("http://radarr:7878", "RADARR_API_KEY", _env_bool("RADARR_ENABLED", True)),
+    "sonarr": ("http://sonarr:8989", "SONARR_API_KEY", _env_bool("SONARR_ENABLED", True)),
 }
 
 SECRET_ENV_VARS = (
@@ -102,15 +108,22 @@ def _scrub_yaml(text: str, app_name: str) -> str:
 
 
 target = (sys.argv[1] or "all").strip().lower()
-apps = list(APP_SPECS.keys()) if target == "all" else [target]
+if target == "all":
+    apps = [name for name, (_, _, enabled) in APP_SPECS.items() if enabled]
+else:
+    apps = [target]
 for app in apps:
     if app not in APP_SPECS:
         print(f"ERROR: unknown Buildarr app '{app}' (expected all, prowlarr, radarr, sonarr)", file=sys.stderr)
         sys.exit(1)
 
+if not apps:
+    print("# [skip] Buildarr export: prowlarr, radarr, and sonarr are all disabled", file=sys.stderr)
+    sys.exit(0)
+
 print("---")
 for app in apps:
-    url, key_var = APP_SPECS[app]
+    url, key_var, _ = APP_SPECS[app]
     api_key = os.environ.get(key_var, "").strip()
     if not api_key or api_key.startswith("your_"):
         print(f"ERROR: {key_var} missing in container environment", file=sys.stderr)
@@ -136,18 +149,74 @@ fi
 
 echo "Rendering Buildarr config from template..."
 
-"$PYTHON_BIN" - << 'EOF'
+SKIP_BUILDARR=0
+"$PYTHON_BIN" - << 'EOF' || SKIP_BUILDARR=$?
 import os
+import re
+import sys
 from pathlib import Path
+import yaml
+
+def _env_bool(name: str, default: bool = True) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.split("#", 1)[0].strip().strip('"').strip("'").lower() in ("1", "true", "yes", "on")
+
+prowlarr_on = _env_bool("PROWLARR_ENABLED", True)
+radarr_on = _env_bool("RADARR_ENABLED", True)
+sonarr_on = _env_bool("SONARR_ENABLED", True)
+qbit_on = _env_bool("QBITTORRENT_ENABLED", True)
+
+if not (prowlarr_on or radarr_on or sonarr_on):
+    print("==> [skip] Buildarr: prowlarr, radarr, and sonarr are all disabled")
+    sys.exit(42)
 
 template_path = Path("/config/buildarr.yml.tpl")
 output_path = Path("/config/buildarr.yml")
+data = yaml.safe_load(template_path.read_text(encoding="utf-8")) or {}
 
-template = template_path.read_text()
-rendered = os.path.expandvars(template)
+if not prowlarr_on:
+    data.pop("prowlarr", None)
+elif isinstance(data.get("prowlarr"), dict):
+    apps = ((data["prowlarr"].get("settings") or {}).get("apps") or {})
+    app_block = apps.get("applications")
+    if isinstance(app_block, dict) and isinstance(app_block.get("definitions"), dict):
+        if not radarr_on:
+            app_block["definitions"].pop("Radarr", None)
+        if not sonarr_on:
+            app_block["definitions"].pop("Sonarr", None)
+        if not app_block["definitions"]:
+            apps.pop("applications", None)
 
-output_path.write_text(rendered)
+for svc, enabled in (("radarr", radarr_on), ("sonarr", sonarr_on)):
+    if not enabled:
+        data.pop(svc, None)
+    elif not qbit_on and isinstance(data.get(svc), dict):
+        settings = data[svc].get("settings")
+        if isinstance(settings, dict):
+            settings.pop("download_clients", None)
+
+VAR_RE = re.compile(r"\$\{([A-Za-z0-9_]+)\}")
+
+def _expand(node):
+    if isinstance(node, str):
+        return VAR_RE.sub(lambda m: os.environ.get(m.group(1), ""), node)
+    if isinstance(node, list):
+        return [_expand(item) for item in node]
+    if isinstance(node, dict):
+        return {k: _expand(v) for k, v in node.items()}
+    return node
+
+rendered_obj = _expand(data)
+output_path.write_text(yaml.safe_dump(rendered_obj, sort_keys=False), encoding="utf-8")
 EOF
+
+if [ "$SKIP_BUILDARR" -eq 42 ]; then
+  exit 0
+elif [ "$SKIP_BUILDARR" -ne 0 ]; then
+  exit "$SKIP_BUILDARR"
+fi
 
 echo "Rendered Buildarr config to $OUTPUT_PATH"
 if [ "${BUILDARR_DRY_RUN:-0}" = "1" ]; then
@@ -584,6 +653,23 @@ def _sync_plex_connect(app_name: str, base_url: str, api_key: str, plex_token: s
     print(f"    [sync] {app_name}: {action} Plex Connect notification ({map_from} -> {map_to})")
 
 
+def _env_bool(name: str, default: bool = True) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.split("#", 1)[0].strip().strip('"').strip("'").lower() in ("1", "true", "yes", "on")
+
+
+if not _env_bool("PLEX_ENABLED", True):
+    print("==> [skip] Plex Connect notification sync (PLEX_ENABLED=false)")
+    sys.exit(0)
+
+radarr_on = _env_bool("RADARR_ENABLED", True)
+sonarr_on = _env_bool("SONARR_ENABLED", True)
+if not (radarr_on or sonarr_on):
+    print("==> [skip] Plex Connect notification sync (radarr and sonarr disabled)")
+    sys.exit(0)
+
 plex_token = os.environ.get("PLEX_LOCAL_TOKEN", "")
 if _is_placeholder(plex_token):
     plex_token = os.environ.get("PLEX_ADMIN_TOKEN", "")
@@ -592,50 +678,52 @@ if _is_placeholder(plex_token):
     print("==> [skip] Plex Connect notification sync (PLEX_LOCAL_TOKEN not set)")
     sys.exit(0)
 
-print("==> Syncing Plex Connect notifications (Radarr & Sonarr)")
-_sync_plex_connect(
-    "radarr",
-    "http://radarr:7878",
-    os.environ.get("RADARR_API_KEY", ""),
-    plex_token,
-    "/media/movies",
-    "/movies",
-    {
-        "onGrab": False,
-        "onDownload": True,
-        "onUpgrade": True,
-        "onRename": True,
-        "onMovieDelete": True,
-        "onMovieFileDelete": True,
-        "onMovieFileDeleteForUpgrade": True,
-        "onHealthIssue": False,
-        "onHealthRestored": False,
-        "onApplicationUpdate": False,
-        "onManualInteractionRequired": False,
-    },
-)
-_sync_plex_connect(
-    "sonarr",
-    "http://sonarr:8989",
-    os.environ.get("SONARR_API_KEY", ""),
-    plex_token,
-    "/media/tv",
-    "/tv",
-    {
-        "onGrab": False,
-        "onDownload": True,
-        "onUpgrade": True,
-        "onRename": True,
-        "onSeriesAdd": False,
-        "onSeriesDelete": True,
-        "onEpisodeFileDelete": True,
-        "onEpisodeFileDeleteForUpgrade": True,
-        "onHealthIssue": False,
-        "onHealthRestored": False,
-        "onApplicationUpdate": False,
-        "onManualInteractionRequired": False,
-    },
-)
+print("==> Syncing Plex Connect notifications")
+if radarr_on:
+    _sync_plex_connect(
+        "radarr",
+        "http://radarr:7878",
+        os.environ.get("RADARR_API_KEY", ""),
+        plex_token,
+        "/media/movies",
+        "/movies",
+        {
+            "onGrab": False,
+            "onDownload": True,
+            "onUpgrade": True,
+            "onRename": True,
+            "onMovieDelete": True,
+            "onMovieFileDelete": True,
+            "onMovieFileDeleteForUpgrade": True,
+            "onHealthIssue": False,
+            "onHealthRestored": False,
+            "onApplicationUpdate": False,
+            "onManualInteractionRequired": False,
+        },
+    )
+if sonarr_on:
+    _sync_plex_connect(
+        "sonarr",
+        "http://sonarr:8989",
+        os.environ.get("SONARR_API_KEY", ""),
+        plex_token,
+        "/media/tv",
+        "/tv",
+        {
+            "onGrab": False,
+            "onDownload": True,
+            "onUpgrade": True,
+            "onRename": True,
+            "onSeriesAdd": False,
+            "onSeriesDelete": True,
+            "onEpisodeFileDelete": True,
+            "onEpisodeFileDeleteForUpgrade": True,
+            "onHealthIssue": False,
+            "onHealthRestored": False,
+            "onApplicationUpdate": False,
+            "onManualInteractionRequired": False,
+        },
+    )
 if DRY_RUN and DRIFT_COUNT > 0:
     sys.exit(2)
 EOF

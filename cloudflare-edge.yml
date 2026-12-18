@@ -39,6 +39,7 @@ routes:
   - hostname: overseerr.cooperstation.stream
     service: http://overseerr:5055
     access: false
+    requires: overseerr
 
   # --- Cloudflare Access-gated admin surface ---------------------------------
   - hostname: admin.cooperstation.stream
@@ -60,33 +61,40 @@ routes:
     service: http://radarr:7878
     access: true
     app_name: Cooper Station - radarr
+    requires: radarr
 
   - hostname: sonarr.cooperstation.stream
     service: http://sonarr:8989
     access: true
     app_name: Cooper Station - sonarr
+    requires: sonarr
 
   - hostname: prowlarr.cooperstation.stream
     service: http://prowlarr:9696
     access: true
     app_name: Cooper Station - prowlarr
+    requires: prowlarr
 
   - hostname: bazarr.cooperstation.stream
     service: http://bazarr:6767
     access: true
     app_name: Cooper Station - bazarr
+    requires: bazarr
 
   - hostname: qbittorrent.cooperstation.stream
     service: http://vpn:8080
     access: true
     app_name: Cooper Station - qbittorrent
+    requires: qbittorrent
 
   - hostname: npm.cooperstation.stream
     service: http://npm:81
     access: true
     app_name: Cooper Station - npm
+    requires: npm
 
   - hostname: maintainerr.cooperstation.stream
     service: http://maintainerr:6246
     access: true
     app_name: Cooper Station - maintainerr
+    requires: maintainerr

@@ -23,11 +23,28 @@ if [ "${1:-}" = "--in-clean-env" ]; then
     exit 0
 fi
 
+cf_enabled=true
+if [ -f .env.config ]; then
+    cf_raw=$(tr -d '\r' < .env.config | sed -n 's/^[[:space:]]*CLOUDFLARED_ENABLED=//p' | head -n 1 | sed -e 's/[[:space:]]*#.*$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" | tr '[:upper:]' '[:lower:]')
+    case "${cf_raw:-true}" in
+        1|true|yes|on) cf_enabled=true ;;
+        *) cf_enabled=false ;;
+    esac
+fi
+
 # env -i: no inherited variables at all (least of all CLOUDFLARE_TUNNEL_TOKEN).
 # PATH/SystemRoot are needed by the docker CLI.
 res=$(env -i PATH="$PATH" SystemDrive="${SystemDrive:-}" SystemRoot="${SystemRoot:-}" bash "$0" --in-clean-env 2>&1)
 set -- $res
 eff=${1:-0}; reg=${2:-0}; warn=${3:-0}
+if [ "$cf_enabled" != "true" ]; then
+    if [ "$warn" -ne 0 ]; then
+        echo "FAIL: fresh shell (CLOUDFLARED_ENABLED=false) -> $warn unset-variable warning(s); expected 0" >&2
+        exit 1
+    fi
+    echo "PASS: fresh shell (CLOUDFLARED_ENABLED=false, LAN-only) -> 0 warnings"
+    exit 0
+fi
 if [ "$eff" -lt 100 ] || [ "$reg" -lt 100 ] || [ "$warn" -ne 0 ]; then
     echo "FAIL: fresh shell -> container TUNNEL_TOKEN length $eff, registry $reg, $warn unset-variable warning(s); expected >= 100 / >= 100 / 0" >&2
     exit 1

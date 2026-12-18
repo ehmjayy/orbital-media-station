@@ -337,24 +337,53 @@ def validate_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
     return manifest
 
 
+SERVICE_TOGGLE_DEFAULTS: dict[str, tuple[str, bool]] = {
+    "plex": ("PLEX_ENABLED", True),
+    "vpn": ("VPN_ENABLED", True),
+    "qbittorrent": ("QBITTORRENT_ENABLED", True),
+    "radarr": ("RADARR_ENABLED", True),
+    "sonarr": ("SONARR_ENABLED", True),
+    "prowlarr": ("PROWLARR_ENABLED", True),
+    "bazarr": ("BAZARR_ENABLED", True),
+    "overseerr": ("OVERSEERR_ENABLED", True),
+    "maintainerr": ("MAINTAINERR_ENABLED", True),
+    "npm": ("NPM_ENABLED", True),
+    "cloudflared": ("CLOUDFLARED_ENABLED", True),
+    "site": ("SITE_ENABLED", False),
+    "tdarr": ("TDARR_ENABLED", False),
+}
+
+
+def is_service_enabled(env: dict[str, str], service_name: str) -> bool:
+    """Return True when the named service is enabled in `.env.config`."""
+    svc = service_name.strip().lower()
+    var_name, default = SERVICE_TOGGLE_DEFAULTS.get(svc, (f"{svc.upper()}_ENABLED", True))
+    raw = env.get(var_name)
+    if raw is None or not str(raw).strip():
+        return default
+    cleaned = str(raw).split("#", 1)[0].strip().strip('"').strip("'").lower()
+    if not cleaned:
+        return default
+    return cleaned in ("1", "true", "yes", "on")
+
+
 def is_site_enabled(env: dict[str, str]) -> bool:
     """Return True when the optional `site` container is enabled via SITE_ENABLED."""
-    raw = str(env.get("SITE_ENABLED") or "false").strip().lower()
-    return raw in ("1", "true", "yes", "on")
+    return is_service_enabled(env, "site")
 
 
 def filter_manifest_for_env(manifest: dict[str, Any], env: dict[str, str]) -> dict[str, Any]:
-    """Omit optional `site` routes when SITE_ENABLED is false on a fresh clone."""
-    if is_site_enabled(env):
-        return manifest
-    filtered_routes = [
-        route
-        for route in manifest["routes"]
-        if str(route.get("requires") or "").strip().lower() != "site"
-        and str(route.get("service") or "").strip().lower() != "http://site:8080"
-    ]
+    """Filter manifest routes by `requires: <service>` against enabled services."""
+    filtered_routes: list[dict[str, Any]] = []
+    for route in manifest["routes"]:
+        req = str(route.get("requires") or "").strip().lower()
+        if not req and str(route.get("service") or "").strip().lower() == "http://site:8080":
+            req = "site"
+        if req and not is_service_enabled(env, req):
+            continue
+        filtered_routes.append(route)
     if not filtered_routes:
-        raise CloudflareEdgeError("No routes remain after filtering `site` routes with SITE_ENABLED=false.")
+        raise CloudflareEdgeError("No routes remain after filtering manifest for enabled services.")
     return {**manifest, "routes": filtered_routes}
 
 
@@ -819,13 +848,18 @@ def reconcile_edge(
                     "remove it in Zero Trust before applying."
                 )
 
+    access_routes = [r for r in manifest["routes"] if r["access"]]
+    managed_access_hosts = {str(r["hostname"]).strip().lower() for r in access_routes}
+
     policy_name = str(access_cfg.get("policy_name") or "Cooper Station Admin Allow").strip()
     reusable_supported = True
-    try:
-        reusable_policies = client.get_paginated(f"/accounts/{account_id}/access/policies")
-    except CloudflareEdgeError:
-        reusable_policies = []
-        reusable_supported = False
+    reusable_policies: list[dict[str, Any]] = []
+    if access_routes:
+        try:
+            reusable_policies = client.get_paginated(f"/accounts/{account_id}/access/policies")
+        except CloudflareEdgeError:
+            reusable_policies = []
+            reusable_supported = False
 
     named_reusables = [p for p in reusable_policies if str(p.get("name") or "").strip() == policy_name]
     if len(named_reusables) > 1:
@@ -846,7 +880,7 @@ def reconcile_edge(
         for dom, app in apps_by_domain.items()
         if dom in managed_hosts
     )
-    uses_reusable = reusable_supported and (
+    uses_reusable = bool(access_routes) and reusable_supported and (
         matching_reusable is not None or bool(reusable_policies) or not has_inline_only
     )
 
@@ -878,9 +912,6 @@ def reconcile_edge(
                     log(f"    [ok]   Updated reusable Access policy `{policy_name}`")
             else:
                 log(f"    [ok]   Access reusable policy `{policy_name}` matches ({_mask_email(allow_email)})")
-
-    access_routes = [r for r in manifest["routes"] if r["access"]]
-    managed_access_hosts = {str(r["hostname"]).strip().lower() for r in access_routes}
 
     for route in access_routes:
         host = str(route["hostname"]).strip().lower()
@@ -1147,6 +1178,10 @@ def main(argv: Sequence[str] | None = None, repo_root: Path | None = None) -> in
             raise CloudflareEdgeError(f"Missing manifest: {manifest_path}")
         raw_manifest = validate_manifest(parse_yaml(manifest_path.read_text(encoding="utf-8")))
         env = _resolve_env(root, env_file, config_file)
+
+        if not args.export and not args.discover_ids and not is_service_enabled(env, "cloudflared"):
+            print("==> [skip] cloudflare-edge: CLOUDFLARED_ENABLED=false (LAN-only mode)")
+            return EXIT_OK
 
         if not args.export:
             ref_issues = check_reference_tunnel_config(raw_manifest, ref_path)

@@ -113,6 +113,16 @@ Concise record of the choices that shape the stack today. Git history has the bl
   3. Added `PlexServer` notifications (`plex:32400`, `updateLibrary=true`) to both Radarr (maps `/media/movies` → `/movies`) and Sonarr (maps `/media/tv` → `/tv`), tested live.
   4. Normalized `buildarr-entrypoint.sh` checkout to LF and added `allowedHosts=""` when `None` in the `HostConfigResource` patch so `make buildarr-apply` completes cleanly against Prowlarr v3.
 
+## 2026-12-18 — Modular & optional service selection (Phase 9 / P8)
+
+- **What:**
+  1. Added explicit per-service `*_ENABLED=true|false` toggles in `.env.config` / `.env.config.example` (`PLEX_ENABLED`, `VPN_ENABLED`, `QBITTORRENT_ENABLED`, `RADARR_ENABLED`, `SONARR_ENABLED`, `PROWLARR_ENABLED`, `BAZARR_ENABLED`, `OVERSEERR_ENABLED`, `MAINTAINERR_ENABLED`, `NPM_ENABLED`, `CLOUDFLARED_ENABLED`, `SITE_ENABLED`, `TDARR_ENABLED`) plus dependency validation (`qbittorrent` → `vpn`, `bazarr` → `radarr|sonarr`, `overseerr` → `plex`, `maintainerr` → `plex + (radarr|sonarr)`, `site` → `cloudflared|npm`). Fresh clones default `plex`, `vpn`, `qbittorrent`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `overseerr` to `true` and `maintainerr`, `npm`, `cloudflared`, `site`, `tdarr` to `false` (LAN-only out of the box), while Cooper Station keeps its full service set active.
+  2. Added per-service `profiles:` to `docker-compose.yml` (retaining `advanced` on `cloudflared`, `site`, `tdarr`, `buildarr`, `bazarr-config`), dropped `cloudflared.depends_on: [overseerr]`, added safe `:-` Compose interpolation defaults, and routed `Makefile` lifecycle targets through `scripts/bootstrap.py compose`.
+  3. Gated `scripts/env-check.sh`, `scripts/bootstrap.py` (`init-secrets`, `prereqs`, `ensure_api_keys_seeded`, `up`, `wait-healthy`, `apply`, `drift`, `secrets-parity`, `export`), `scripts/tunnel-up.sh`, and `scripts/fresh-shell-check.sh` on the enabled service set, including first-class LAN-only support when `CLOUDFLARED_ENABLED=false`.
+  4. Made cross-service appliers & edge/site tools modular: structural YAML pruning + gated `PlexServer` sync in `buildarr-entrypoint.sh`, partial-Arr support in `scripts/bazarr-apply.py`/`.ps1` and `scripts/overseerr-apply.py`, conditional Arr/Overseerr/rule-group filtering in `scripts/maintainerr-apply.py`, `requires: <service>` route filtering across all routes in `cloudflare-edge.yml` / `scripts/cloudflare-edge.py`, and env-filtered probes in `site/log_api.py`.
+  5. Updated `.agents/skills/plex-admin-bootstrap/SKILL.md` (Step 0 service-selection triage), `plex-admin`, `plex-admin-site`, `docs/`, and added `scripts/test_phase9_modular.py`.
+- **Why:** Let fresh hosts deploy any valid subset of services (including LAN-only without Cloudflare or single-Arr setups) without forcing unwanted containers, configs, or secrets, while keeping Cooper Station 100% unchanged.
+
 ## 2026-12-18 — Decouple `site/` UI & add `plex-admin-site` skill (Phase 8 / P7)
 
 - **What:**

@@ -91,8 +91,9 @@ Safe aggregate view — **no LAN details, no internal service names, no viewer u
   ]
 }
 ```
-- `state`: `"nominal"` (both up), `"degraded"` (one up), or `"down"` (both down).
-- `nowWatching`: array of media title strings from Plex `/status/sessions` (empty `[]` if idle or token missing).
+- `state`: `"nominal"` (all enabled public services up), `"degraded"` (subset up), or `"down"` (all enabled public services down).
+- `services`: includes `"plex"` only when `PLEX_ENABLED=true` and `"overseerr"` only when `OVERSEERR_ENABLED=true`.
+- `nowWatching`: array of media title strings from Plex `/status/sessions` (empty `[]` if `PLEX_ENABLED=false`, idle, or token missing).
 
 ### `GET /api/health` (Admin page only)
 ```json
@@ -137,7 +138,7 @@ Safe aggregate view — **no LAN details, no internal service names, no viewer u
   }
 }
 ```
-- Probed `services` IDs (in order): `plex`, `overseerr`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `qbittorrent`, `vpn`, `maintainerr`, `npm`, `site`.
+- Probed `services` IDs (filtered to enabled services via `*_ENABLED` env vars passed by Compose, in order): `plex`, `overseerr`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `qbittorrent`, `vpn`, `maintainerr`, `npm`, `site`. Intentionally disabled services are omitted so `/api/health` stays `nominal`.
 - `stats` reads Docker VM `/proc/stat`, `/proc/meminfo`, `/proc/uptime`, `/media` (`MEDIA_ROOT`), and `/data` (`CONFIG_ROOT`).
 - `streaming.available` is `false` when `PLEX_ADMIN_TOKEN` and `PLEX_LOCAL_TOKEN` are unset or Plex is unreachable.
 

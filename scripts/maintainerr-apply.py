@@ -407,6 +407,16 @@ def _resolve_arr_action(raw: Any) -> int:
     raise MaintainerrApplyError(f"Unknown arrAction: {raw!r}")
 
 
+def _is_enabled(env: dict[str, str], key: str, default: bool = True) -> bool:
+    raw = env.get(key)
+    if raw is None or not raw.strip():
+        return default
+    cleaned = raw.split("#", 1)[0].strip().strip('"').strip("'").lower()
+    if not cleaned:
+        return default
+    return cleaned in ("1", "true", "yes", "on")
+
+
 def _mask_secret(value: str | None) -> str | None:
     """Mirror Maintainerr `@maintainerr/contracts` `maskSecret` for read-back comparison."""
     if value is None:
@@ -439,9 +449,13 @@ def _reconcile_general_and_plex(
         cur_state = "set" if cur_token else "unset"
         print(f"    diff plex_auth_token: {cur_state} -> updated ({token_env})")
 
+    app_url = str(settings_cfg.get("applicationUrl") or "localhost")
+    if not _is_enabled(env, "CLOUDFLARED_ENABLED", True) and app_url.startswith("https://"):
+        app_url = "localhost"
+
     desired_settings: dict[str, Any] = {
         "applicationTitle": str(settings_cfg.get("applicationTitle") or "Maintainerr"),
-        "applicationUrl": str(settings_cfg.get("applicationUrl") or "localhost"),
+        "applicationUrl": app_url,
         "collection_handler_job_cron": str(
             settings_cfg.get("collection_handler_job_cron") or "0 0-23/12 * * *"
         ),
@@ -706,6 +720,7 @@ def _build_desired_rule_group(
     decoded_rules: list[dict[str, Any]],
     radarr_ids: dict[str, int],
     sonarr_ids: dict[str, int],
+    overseerr_enabled: bool = True,
 ) -> dict[str, Any]:
     col = entry.get("collection") or {}
     radarr_name = entry.get("radarr_server")
@@ -733,7 +748,7 @@ def _build_desired_rule_group(
         "dataType": str(entry["dataType"]),
         "listExclusions": bool(entry.get("listExclusions", False)),
         "cleanupLeftoverFolders": bool(entry.get("cleanupLeftoverFolders", False)),
-        "forceSeerr": bool(entry.get("forceSeerr", False)),
+        "forceSeerr": bool(entry.get("forceSeerr", False)) if overseerr_enabled else False,
         "forceOmbi": False,
         "tagInArr": bool(entry.get("tagInArr", False)),
         "keepInMaintainerrOnly": bool(entry.get("keepInMaintainerrOnly", False)),
@@ -801,6 +816,7 @@ def _reconcile_rule_groups(
     *,
     radarr_ids: dict[str, int],
     sonarr_ids: dict[str, int],
+    overseerr_enabled: bool = True,
     dry_run: bool,
 ) -> bool:
     if not rule_groups_cfg:
@@ -855,6 +871,7 @@ def _reconcile_rule_groups(
             decoded_rules=decoded_rules,
             radarr_ids=eff_radarr,
             sonarr_ids=eff_sonarr,
+            overseerr_enabled=overseerr_enabled,
         )
 
         existing = by_name.get(name)
@@ -1079,31 +1096,57 @@ def apply_maintainerr(
             return 0
         raise MaintainerrApplyError(f"Maintainerr is not reachable at {url}")
 
+    radarr_enabled = _is_enabled(env, "RADARR_ENABLED", True)
+    sonarr_enabled = _is_enabled(env, "SONARR_ENABLED", True)
+    overseerr_enabled = _is_enabled(env, "OVERSEERR_ENABLED", True)
+
     client = client_factory(url)
     changed = False
     changed |= _reconcile_general_and_plex(client, cfg, env, dry_run=dry_run)
 
-    radarr_changed, radarr_ids = _reconcile_arr_servers(
-        client, "radarr", list(cfg.get("radarr") or []), env, dry_run=dry_run
-    )
-    changed |= radarr_changed
+    if radarr_enabled:
+        radarr_changed, radarr_ids = _reconcile_arr_servers(
+            client, "radarr", list(cfg.get("radarr") or []), env, dry_run=dry_run
+        )
+        changed |= radarr_changed
+    else:
+        radarr_ids = {}
+        print("    [skip] radarr integration (RADARR_ENABLED=false)")
 
-    sonarr_changed, sonarr_ids = _reconcile_arr_servers(
-        client, "sonarr", list(cfg.get("sonarr") or []), env, dry_run=dry_run
-    )
-    changed |= sonarr_changed
+    if sonarr_enabled:
+        sonarr_changed, sonarr_ids = _reconcile_arr_servers(
+            client, "sonarr", list(cfg.get("sonarr") or []), env, dry_run=dry_run
+        )
+        changed |= sonarr_changed
+    else:
+        sonarr_ids = {}
+        print("    [skip] sonarr integration (SONARR_ENABLED=false)")
 
-    changed |= _reconcile_overseerr(client, cfg, settings_file, env, dry_run=dry_run)
-    rule_groups_cfg = list(cfg.get("rule_groups") or [])
+    if overseerr_enabled:
+        changed |= _reconcile_overseerr(client, cfg, settings_file, env, dry_run=dry_run)
+    else:
+        print("    [skip] overseerr integration (OVERSEERR_ENABLED=false)")
+
+    active_rule_groups: list[dict[str, Any]] = []
+    for entry in list(cfg.get("rule_groups") or []):
+        if entry.get("radarr_server") and not radarr_enabled:
+            print(f"    [skip] rule_group[{entry.get('name')}]: RADARR_ENABLED=false")
+            continue
+        if entry.get("sonarr_server") and not sonarr_enabled:
+            print(f"    [skip] rule_group[{entry.get('name')}]: SONARR_ENABLED=false")
+            continue
+        active_rule_groups.append(entry)
+
     changed |= _reconcile_rule_groups(
         client,
-        rule_groups_cfg,
+        active_rule_groups,
         radarr_ids=radarr_ids,
         sonarr_ids=sonarr_ids,
+        overseerr_enabled=overseerr_enabled,
         dry_run=dry_run,
     )
 
-    unmanaged = _find_unmanaged_rule_groups(client, rule_groups_cfg)
+    unmanaged = _find_unmanaged_rule_groups(client, active_rule_groups)
     for gname in unmanaged:
         print(f"    [warn] Unmanaged Maintainerr rule_group (not in maintainerr.yml): `{gname}`")
 

@@ -12,7 +12,27 @@ Three layers of configuration live side by side. Know which layer a setting belo
 
 ## `.env.config` — tracked, keyless
 
-Validated by `make check` (`scripts/env-check.sh`): every required key must exist and have a non-whitespace value; `.env.secrets` validation is protocol-aware (`WIREGUARD_*` when `VPN_PROTOCOL=wireguard`, `OPENVPN_*` when `openvpn`, plus Arr/Prowlarr/Bazarr/qBittorrent keys); every variable `docker-compose.yml` interpolates must be supplied by the two env files; `CLOUDFLARE_TUNNEL_TOKEN` must **not** have a value here.
+Validated by `make check` (`scripts/env-check.sh`) and `scripts/bootstrap.py`: every service toggle (`*_ENABLED`) must be `true` or `false`, dependency rules must hold, and required config/secret keys are gated strictly on the enabled service set (`WIREGUARD_*` when `VPN_PROTOCOL=wireguard` and `VPN_ENABLED=true`, `OPENVPN_*` when `openvpn`, `CLOUDFLARE_*` only when `CLOUDFLARED_ENABLED=true`, etc.). `CLOUDFLARE_TUNNEL_TOKEN` must **not** have a value here.
+
+### Service selection toggles (`*_ENABLED`)
+
+| Toggle | `.env.config.example` default | Cooper Station | Requires |
+|---|---|---|---|
+| `PLEX_ENABLED` | `true` | `true` | — |
+| `VPN_ENABLED` | `true` | `true` | — |
+| `QBITTORRENT_ENABLED` | `true` | `true` | `VPN_ENABLED=true` |
+| `RADARR_ENABLED` | `true` | `true` | — |
+| `SONARR_ENABLED` | `true` | `true` | — |
+| `PROWLARR_ENABLED` | `true` | `true` | — |
+| `BAZARR_ENABLED` | `true` | `true` | `RADARR_ENABLED=true` or `SONARR_ENABLED=true` |
+| `OVERSEERR_ENABLED` | `true` | `true` | `PLEX_ENABLED=true` |
+| `MAINTAINERR_ENABLED` | `false` | `true` | `PLEX_ENABLED=true` and (`RADARR_ENABLED=true` or `SONARR_ENABLED=true`) |
+| `NPM_ENABLED` | `false` | `true` | — |
+| `CLOUDFLARED_ENABLED` | `false` *(LAN-only)* | `true` | — |
+| `SITE_ENABLED` | `false` | `true` | `CLOUDFLARED_ENABLED=true` or `NPM_ENABLED=true` |
+| `TDARR_ENABLED` | `false` | `false` | — |
+
+Setting `CLOUDFLARED_ENABLED=false` enables **LAN-only mode**: `make check`, `make bootstrap`, `make apply`, and `make drift` do not require `DOMAIN`, `PUBLIC_*_HOST`, `CLOUDFLARE_*` IDs, or `CLOUDFLARE_TUNNEL_TOKEN`, and cleanly skip `cloudflared` / `edge-*` / `tunnel-*` checks.
 
 | Key | Current value / control | Used by | How to change |
 |---|---|---|---|
@@ -154,11 +174,11 @@ Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default appl
 | `make skills-install` | links repo-canonical `.agents/skills/*` into `~/.agents/skills/` via Windows junctions / POSIX symlinks |
 | `make buildarr-apply` | one-shot Buildarr run (`advanced`) |
 | `make bazarr-apply` | one-shot Bazarr applier container (`advanced`) |
-| `make up-d` / `make up` | core services (no `advanced` profile) detached / attached |
-| `make down` | stop + remove the core containers (no `-v`; data stays) |
-| `make restart` | restart the core containers — **not** `site` or `cloudflared` |
-| `make logs` | follow logs of the core containers |
-| `make pull` / `make build` | pull images / build local images (core only; `cloudflared` and `site` are `advanced`) |
+| `make up-d` / `make up` | starts enabled core runtime services (`scripts/bootstrap.py compose up [-d]`; never `site`/`cloudflared`) |
+| `make down` | stops + removes containers across all profiles (no `-v`; data stays) |
+| `make restart` | restarts enabled core runtime containers — **not** `site` or `cloudflared` |
+| `make logs` | follows logs of enabled core runtime containers |
+| `make pull` / `make build` | pulls images / builds local images for enabled core runtime services |
 | `make clean` | ⚠ `down -v --remove-orphans` — **also removes the `transcode` volume**; does not touch `config/` on the host, but don't run it casually |
 
 Stop and restart detail per service: [Command Reference](Command-Reference.md#restart--recreate-one-service).
@@ -201,9 +221,6 @@ The last step is mandatory: qBittorrent shares `vpn`'s namespace and a plain res
 
 ## Docker Compose profiles (as actually defined)
 
-| Profile | Services |
-|---|---|
-| *(none — core, 10)* | `vpn`, `qbittorrent`, `plex`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `overseerr`, `maintainerr`, `npm` |
-| `advanced` | `site`, `cloudflared`, `tdarr`, `buildarr`, `bazarr-config` |
+Every service in `docker-compose.yml` has a profile matching its service name (`plex`, `vpn`, `qbittorrent`, `radarr`, `sonarr`, `prowlarr`, `bazarr`, `overseerr`, `maintainerr`, `npm`, `cloudflared`, `site`, `tdarr`, `buildarr`, `bazarr-config`). `cloudflared`, `site`, `tdarr`, `buildarr`, and `bazarr-config` also keep the `advanced` profile alias for compatibility with direct `--profile advanced` commands.
 
-`make up-d` never starts `advanced` services. `site` and `cloudflared` get their own targets (`make site-build`, `make tunnel-up`). `tdarr` is defined but not configured; `buildarr` and `bazarr-config` are one-shot jobs. (The old "core / vpn / torrent / usenet" profiles shown in earlier docs were never implemented in `docker-compose.yml`.)
+`make up-d` and `make apply` resolve active `--profile` flags automatically from `*_ENABLED` in `.env.config`; `make up-d` never starts `site` or `cloudflared` (managed by `make site-build` / `make tunnel-up` / `make apply`).
