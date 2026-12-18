@@ -1,0 +1,89 @@
+---
+# Declarative Cloudflare Edge configuration (Tunnel ingress, DNS CNAMEs, Access).
+# Secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCESS_ALLOW_EMAIL`,
+# `CLOUDFLARE_TUNNEL_TOKEN`) live in `.env.secrets` only. Non-secret IDs live in
+# `.env.config`. Never store secrets or personal emails in this file.
+#
+# Preview: `make edge-plan`  (`python scripts/cloudflare-edge.py --plan`)
+# Drift:   `make edge-check` (`python scripts/cloudflare-edge.py --plan --check`, exit 2 on drift)
+# Apply:   `make edge-apply` (`python scripts/cloudflare-edge.py --apply`)
+# Verify:  `make edge-verify` (`python scripts/cloudflare-edge.py --verify`)
+
+tunnel:
+  name: cooper-station
+  account_id_env: CLOUDFLARE_ACCOUNT_ID
+  tunnel_id_env: CLOUDFLARE_TUNNEL_ID
+  zone_id_env: CLOUDFLARE_ZONE_ID
+  cname_target_suffix: cfargotunnel.com
+  catch_all_service: http_status:404
+
+access:
+  team_domain_env: CLOUDFLARE_ACCESS_TEAM_DOMAIN
+  idp_name: Google
+  idp_type: google
+  session_duration: 24h
+  auto_redirect_to_identity: true
+  allow_email_env: CLOUDFLARE_ACCESS_ALLOW_EMAIL
+  policy_name: Cooper Station admins (Google)
+
+# Evaluated top-to-bottom for tunnel ingress; catch-all 404 is appended last.
+# Never add a `plex.` route (Plex uses native remote access on TCP 32400 only).
+routes:
+  # --- Public surface --------------------------------------------------------
+  - hostname: cooperstation.stream
+    service: http://site:8080
+    http_host_header: cooperstation.stream
+    access: false
+
+  - hostname: overseerr.cooperstation.stream
+    service: http://overseerr:5055
+    access: false
+
+  # --- Cloudflare Access-gated admin surface ---------------------------------
+  - hostname: admin.cooperstation.stream
+    service: http://site:8080
+    http_host_header: admin.cooperstation.stream
+    access: true
+    app_name: Cooper Station - mission control
+
+  # --- www -> 301 apex redirect (handled at origin by site/nginx.conf) -------
+  - hostname: www.cooperstation.stream
+    service: http://site:8080
+    http_host_header: www.cooperstation.stream
+    access: false
+
+  # --- Media stack & infrastructure UIs (Cloudflare Access gated) ------------
+  - hostname: radarr.cooperstation.stream
+    service: http://radarr:7878
+    access: true
+    app_name: Cooper Station - radarr
+
+  - hostname: sonarr.cooperstation.stream
+    service: http://sonarr:8989
+    access: true
+    app_name: Cooper Station - sonarr
+
+  - hostname: prowlarr.cooperstation.stream
+    service: http://prowlarr:9696
+    access: true
+    app_name: Cooper Station - prowlarr
+
+  - hostname: bazarr.cooperstation.stream
+    service: http://bazarr:6767
+    access: true
+    app_name: Cooper Station - bazarr
+
+  - hostname: qbittorrent.cooperstation.stream
+    service: http://vpn:8080
+    access: true
+    app_name: Cooper Station - qbittorrent
+
+  - hostname: npm.cooperstation.stream
+    service: http://npm:81
+    access: true
+    app_name: Cooper Station - npm
+
+  - hostname: maintainerr.cooperstation.stream
+    service: http://maintainerr:6246
+    access: true
+    app_name: Cooper Station - maintainerr

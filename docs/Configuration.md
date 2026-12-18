@@ -31,7 +31,8 @@ Validated by `make check` (`scripts/env-check.sh`): every required key must exis
 | `BAZARR_SUBTITLE_LANGS` | `en` | `bazarr-config`, `scripts/bazarr-apply.ps1` | comma-separated ISO 639-1 codes |
 | `DOMAIN` | `cooperstation.stream` | nothing in compose (reference for humans/scripts) | change only with a domain move: DNS zone, Tunnel hostnames, `site/nginx.conf`, `.env.secrets` token, `applicationUrl` in the Overseerr policy script |
 | `ACME_EMAIL` | Let's Encrypt contact | NPM certificates (if NPM is used for LAN TLS) | edit |
-| `PUBLIC_SITE_HOST`, `PUBLIC_ADMIN_HOST`, `PUBLIC_OVERSEERR_HOST` | `cooperstation.stream`, `admin.cooperstation.stream`, `overseerr.cooperstation.stream` | nothing in compose (reference) | keep in sync with the tunnel routes and `site/` |
+| `PUBLIC_SITE_HOST`, `PUBLIC_ADMIN_HOST`, `PUBLIC_OVERSEERR_HOST` | `cooperstation.stream`, `admin.cooperstation.stream`, `overseerr.cooperstation.stream` | `scripts/overseerr-apply.py` (`PUBLIC_OVERSEERR_HOST`) + reference | keep in sync with `cloudflare-edge.yml` and `site/` |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_TUNNEL_ID`, `CLOUDFLARE_ACCESS_TEAM_DOMAIN` | Cloudflare account/zone/tunnel UUIDs + Zero Trust team domain (`summer-wood-3429.cloudflareaccess.com`) | `scripts/cloudflare-edge.py`, `make check` | populate automatically via `python scripts/cloudflare-edge.py --discover-ids --write-config` or edit directly |
 
 Rules: no secrets, no token, no password. After any change run `make check` and `make tunnel-check`; then recreate the services that read the value (see [Command Reference](Command-Reference.md#restart--recreate-one-service)).
 
@@ -55,6 +56,7 @@ The tracked `.env.secrets.example` lists every key with placeholder values. `mak
 | `QBITTORRENT_USERNAME`, `QBITTORRENT_PASSWORD` | qBittorrent WebUI login for the API | choose or generate via `make init-secrets`, then recreate `qbittorrent` (`91-configure-qbt.sh` syncs `Username` + `Password_PBKDF2`) and run `make buildarr-apply` | `qbittorrent` init hook (`env_file: .env.secrets`), `buildarr` (download client for both Arrs) |
 | `OPENSUBTITLES_USERNAME`, `OPENSUBTITLES_PASSWORD` *(optional)* | OpenSubtitles.com account | `scripts\set-opensubtitles-secret.cmd` (hidden prompt, atomic rewrite, part of `.env.secrets`) | `bazarr-config` / `bazarr-apply.ps1` → Bazarr provider `opensubtitlescom` |
 | `CLOUDFLARE_TUNNEL_TOKEN` *(required for the public edge)* | Cloudflare Tunnel `cooper-station`, remotely managed | `scripts\set-cloudflare-tunnel-token.ps1` (hidden prompt; refuses any file but `.env.secrets`); clipboard variant `python scripts/set-cloudflare-tunnel-token.py --target secret` | Compose interpolation of `TUNNEL_TOKEN` in `cloudflared` — only when started via `make tunnel-up` / both `--env-file`s |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCESS_ALLOW_EMAIL` *(optional for runtime, required for `edge-*`)* | Scoped Cloudflare API v4 token (`Tunnel:Edit`, `Access Apps:Edit`, `Access Orgs/IdPs:Read`, `Zone DNS:Edit`) + allowed Google email | `scripts\set-cloudflare-api-token.cmd` (hidden prompt; refuses `.env.config`) | `scripts/cloudflare-edge.py` (`make edge-plan` / `edge-check` / `edge-apply`) and `make apply` when set |
 | `PLEX_ADMIN_TOKEN` *(used by Plex, Maintainerr & telemetry)* | Plex server owner's account token (`== PlexOnlineToken` in `Preferences.xml`) | `scripts\set-plex-admin-token.ps1` | `scripts/plex-apply.py` (primary), `scripts/maintainerr-apply.py` (Plex + `plex.tv` auth/watchlists), `scripts/overseerr-apply.py` (fresh Plex login fallback), `site` (`log_api.py`), and `scripts/overseerr-plex-users.ps1` |
 
 **Handling rules**
@@ -80,7 +82,8 @@ The tracked `.env.secrets.example` lists every key with placeholder values. `mak
 | Maintainerr settings, integrations & retention rules | `maintainerr.yml` + `scripts/maintainerr-apply.py` | `make apply` / `make maintainerr-apply` (`make maintainerr-check` for dry-run) |
 | Plex account claim, shares, watch history, metadata | `config/plex/` backups + `PLEX_CLAIM` in `.env.secrets` | Plex UI / config backup |
 | `site/` | files in `site/` | edit → `make site-build` → `make site-check` |
-| Cloudflare Tunnel routes, Access policies, DNS, cache rules | **Cloudflare Zero Trust dashboard** (remotely managed) | dashboard; `site/tunnel/config.yml` is a reference copy only |
+| Cloudflare Tunnel routes, DNS CNAMEs, Access apps & policy | `cloudflare-edge.yml` + `scripts/cloudflare-edge.py` | `make edge-plan` / `make edge-apply` (or `make apply` when `CLOUDFLARE_API_TOKEN` is set); `site/tunnel/config.yml` stays in sync as reference |
+| Cloudflare edge cache rules (`/assets/*` TTL) | Cloudflare dashboard (optional) | dashboard (`site/init.sh` stamps `?v=<sha256>` automatically) |
 | VPN provider / credentials | `.env.config` + `.env.secrets` + `docker-compose.yml` | see [§ VPN](#vpn-gluetun) |
 
 The service UIs stay fine **to verify** what the code applied and for experiments; if you change a code-managed setting in a UI, port the change to the file or the next apply reverts it (for `enabled_integrations`/`enabled_providers` Bazarr resets to whatever the applier sends; for indexers with `delete_unmanaged: false` UI additions survive but are undocumented).
@@ -118,10 +121,10 @@ Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default appl
 
 Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default apply; `make maintainerr-apply` / `make maintainerr-check`). Reads `maintainerr.yml` (keyless), resolves `PLEX_ADMIN_TOKEN`, `RADARR_API_KEY`, and `SONARR_API_KEY` from `.env.secrets` plus Overseerr's `main.apiKey` from `config/overseerr/settings.json` (never printed), reconciles general/Plex settings (`POST /api/settings/plex/token` before `PATCH /api/settings`), telemetry (`POST /api/settings/telemetry`), Radarr/Sonarr/Overseerr integrations (pre-tested via `/api/settings/test/*`), and rule groups decoded natively via `POST /api/rules/yaml/decode`. Preserves unmanaged UI rules and never triggers rule execution automatically.
 
-### `site/` and the tunnel
+### `site/`, `cloudflare-edge.yml`, and the tunnel
 
 - `site/` → `make site-build` rebuilds the image and recreates `site`; `make site-check` asserts the vhost rules on the `proxy` network.
-- Tunnel routes and Access policies are dashboard state. If a route is missing after someone edits the dashboard, copy it back from the table in [Services § cloudflared](Services.md#cloudflared--cloudflare-tunnel) or `site/tunnel/config.yml`.
+- [`cloudflare-edge.yml`](../cloudflare-edge.yml) + `scripts/cloudflare-edge.py` reconcile the 11 Tunnel ingress rules (with `httpHostHeader` on `cooperstation.stream`, `www.`, `admin.`), 11 proxied DNS CNAMEs, and 8 Access apps + Google IdP + shared Allow policy (`Cooper Station admins (Google)`). Run `make edge-plan` (`make edge-check` for exit `2` on drift), `make edge-apply`, and `make edge-verify`. Non-destructive by default (unmanaged DNS/Access resources warn without deleting) and refuses any `plex.` route. `site/tunnel/config.yml` is kept in sync as a reference copy.
 
 ### Make targets on this host
 
@@ -132,10 +135,14 @@ Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default appl
 | `make doctor` | read-only CLI, Docker daemon, env file, and `proxy` network check with OS-specific install hints |
 | `make init-secrets` | idempotently fills missing or `your_*` placeholder internal API keys and UI passwords in `.env.secrets` (never echoes values or touches external tokens) |
 | `make bootstrap` | ensures `proxy` network, `${CONFIG_ROOT}/*`, `transcode`, and `${MEDIA_ROOT}/*`, pre-seeds `config.xml` / `config.yaml` API keys on fresh hosts (fails on mismatch), starts core stack, waits healthy |
-| `make apply` | single idempotent entrypoint from preflight through `up -d`, health wait, all active appliers (`buildarr`, `bazarr` + restart, `overseerr`, `plex`, `maintainerr`), and `site` + `tunnel-up` (`--no-tunnel` to skip) |
+| `make apply` | single idempotent entrypoint from preflight through `up -d`, health wait, all active appliers (`buildarr`, `bazarr` + restart, `overseerr`, `plex`, `maintainerr`), `edge-apply` (when `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCESS_ALLOW_EMAIL` are set), and `site` + `tunnel-up` (`--no-tunnel` to skip) |
 | `make plan` | dry-run preview of `make apply` (`--dry-run`) |
 | `make maintainerr-apply` | reconciles Maintainerr settings, integrations, and rule YAML from `maintainerr.yml` |
 | `make maintainerr-check` | dry-run Maintainerr drift check (`--dry-run --check`, exits `2` on drift) |
+| `make edge-plan` | read-only diff of Cloudflare Tunnel ingress, DNS CNAMEs, and Access apps/policies against `cloudflare-edge.yml` |
+| `make edge-check` | read-only Cloudflare Edge drift check (`--plan --check`, exits `2` on drift) |
+| `make edge-apply` | reconciles Cloudflare Tunnel ingress, DNS CNAMEs, and Access apps/policies from `cloudflare-edge.yml` |
+| `make edge-verify` | verifies live HTTP baseline (`apex` 200, `/admin.html` 404, `www` 301, `overseerr` 307, 8 admin hosts 302 → Access) |
 | `make check` | validates `.env.config` / `.env.secrets` keys, fails on empty/missing/placeholder values, token must be in `.env.secrets` only, interpolation proves the two files supply every compose variable (prints no values) |
 | `make tunnel-check` | read-only: `docker compose config` from the two env files with no warnings, plus a clean-environment (`env -i`) run proving `TUNNEL_TOKEN` interpolates (lengths only) |
 | `make tunnel-up` | passes both env files, recreates `cloudflared`, then verifies container token length ≥ 100 and a fresh `Registered tunnel connection`; exits non-zero otherwise |

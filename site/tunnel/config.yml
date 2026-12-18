@@ -1,59 +1,63 @@
 # ------------------------------------------------------------------------------
-# cloudflared ingress for Cooper Station - REFERENCE ONLY.
+# cloudflared ingress for Cooper Station - REFERENCE COPY.
 #
-# The tunnel is created in the Cloudflare dashboard and therefore *remotely
-# managed*: `cloudflared` ignores a local config file in that mode and uses the
-# dashboard's Public Hostname routes instead. Keep this file as the single
-# place that documents the intended routes, and copy the hostname -> service
-# mappings into Zero Trust -> Networks -> Tunnels -> <tunnel> -> Public Hostnames.
-# The same rules apply if the tunnel is ever switched to a locally-managed
-# config (`make tunnel-up` would then need `--config /etc/cloudflared/config.yml`).
+# Canonical source of truth: `cloudflare-edge.yml` (applied to the remotely
+# managed tunnel `cooper-station` via `make edge-apply` / `scripts/cloudflare-edge.py`).
+# `cloudflared` runs with `TUNNEL_TOKEN` (`tunnel --no-autoupdate run`) and uses
+# the tunnel's remotely managed Public Hostnames; it does not mount this file.
+# Keep this file in sync with `cloudflare-edge.yml` (checked by `make edge-plan`
+# and `scripts/test_phase6.py`) so it stays accurate for reference or a
+# locally-managed fallback (`--config /etc/cloudflared/config.yml`).
 #
 # Evaluated top-to-bottom, first match wins; the last rule must be a catch-all.
-#
-# Public surface is deliberately tiny:
-#   cooperstation.stream          -> landing page (site/nginx.conf)
-#   admin.cooperstation.stream    -> admin page  (Cloudflare Access, Google)
-#   overseerr.cooperstation.stream-> Overseerr
-#
-# Plex is NOT here: it keeps its own remote access and must not be proxied
-# through Cloudflare (media streaming violates their terms).
-# Radarr/Sonarr/Prowlarr/Bazarr/qBittorrent/NPM are NOT here: each is its own
-# Cloudflare Tunnel hostname behind Cloudflare Access (Google) — see
-# docs/Networking.md -> Admin access. Tailscale was dropped (2026-12-16).
-# (Reference only — the live routes are in the dashboard's Public Hostnames.)
+# Plex is NOT here: it keeps its own native remote access (TCP 32400) and must
+# never be proxied through Cloudflare.
 # ------------------------------------------------------------------------------
 
 ingress:
-  # --- Landing page ----------------------------------------------------------
-  # Served straight from the site container. Static, cheap, cacheable.
+  # --- Public landing page ---------------------------------------------------
   - hostname: cooperstation.stream
     service: http://site:8080
     originRequest:
-      disableChunkedEncoding: false
+      httpHostHeader: cooperstation.stream
 
-  # --- Admin page ------------------------------------------------------------
-  # The whole host maps to the admin root; nginx serves only /, /admin and the
-  # shared assets there and 404s everything else. Admin pages must never be
-  # stored by the edge - the no-store headers come from the container, and
-  # Cloudflare's cache is kept out of the way here.
+  # --- Overseerr (public; Overseerr handles its own Plex sign-in) ------------
+  - hostname: overseerr.cooperstation.stream
+    service: http://overseerr:5055
+
+  # --- Admin portal (Cloudflare Access gated) --------------------------------
   - hostname: admin.cooperstation.stream
     service: http://site:8080
     originRequest:
-      cacheEverything: false
+      httpHostHeader: admin.cooperstation.stream
 
-  # --- Overseerr -------------------------------------------------------------
-  - hostname: overseerr.cooperstation.stream
-    service: http://overseerr:5055
+  # --- www -> 301 apex redirect (handled at origin by site/nginx.conf) -------
+  - hostname: www.cooperstation.stream
+    service: http://site:8080
     originRequest:
-      # Overseerr is a SPA with websocket-ish refresh; don't buffer.
-      disableChunkedEncoding: false
+      httpHostHeader: www.cooperstation.stream
 
-  # --- Maintainerr (Cloudflare Access gated) ---------------------------------
+  # --- Media stack & infrastructure UIs (Cloudflare Access gated) ------------
+  - hostname: radarr.cooperstation.stream
+    service: http://radarr:7878
+
+  - hostname: sonarr.cooperstation.stream
+    service: http://sonarr:8989
+
+  - hostname: prowlarr.cooperstation.stream
+    service: http://prowlarr:9696
+
+  - hostname: bazarr.cooperstation.stream
+    service: http://bazarr:6767
+
+  - hostname: qbittorrent.cooperstation.stream
+    service: http://vpn:8080
+
+  - hostname: npm.cooperstation.stream
+    service: http://npm:81
+
   - hostname: maintainerr.cooperstation.stream
     service: http://maintainerr:6246
-    originRequest:
-      disableChunkedEncoding: false
 
   # --- Everything else -------------------------------------------------------
   - service: http_status:404

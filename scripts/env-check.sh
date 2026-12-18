@@ -27,9 +27,13 @@ failed=0
 for var in PUID PGID TZ MEDIA_ROOT DOWNLOAD_ROOT CONFIG_ROOT VPN_PROVIDER VPN_PROTOCOL \
            VPN_SERVER_CITIES PLEX_FRIENDLY_NAME PLEX_LAN_URL PLEX_SCAN_INTERVAL \
            BAZARR_SUBTITLE_PROFILE BAZARR_SUBTITLE_LANGS DOMAIN ACME_EMAIL \
-           PUBLIC_SITE_HOST PUBLIC_ADMIN_HOST PUBLIC_OVERSEERR_HOST; do
+           PUBLIC_SITE_HOST PUBLIC_ADMIN_HOST PUBLIC_OVERSEERR_HOST \
+           CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_ZONE_ID CLOUDFLARE_TUNNEL_ID \
+           CLOUDFLARE_ACCESS_TEAM_DOMAIN; do
     if ! has_nonempty_key "$var" .env.config; then
         echo "MISSING in .env.config: $var"; failed=1
+    elif is_placeholder_key "$var" .env.config; then
+        echo "PLACEHOLDER in .env.config: $var"; failed=1
     fi
 done
 if [ "$failed" -ne 0 ]; then
@@ -88,6 +92,19 @@ else
     echo "ERROR: CLOUDFLARE_TUNNEL_TOKEN is not set in .env.secrets - Cloudflare Tunnel cannot start"
     exit 1
 fi
+
+# Cloudflare Edge IaC secrets: optional for everyday runtime, never allowed in .env.config.
+for edge_secret in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCESS_ALLOW_EMAIL; do
+    if has_nonempty_key "$edge_secret" .env.config 2>/dev/null; then
+        echo "ERROR: $edge_secret has a value in .env.config, which is committed - move it to .env.secrets"
+        exit 1
+    fi
+    if has_nonempty_key "$edge_secret" .env.secrets 2>/dev/null && ! is_placeholder_key "$edge_secret" .env.secrets 2>/dev/null; then
+        echo "$edge_secret: set in .env.secrets"
+    else
+        echo "$edge_secret: not set in .env.secrets (optional; needed only for make edge-plan/edge-apply)"
+    fi
+done
 
 # The token only reaches the container if Compose interpolates it from these
 # files alone: fail when a compose variable is missing from both (a key in the

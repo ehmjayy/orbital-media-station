@@ -9,10 +9,14 @@ Everything runnable on Endurance from `C:\plex-server\ultimate-plex-stack` (Powe
 | `make doctor` | `python scripts/bootstrap.py doctor` | checks host CLIs (`docker`, `compose`, `python`, `bash`, `make`), Docker daemon, env files, and `proxy` network; prints OS install hints |
 | `make init-secrets` | `python scripts/bootstrap.py init-secrets` | idempotently generates random internal API keys and UI passwords (`admin`) for missing/`your_*` placeholders in `.env.secrets` (never prints values) |
 | `make bootstrap` | `python scripts/bootstrap.py bootstrap` | runs `check`, creates `proxy` + `${CONFIG_ROOT}/*` + `transcode` + `${MEDIA_ROOT}/*`, seeds `config.xml`/`config.yaml` API keys, runs `up -d`, waits healthy |
-| `make apply` | `python scripts/bootstrap.py apply` | full idempotent convergence: `env-check` → `prereqs` → `up -d` → `wait-healthy` → `buildarr-apply` → `bazarr-apply` (+ `bazarr` restart) → `qbit-apply` → `overseerr-apply` → `plex-apply` → `maintainerr-apply` → `site` + `tunnel-up` (`--no-tunnel` / `--no-restart` available) |
+| `make apply` | `python scripts/bootstrap.py apply` | full idempotent convergence: `env-check` → `prereqs` → `up -d` → `wait-healthy` → `buildarr-apply` → `bazarr-apply` (+ `bazarr` restart) → `qbit-apply` → `overseerr-apply` → `plex-apply` → `maintainerr-apply` → `edge-apply` (when edge secrets are set) → `site` + `tunnel-up` (`--no-tunnel` / `--no-restart` available) |
 | `make plan` | `python scripts/bootstrap.py apply --dry-run` | read-only preview of `make apply` without mutating containers, dirs, or secrets |
 | `make maintainerr-apply` | `python scripts/maintainerr-apply.py` | reconciles Maintainerr settings, Plex/Arr/Overseerr links, and retention rule YAML from `maintainerr.yml` |
 | `make maintainerr-check` | `python scripts/maintainerr-apply.py --dry-run --check` | read-only drift check against `maintainerr.yml` (exits `2` on drift) |
+| `make edge-plan` | `python scripts/cloudflare-edge.py --plan` | read-only diff of live Cloudflare Tunnel, DNS CNAMEs, and Access apps/policies against `cloudflare-edge.yml` |
+| `make edge-check` | `python scripts/cloudflare-edge.py --plan --check` | read-only Cloudflare Edge drift check (exits `2` on drift) |
+| `make edge-apply` | `python scripts/cloudflare-edge.py --apply` | applies `cloudflare-edge.yml` to Cloudflare Tunnel ingress, DNS CNAMEs, and Access apps/policies, then re-checks zero drift |
+| `make edge-verify` | `python scripts/cloudflare-edge.py --verify` | verifies live HTTP baseline across all 11 hostnames (`apex` 200, `/admin.html` 404, `www` 301, `overseerr` 307, 8 admin hosts 302 → Access) |
 | `make check` | `bash scripts/env-check.sh` | key + placeholder validation + interpolation + token location; prints no values; the main pre-flight |
 | `make tunnel-check` | `bash scripts/tunnel-up.sh --config` then `bash scripts/fresh-shell-check.sh` | read-only; proves the tunnel token interpolates from a clean shell (lengths only) |
 | `make tunnel-up` | `bash scripts/tunnel-up.sh` → compose `up -d --no-deps cloudflared` (both env files, `advanced`) → `bash scripts/verify-tunnel-env.sh` | the **only** supported way to start/restart the tunnel; exits non-zero with `ERROR:` if not connected |
@@ -82,6 +86,8 @@ docker logs --since 24h cloudflared
 | `scripts/overseerr-user-policy.ps1` | `.\scripts\overseerr-user-policy.ps1 [-WhatIf]` | thin PowerShell wrapper delegating to `scripts/overseerr-apply.py` (with pure-PowerShell fallback for `main` policy fields when Python is unavailable) |
 | `scripts/plex-apply.py` | `python scripts/plex-apply.py [--dry-run] [--check] [--no-seed-libraries]` | cross-platform stdlib Plex applier used by `make apply` / `make plan`; enforces `FriendlyName`, `customConnections`, remote access (`32400`), `DlnaEnabled=0`, `AcceptedEULA=1`, and seeds missing `Movies`/`TV` libraries via `PLEX_ADMIN_TOKEN` (or `Preferences.xml` `PlexOnlineToken`) |
 | `scripts/maintainerr-apply.py` | `python scripts/maintainerr-apply.py [--dry-run] [--check]` | cross-platform stdlib Maintainerr applier used by `make apply` / `make maintainerr-apply` / `make maintainerr-check`; reconciles settings, telemetry, Plex/Radarr/Sonarr/Overseerr integrations, and native YAML retention rules from `maintainerr.yml` |
+| `scripts/cloudflare-edge.py` | `python scripts/cloudflare-edge.py {--plan\|--apply\|--verify\|--discover-ids}` | stdlib Cloudflare Edge IaC reconciler (`make edge-plan` / `edge-check` / `edge-apply` / `edge-verify` + `make apply` when configured); reconciles Tunnel ingress, DNS CNAMEs, and Access apps/policies from `cloudflare-edge.yml` |
+| `scripts/set-cloudflare-api-token.cmd` / `.ps1` | `.\scripts\set-cloudflare-api-token.cmd` | hidden prompt → stores `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCESS_ALLOW_EMAIL` in `.env.secrets` atomically; refuses `.env.config` |
 | `scripts/overseerr-plex-users.ps1` | `.\scripts\overseerr-plex-users.ps1 -PlexUrl http://localhost:32400` (dry run) / `-Apply` | reference only: reports Overseerr users no longer shared on Plex; `-Apply` disables them; needs `PLEX_ADMIN_TOKEN` |
 | `scripts/set-plex-admin-token.ps1` | `.\scripts\set-plex-admin-token.ps1` | hidden prompt → `PLEX_ADMIN_TOKEN` in `.env.secrets` (used by `plex-apply.py`, `overseerr-apply.py` fallback, `site/log_api.py`, and `overseerr-plex-users.ps1`) |
 
@@ -106,7 +112,7 @@ make tunnel-check
 curl.exe -s -o NUL -w "apex %{http_code}`n" https://cooperstation.stream/
 curl.exe -s -o NUL -w "www  %{http_code} -> %{redirect_url}`n" https://www.cooperstation.stream/
 curl.exe -s -o NUL -w "overseerr %{http_code} -> %{redirect_url}`n" https://overseerr.cooperstation.stream/
-foreach ($h in 'admin','radarr','sonarr','prowlarr','bazarr','qbittorrent','npm') {
+foreach ($h in 'admin','radarr','sonarr','prowlarr','bazarr','qbittorrent','npm','maintainerr') {
   curl.exe -s -o NUL -w "$h %{http_code} -> %{redirect_url}`n" "https://$h.cooperstation.stream/"   # expect 302 -> cloudflareaccess.com
 }
 

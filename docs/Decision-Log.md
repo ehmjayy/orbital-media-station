@@ -113,6 +113,14 @@ Concise record of the choices that shape the stack today. Git history has the bl
   3. Added `PlexServer` notifications (`plex:32400`, `updateLibrary=true`) to both Radarr (maps `/media/movies` → `/movies`) and Sonarr (maps `/media/tv` → `/tv`), tested live.
   4. Normalized `buildarr-entrypoint.sh` checkout to LF and added `allowedHosts=""` when `None` in the `HostConfigResource` patch so `make buildarr-apply` completes cleanly against Prowlarr v3.
 
+## 2026-12-17 — Cloudflare Tunnel, DNS & Access IaC (Phase 6 / P5)
+
+- **What:**
+  1. Added canonical edge manifest [`cloudflare-edge.yml`](../cloudflare-edge.yml) (11 Tunnel routes with `httpHostHeader` on `cooperstation.stream`/`www.`/`admin.`, 11 proxied DNS CNAMEs, 8 Access apps + Google IdP + shared Allow policy, catch-all `http_status:404`, and `npm.` kept in sync with P0) and brought [`site/tunnel/config.yml`](../site/tunnel/config.yml) into 1:1 parity.
+  2. Added stdlib Python reconciler `scripts/cloudflare-edge.py` (`--plan`, `--check`, `--apply`, `--verify`, `--discover-ids --write-config`), hidden-input secret helper `scripts/set-cloudflare-api-token.ps1`/`.cmd`, `Makefile` targets (`edge-plan`, `edge-check`, `edge-apply`, `edge-verify`), `scripts/bootstrap.py` `step_edge_apply`, `.env.config`/`.env.config.example`/`.env.secrets.example`/`.env-check.sh` validation, and unit tests in `scripts/test_phase6.py`.
+  3. Discovered live Account/Zone/Tunnel/Access IDs into `.env.config`, consolidated the 8 Access apps onto the single shared reusable policy `Cooper Station admins (Google)`, verified zero post-apply drift (`make edge-check`), and verified the full public HTTP baseline (`make edge-verify`).
+- **Why:** Eliminate dashboard-only drift across Tunnel ingress, DNS CNAMEs, and Access apps without introducing a Terraform/OpenTofu binary or `.tfstate` ceremony for already-live resources. Keeping `cooper-station` remotely managed via API preserves `make tunnel-up`, `TUNNEL_TOKEN`, and `verify-tunnel-env.sh` unchanged while making the entire edge declarative and idempotent.
+
 ## 2026-12-17 — Maintainerr config-as-code & pilot retention rules (Phase 5)
 
 - **What:**

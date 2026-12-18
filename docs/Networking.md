@@ -32,19 +32,19 @@ Domain: **`cooperstation.stream`**, DNS at Cloudflare (authoritative), proxied f
 | `*.cooperstation.stream` (anything else) | `http_status:404` | — | Catch-all |
 | Plex (`app.plex.tv` → server) | **not a tunnel route** | Plex account | Plex native remote access only (`PublishServerOnPlexOnlineKey=1`). Never add a `plex.` route and never proxy Plex through Cloudflare — streaming over Cloudflare is against their terms |
 
-Live verification (2026-12-16, from the host): apex 200; `www` 301 → apex; `admin|radarr|sonarr|prowlarr|bazarr|qbittorrent|npm` → 302 to the Access login; `overseerr` → 307 `/login`.
+Live verification (2026-12-17, from the host): apex 200 (and `/admin.html` 404); `www` 301 → apex; `admin|radarr|sonarr|prowlarr|bazarr|qbittorrent|npm|maintainerr` → 302 to the Access login; `overseerr` → 307 `/login` (`make edge-verify`).
 
 ### Cloudflare Access
 
 - One Identity Provider: **Google** sign-in (Cloudflare Zero Trust team `summer-wood-3429` — the login URL is visible in redirects).
-- One self-hosted Access application per admin hostname (or a shared application covering the admin hostnames), each with an **Allow** policy listing the one admin email; session duration **24 h**; auto-redirect to Google if that IdP is the only one configured.
-- `cooperstation.stream`, `www` and `overseerr.cooperstation.stream` have **no** Access application (Overseerr authenticates with Plex itself).
-- A redirect to `https://<team>.cloudflareaccess.com/cdn-cgi/access/login/...` is the expected answer for an unauthenticated request to any admin host. `200` without a login means an Access app or policy is misconfigured — fix it in the dashboard immediately.
-- Access is the outer door only; several services also have their own login (Prowlarr forms, qBittorrent, NPM). Radarr/Sonarr/Bazarr rely on Access (they have no native auth enabled).
+- One self-hosted Access application per admin hostname (`Cooper Station - mission control`, `Cooper Station - radarr`, `Cooper Station - sonarr`, `Cooper Station - prowlarr`, `Cooper Station - bazarr`, `Cooper Station - qbittorrent`, `Cooper Station - npm`, `Cooper Station - maintainerr`), all attached to the shared reusable **Allow** policy `Cooper Station admins (Google)` listing `CLOUDFLARE_ACCESS_ALLOW_EMAIL`; session duration **24 h**; auto-redirect to Google enabled.
+- `cooperstation.stream`, `www` and `overseerr.cooperstation.stream` have **no** Access application (Overseerr authenticates with Plex itself; `cloudflare-edge.py` fails loud if a public route ever acquires an Access app).
+- A redirect to `https://<team>.cloudflareaccess.com/cdn-cgi/access/login/...` is the expected answer for an unauthenticated request to any admin host. `200` without a login means an Access app or policy is misconfigured — fix with `make edge-apply` (or in the dashboard) immediately.
+- Access is the outer door only; several services also have their own login (Prowlarr forms, qBittorrent, NPM). Radarr/Sonarr/Bazarr/Maintainerr rely on Access (Radarr/Sonarr/Bazarr have API-key/forms or no auth when local; Maintainerr has no native auth).
 
 ### Cloudflare Tunnel (`cloudflared`)
 
-- **Remotely managed**: routes, DNS, and Access policies live in the Zero Trust dashboard → Networks → Tunnels → `cooper-station`. `cloudflared` runs with `tunnel --no-autoupdate run` and only needs the token. `site/tunnel/config.yml` is a **reference copy** of the routes for a locally-managed setup; it is not mounted or read by the container.
+- **Remotely managed (IaC via `cloudflare-edge.yml`)**: `cloudflare-edge.yml` is the canonical source of truth for Tunnel ingress, Zone DNS CNAMEs, and Cloudflare Access apps/policies, reconciled via `scripts/cloudflare-edge.py` (`make edge-plan`, `make edge-check`, `make edge-apply`, `make edge-verify`, and automatically during `make apply` when `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCESS_ALLOW_EMAIL` are set). `cloudflared` still runs with `tunnel --no-autoupdate run` and only needs `CLOUDFLARE_TUNNEL_TOKEN`. `site/tunnel/config.yml` is kept in 1:1 parity with `cloudflare-edge.yml` as the reference ingress file (verified by `make edge-plan` and `scripts/test_phase6.py`); it is not mounted by the container.
 - **Host header**: `cloudflared` sends the route's configured **HTTP Host Header** to the origin. The `site` container refuses unknown Hosts (`444`) and routes only by Host, so the three `site` routes must set it: `cooperstation.stream` (for apex), `www.cooperstation.stream` (for `www`), `admin.cooperstation.stream`. If a site path gives 502/444 from the internet while `make site-check` passes, check that setting in the dashboard. If cloudflared ever sends `Host: localhost` (or the route lacks the header for a new hostname), the `site` vhost will not match → 444.
 - **Token**: `CLOUDFLARE_TUNNEL_TOKEN` in `.env.secrets` only. Start or restart **only** with `make tunnel-up`, which passes both env files, recreates the container and then verifies the container (token present, fresh registered connection) — exits non-zero otherwise. `make tunnel-check` proves the interpolation read-only from a shell with nothing exported. See [Services § cloudflared](Services.md#cloudflared--cloudflare-tunnel) and [Decision Log](Decision-Log.md#tunnel-token-lesson-2026-12-15).
 - **Status**: Zero Trust dashboard tunnel list shows *Healthy*; `docker logs --tail 20 cloudflared` shows `Registered tunnel connection` lines; `make tunnel-check`.
@@ -56,7 +56,7 @@ Live verification (2026-12-16, from the host): apex 200; `www` 301 → apex; `ad
   ```
   Do not run `docker compose up cloudflared` with `--env-file .env.config` only: `TUNNEL_TOKEN` interpolates to empty and the container stays `Up` with a dead tunnel.
 
-Live tunnel config (from `docker logs cloudflared`, 2026-12-16) shows routes for all eleven hostnames listed above, `httpHostHeader` set on the three `site` routes, and a catch-all `http_status:404`.
+Live tunnel config (`make edge-plan` / `cloudflare-edge.yml`, 2026-12-17) shows routes for all eleven hostnames listed above, `httpHostHeader` set on the three `site` routes, and a catch-all `http_status:404`.
 
 ### Landing page and admin page (`site/`)
 

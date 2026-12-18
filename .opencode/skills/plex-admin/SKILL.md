@@ -69,10 +69,12 @@ for the shared conventions, and obeys the *Documentation loop*.
   [docs/Services.md](C:/plex-server/ultimate-plex-stack/docs/Services.md) (`cloudflared`, `vpn`, `npm`).
 - `make tunnel-up` (the only way to (re)start `cloudflared`; recreates +
   verifies) · `make tunnel-check` (read-only) ·
-  `.\scripts\set-cloudflare-tunnel-token.ps1` (token → `.env.secrets` only).
-- Tunnel routes are remotely managed in Zero Trust → Networks → Tunnels →
-  `cooper-station`; dashboard is authoritative, `site/tunnel/config.yml` is a
-  reference copy. The **three** `site` routes (apex, `www`, `admin.`) need an
+  `make edge-plan` / `make edge-check` / `make edge-apply` / `make edge-verify` ·
+  `.\scripts\set-cloudflare-tunnel-token.ps1` / `.\scripts\set-cloudflare-api-token.cmd`
+  (tokens/email → `.env.secrets` only).
+- Tunnel routes, DNS CNAMEs, and Access apps/policies are remotely managed
+  via IaC from `cloudflare-edge.yml` (`scripts/cloudflare-edge.py`); `site/tunnel/config.yml`
+  is kept in 1:1 parity as a reference copy. The **three** `site` routes (apex, `www`, `admin.`) need an
   **HTTP Host Header** — otherwise the site container answers `444`.
   `www` → 301 → apex; public paths other than `/` and `/assets/*` are 404.
 - Access-gated admin hosts must answer unauthenticated requests with **302 to

@@ -54,6 +54,10 @@ REQUIRED_CONFIG_KEYS = (
     "PUBLIC_SITE_HOST",
     "PUBLIC_ADMIN_HOST",
     "PUBLIC_OVERSEERR_HOST",
+    "CLOUDFLARE_ACCOUNT_ID",
+    "CLOUDFLARE_ZONE_ID",
+    "CLOUDFLARE_TUNNEL_ID",
+    "CLOUDFLARE_ACCESS_TEAM_DOMAIN",
 )
 
 REQUIRED_SECRET_KEYS = (
@@ -165,6 +169,7 @@ APPLY_STEPS = (
     "overseerr-apply",
     "plex-apply",
     "maintainerr-apply",
+    "edge-apply",
     "tunnel-up",
 )
 
@@ -525,6 +530,9 @@ def validate_env_python(repo_root: Path = REPO_ROOT) -> None:
 
     if not is_placeholder(cfg.get("CLOUDFLARE_TUNNEL_TOKEN")):
         raise BootstrapError("CLOUDFLARE_TUNNEL_TOKEN has a value in .env.config — move it to .env.secrets")
+    for edge_secret in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCESS_ALLOW_EMAIL"):
+        if not is_placeholder(cfg.get(edge_secret)):
+            raise BootstrapError(f"{edge_secret} has a value in .env.config — move it to .env.secrets")
 
     token = sec.get("CLOUDFLARE_TUNNEL_TOKEN", "")
     if not token.strip() or is_placeholder(token):
@@ -971,6 +979,33 @@ def step_maintainerr_apply(repo_root: Path = REPO_ROOT, *, dry_run: bool = False
     print("    [skip] maintainerr-apply: scripts/maintainerr-apply.py not found")
 
 
+def step_edge_apply(
+    repo_root: Path = REPO_ROOT,
+    *,
+    dry_run: bool = False,
+    no_tunnel: bool = False,
+) -> None:
+    """Reconcile Cloudflare Tunnel, DNS, and Access when edge credentials are configured."""
+    print("==> Reconciling Cloudflare Edge (`cloudflare-edge.yml`)")
+    if no_tunnel:
+        print("    [skip] edge-apply (--no-tunnel)")
+        return
+    py_applier = repo_root / "scripts" / "cloudflare-edge.py"
+    if not py_applier.is_file():
+        print("    [skip] edge-apply: scripts/cloudflare-edge.py not found")
+        return
+
+    sec = parse_env_file(repo_root / ".env.secrets")
+    api_token = os.environ.get("CLOUDFLARE_API_TOKEN") or sec.get("CLOUDFLARE_API_TOKEN", "")
+    allow_email = os.environ.get("CLOUDFLARE_ACCESS_ALLOW_EMAIL") or sec.get("CLOUDFLARE_ACCESS_ALLOW_EMAIL", "")
+    if is_placeholder(api_token) or is_placeholder(allow_email):
+        print("    [skip] edge-apply (CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCESS_ALLOW_EMAIL not set)")
+        return
+
+    cmd = [sys.executable, str(py_applier), "--plan" if dry_run else "--apply"]
+    run_cmd(cmd, cwd=repo_root)
+
+
 def step_optional_applier(
     name: str,
     repo_root: Path = REPO_ROOT,
@@ -1148,6 +1183,8 @@ def cmd_apply(
             step_overseerr_apply(repo_root, dry_run=dry_run)
         elif step == "maintainerr-apply":
             step_maintainerr_apply(repo_root, dry_run=dry_run)
+        elif step == "edge-apply":
+            step_edge_apply(repo_root, dry_run=dry_run, no_tunnel=no_tunnel)
         elif step == "plex-apply":
             step_plex_apply(repo_root, dry_run=dry_run)
         elif step == "tunnel-up":

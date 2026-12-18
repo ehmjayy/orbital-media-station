@@ -1,4 +1,4 @@
-.PHONY: doctor init-secrets bootstrap apply plan buildarr-apply bazarr-apply maintainerr-apply maintainerr-check tunnel-up tunnel-check site-build site-check up up-d down restart logs clean pull build check
+.PHONY: doctor init-secrets bootstrap apply plan buildarr-apply bazarr-apply maintainerr-apply maintainerr-check edge-plan edge-check edge-apply edge-verify tunnel-up tunnel-check site-build site-check up up-d down restart logs clean pull build check
 
 # Windows host without a POSIX shell: make + cmd.exe mangle `if ... then`,
 # `$(...)` and quoting, and a bare `sh`/`bash` resolves to nothing or to WSL
@@ -47,6 +47,22 @@ maintainerr-apply:
 # Dry-run preview of Maintainerr drift without mutating state (exits 2 on drift)
 maintainerr-check:
 	$(PYTHON) scripts/maintainerr-apply.py --dry-run --check
+
+# Preview Cloudflare Tunnel, DNS, and Access diff without mutating live state
+edge-plan:
+	$(PYTHON) scripts/cloudflare-edge.py --plan
+
+# Dry-run drift check for Cloudflare Edge (exits 2 on drift)
+edge-check:
+	$(PYTHON) scripts/cloudflare-edge.py --plan --check
+
+# Reconcile Cloudflare Tunnel ingress, DNS CNAMEs, and Access apps from cloudflare-edge.yml
+edge-apply:
+	$(PYTHON) scripts/cloudflare-edge.py --apply
+
+# Verify public HTTP baseline across all declared Cloudflare Edge hostnames
+edge-verify:
+	$(PYTHON) scripts/cloudflare-edge.py --verify
 
 # Public edge: Cloudflare Tunnel (token lives ONLY in .env.secrets).
 #
