@@ -221,7 +221,7 @@ def _resolve_scan_interval(env: dict[str, str]) -> int:
 
 
 def _desired_prefs(env: dict[str, str]) -> list[tuple[str, str, Any]]:
-    friendly_name = (env.get("PLEX_FRIENDLY_NAME") or "Cooper Station").strip()
+    friendly_name = (env.get("PLEX_FRIENDLY_NAME") or "Media Station").strip()
     lan_url = (env.get("PLEX_LAN_URL") or "http://192.168.1.124:32400").strip()
     scan_interval = _resolve_scan_interval(env)
     return [

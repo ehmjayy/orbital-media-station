@@ -93,7 +93,7 @@ if ($skillDirs.Count -eq 0) {
     exit 0
 }
 
-Write-Output "== Cooper Station skills ($(if ($Uninstall) { 'uninstall' } else { 'install' })) =="
+Write-Output "== Orbital Media Station skills ($(if ($Uninstall) { 'uninstall' } else { 'install' })) =="
 Write-Output "repo:   $SkillsSrcRoot"
 Write-Output "target: $TargetRoot"
 

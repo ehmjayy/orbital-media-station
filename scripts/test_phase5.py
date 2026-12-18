@@ -208,8 +208,10 @@ class FakeMaintainerrClient:
 
 class MaintainerrApplyUnitTests(unittest.TestCase):
     def test_parse_yaml_reads_repo_maintainerr_yml(self) -> None:
-        parsed = maintainerr_apply.parse_yaml((REPO_ROOT / "maintainerr.yml").read_text(encoding="utf-8"))
-        self.assertEqual(parsed["settings"]["applicationUrl"], "https://maintainerr.cooperstation.stream")
+        raw = maintainerr_apply.parse_yaml((REPO_ROOT / "maintainerr.yml").read_text(encoding="utf-8"))
+        parsed = maintainerr_apply.expand_env_vars(raw, {"DOMAIN": "example.com", "PLEX_FRIENDLY_NAME": "Test Station"})
+        self.assertEqual(parsed["settings"]["applicationUrl"], "https://maintainerr.example.com")
+        self.assertEqual(parsed["plex"]["name"], "Test Station")
         self.assertFalse(parsed["settings"]["telemetryEnabled"])
         self.assertEqual(parsed["plex"]["token_env"], "PLEX_ADMIN_TOKEN")
         self.assertEqual(len(parsed["rule_groups"]), 2)
@@ -260,7 +262,7 @@ class MaintainerrApplyUnitTests(unittest.TestCase):
                         client_factory=lambda _u: client,
                     )
             self.assertEqual(rc, 0)
-            self.assertEqual(client.settings["applicationUrl"], "https://maintainerr.cooperstation.stream")
+            self.assertEqual(client.settings["applicationUrl"], "https://maintainerr.example.com")
             self.assertFalse(client.settings["telemetryEnabled"])
             self.assertEqual(len(client.radarr), 1)
             self.assertEqual(len(client.sonarr), 1)

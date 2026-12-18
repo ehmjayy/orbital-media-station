@@ -9,13 +9,13 @@
 
 settings:
   applicationTitle: Maintainerr
-  applicationUrl: https://maintainerr.cooperstation.stream
+  applicationUrl: https://maintainerr.${DOMAIN:-example.com}
   telemetryEnabled: false
   collection_handler_job_cron: "0 0-23/12 * * *"
   rules_handler_job_cron: "0 0-23/8 * * *"
 
 plex:
-  name: Cooper Station
+  name: ${PLEX_FRIENDLY_NAME:-Media Station}
   hostname: plex
   port: 32400
   ssl: false

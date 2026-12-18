@@ -1,6 +1,8 @@
-# <img src="/ultimate_plex_stack_transparent_bg.png" width="300px" alt="The Ultimate Plex Stack"></img>
+# Orbital Media Station
 
-Welcome to my stack repository! This repository showcases my docker compose setup for managing various media-related services using Docker containers. The compose file is meant to be modifed to each users liking as I know, not everyone has the same requirements. Hope you enjoy!
+Modular, declarative Docker Compose media stack with config-as-code automation, drift detection, and optional Cloudflare Tunnel/Access edge integration.
+
+> *Attribution:* Originally forked from [DonMcD's `ultimate-plex-stack`](https://github.com/DonMcD/ultimate-plex-stack) (MIT License — see [`LICENSE`](LICENSE)) and evolved into a generic, instance-agnostic engine. Keep personal instance config (`.env.config`) and custom web UI (`site/`) in a separate private repo (synced via `make instance-sync`).
 
 Currently you can choose from the **Basic** or the **Advanced** compose
 
@@ -103,6 +105,8 @@ admin skill keeps `docs/` current: behaviour changes update the affected
 `docs/` page in the same commit or an adjacent commit of the same push (see the
 skill's "Documentation loop" table). When a doc or skill is added, renamed, or
 deleted, adjust the skill's pointer map too.
+
+- **Syncing a private instance repo:** `make instance-sync` (`python scripts/sync-instance.py`) copies `.env.config` and `site/` from a sibling instance repo (e.g., `../cooper-station` or `INSTANCE_DIR`) into the gitignored runtime paths without touching `.env.secrets` or `config/site/station-log.json`.
 
 ## Possible Additions
 

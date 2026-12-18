@@ -2,8 +2,7 @@
 **/*.env*
 **/*.secrets*
 
-# Keep the reference .env and local config out of git as well
-!.env.config
+# Keep the reference .env examples out of gitignore
 !.env.config.example
 !.env.secrets.example
 

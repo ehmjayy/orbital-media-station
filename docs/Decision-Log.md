@@ -113,6 +113,16 @@ Concise record of the choices that shape the stack today. Git history has the bl
   3. Added `PlexServer` notifications (`plex:32400`, `updateLibrary=true`) to both Radarr (maps `/media/movies` → `/movies`) and Sonarr (maps `/media/tv` → `/tv`), tested live.
   4. Normalized `buildarr-entrypoint.sh` checkout to LF and added `allowedHosts=""` when `None` in the `HostConfigResource` patch so `make buildarr-apply` completes cleanly against Prowlarr v3.
 
+## 2026-12-18 — Instance-vs-engine split (`cooper-station` + `orbital-media-station`)
+
+- **What:**
+  1. Created a separate private instance repo (`C:\plex-server\cooper-station`) holding Cooper Station's `.env.config` and custom `site/` pages (`index.html`, `admin.html`, `favicon.svg`, `robots.txt`, `assets/style.css`), keeping `.env.secrets` and runtime `config/site/station-log.json` out of both repos.
+  2. Untracked `.env.config` in the stack repo (`.gitignore`d alongside `.env.secrets`, keeping `.env.config.example` tracked) and sanitized `.env.config.example` to generic placeholders.
+  3. Added `${VAR}` / `${VAR:-default}` YAML scalar expansion (`expand_env_vars`) to `scripts/cloudflare-edge.py` and `scripts/maintainerr-apply.py`, parameterized `cloudflare-edge.yml`, `site/tunnel/config.yml`, and `maintainerr.yml`, and replaced Cooper Station defaults across `docker-compose.yml` and `scripts/`.
+  4. Added `make instance-sync` (`scripts/sync-instance.py`) to sync `.env.config` and `site/` from the sibling instance repo into gitignored stack runtime paths (preserving Docker Desktop WSL2 bind mounts).
+  5. Prepared stack repo branding for renaming to **Orbital Media Station** (`orbital-media-station`) while preserving MIT `LICENSE` (`Copyright (c) 2024 Donavon McDowell`) and attribution in `README.md`.
+- **Why:** Keep the public stack repo 100% generic and safe to share without leaking instance domains, IDs, or personal UI, while keeping Endurance's live Cooper Station deployment and `make` workflows seamless.
+
 ## 2026-12-18 — Modular & optional service selection (Phase 9 / P8)
 
 - **What:**

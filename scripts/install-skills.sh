@@ -47,7 +47,7 @@ esac
 
 [ -d "$SRC_ROOT" ] || { echo "ERROR: repo skills dir missing: $SRC_ROOT" >&2; exit 1; }
 
-echo "== Cooper Station skills ($([ "$UNINSTALL" -eq 1 ] && echo uninstall || echo install)) =="
+echo "== Orbital Media Station skills ($([ "$UNINSTALL" -eq 1 ] && echo uninstall || echo install)) =="
 echo "repo:   $SRC_ROOT"
 echo "target: $TARGET_ROOT"
 

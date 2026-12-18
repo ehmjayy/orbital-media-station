@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -154,6 +155,40 @@ def _split_yaml_kv(text: str) -> tuple[str, str] | None:
                     key = key[1:-1]
                 return key, text[idx + 1 :].strip()
     return None
+
+
+_ENV_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^{}]*))?\}")
+
+
+def expand_env_vars(value: Any, env: dict[str, str]) -> Any:
+    """Recursively expand `${VAR}` and `${VAR:-default}` placeholders in parsed YAML strings."""
+    if isinstance(value, dict):
+        return {k: expand_env_vars(v, env) for k, v in value.items()}
+    if isinstance(value, list):
+        return [expand_env_vars(item, env) for item in value]
+    if not isinstance(value, str) or "${" not in value:
+        return value
+
+    text = value
+    for _ in range(5):
+        if "${" not in text:
+            break
+
+        def _repl(match: re.Match[str]) -> str:
+            var_name = match.group(1)
+            default = match.group(2)
+            raw = env.get(var_name, "")
+            if raw and not _is_placeholder(raw):
+                return raw.strip()
+            if default is not None:
+                return default
+            return match.group(0)
+
+        updated = _ENV_VAR_RE.sub(_repl, text)
+        if updated == text:
+            break
+        text = updated
+    return text
 
 
 def parse_yaml(text: str) -> Any:
@@ -1084,7 +1119,7 @@ def apply_maintainerr(
     if not config_yml.is_file():
         raise MaintainerrApplyError(f"Missing Maintainerr config file: {config_yml}")
 
-    cfg = parse_yaml(config_yml.read_text(encoding="utf-8"))
+    cfg = expand_env_vars(parse_yaml(config_yml.read_text(encoding="utf-8")), env)
     if not isinstance(cfg, dict):
         raise MaintainerrApplyError(f"{config_yml} must parse to a top-level mapping")
 

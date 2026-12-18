@@ -144,21 +144,31 @@ class Phase6EdgeTests(unittest.TestCase):
     def test_repo_manifest_and_reference_parity(self) -> None:
         manifest_path = REPO_ROOT / "cloudflare-edge.yml"
         ref_path = REPO_ROOT / "site" / "tunnel" / "config.yml"
-        manifest = cf_edge.validate_manifest(cf_edge.parse_yaml(manifest_path.read_text(encoding="utf-8")))
+        env = {
+            "DOMAIN": "example.com",
+            "PUBLIC_SITE_HOST": "example.com",
+            "PUBLIC_ADMIN_HOST": "admin.example.com",
+            "PUBLIC_OVERSEERR_HOST": "overseerr.example.com",
+            "PLEX_FRIENDLY_NAME": "Test Station",
+            "CLOUDFLARE_TUNNEL_NAME": "test-station",
+        }
+        manifest = cf_edge.validate_manifest(
+            cf_edge.expand_env_vars(cf_edge.parse_yaml(manifest_path.read_text(encoding="utf-8")), env)
+        )
 
         self.assertEqual(len(manifest["routes"]), 11)
         public = [r["hostname"] for r in manifest["routes"] if not r["access"]]
         gated = [r["hostname"] for r in manifest["routes"] if r["access"]]
         self.assertEqual(
             set(public),
-            {"cooperstation.stream", "www.cooperstation.stream", "overseerr.cooperstation.stream"},
+            {"example.com", "www.example.com", "overseerr.example.com"},
         )
         self.assertEqual(len(gated), 8)
-        for h in ("cooperstation.stream", "www.cooperstation.stream", "admin.cooperstation.stream"):
+        for h in ("example.com", "www.example.com", "admin.example.com"):
             route = next(r for r in manifest["routes"] if r["hostname"] == h)
             self.assertEqual(route.get("http_host_header"), h)
 
-        self.assertEqual(cf_edge.check_reference_tunnel_config(manifest, ref_path), [])
+        self.assertEqual(cf_edge.check_reference_tunnel_config(manifest, ref_path, env=env), [])
 
     def test_rejects_plex_route(self) -> None:
         bad = {
@@ -245,8 +255,9 @@ class Phase6EdgeTests(unittest.TestCase):
         self.assertTrue(any(a["id"] == "app-extra" for a in client.apps))
 
     def test_blocks_public_route_with_access_app(self) -> None:
+        env = {"DOMAIN": "cooperstation.stream", "PLEX_FRIENDLY_NAME": "Cooper Station"}
         manifest = cf_edge.validate_manifest(
-            cf_edge.parse_yaml((REPO_ROOT / "cloudflare-edge.yml").read_text(encoding="utf-8"))
+            cf_edge.expand_env_vars(cf_edge.parse_yaml((REPO_ROOT / "cloudflare-edge.yml").read_text(encoding="utf-8")), env)
         )
         ids = {
             "account_id": "acct123",
@@ -260,8 +271,9 @@ class Phase6EdgeTests(unittest.TestCase):
             cf_edge.reconcile_edge(manifest, ids, "admin@example.com", client, apply=False, log=lambda _: None)
 
     def test_verify_public_baseline(self) -> None:
+        env = {"DOMAIN": "cooperstation.stream", "PLEX_FRIENDLY_NAME": "Cooper Station"}
         manifest = cf_edge.validate_manifest(
-            cf_edge.parse_yaml((REPO_ROOT / "cloudflare-edge.yml").read_text(encoding="utf-8"))
+            cf_edge.expand_env_vars(cf_edge.parse_yaml((REPO_ROOT / "cloudflare-edge.yml").read_text(encoding="utf-8")), env)
         )
         team = "summer-wood-3429.cloudflareaccess.com"
 
@@ -301,8 +313,9 @@ class Phase6EdgeTests(unittest.TestCase):
             self.assertIn("[skip]", buf.getvalue())
 
     def test_filter_manifest_for_env_when_site_disabled(self) -> None:
+        env = {"DOMAIN": "cooperstation.stream", "PLEX_FRIENDLY_NAME": "Cooper Station"}
         raw_manifest = cf_edge.validate_manifest(
-            cf_edge.parse_yaml((REPO_ROOT / "cloudflare-edge.yml").read_text(encoding="utf-8"))
+            cf_edge.expand_env_vars(cf_edge.parse_yaml((REPO_ROOT / "cloudflare-edge.yml").read_text(encoding="utf-8")), env)
         )
         enabled_manifest = cf_edge.filter_manifest_for_env(raw_manifest, {"SITE_ENABLED": "true"})
         self.assertEqual(len(enabled_manifest["routes"]), 11)

@@ -288,9 +288,9 @@ services:
   # router: `npm` keeps 80/443 on the host for LAN/Tailscale use, but the
   # public entry point is this container. Ingress rules live in
   # site/tunnel/config.yml; the public faces are:
-  #   cooperstation.stream            -> `site` (landing page)
-  #   admin.cooperstation.stream      -> `site` (admin page, Cloudflare Access)
-  #   overseerr.cooperstation.stream  -> `overseerr`
+  #   ${PUBLIC_SITE_HOST}       -> `site` (landing page)
+  #   ${PUBLIC_ADMIN_HOST}      -> `site` (admin page, Cloudflare Access)
+  #   ${PUBLIC_OVERSEERR_HOST}  -> `overseerr`
   # Plex is intentionally absent (it keeps its own remote access).
   # TUNNEL_TOKEN below is a Compose INTERPOLATION variable: it is filled from
   # the --env-file list + the calling shell, NOT from this file's env_file and
@@ -412,7 +412,7 @@ services:
   buildarr:
     build:
       context: ./buildarr
-    image: cooper-station-buildarr:latest
+    image: orbital-media-station-buildarr:latest
     container_name: buildarr
     profiles:
       - buildarr

@@ -268,12 +268,13 @@ class ModularAppliersTests(unittest.TestCase):
         self.assertFalse(client.rule_groups[0]["collection"]["forceSeerr"])
 
     def test_cloudflare_edge_filters_by_requires_and_skips_when_disabled(self) -> None:
-        raw_manifest = cf_edge.validate_manifest(
-            cf_edge.parse_yaml((REPO_ROOT / "cloudflare-edge.yml").read_text(encoding="utf-8"))
-        )
         env = _all_disabled_cfg(PLEX_ENABLED="true", OVERSEERR_ENABLED="true", CLOUDFLARED_ENABLED="true")
+        env["DOMAIN"] = "example.com"
+        raw_manifest = cf_edge.validate_manifest(
+            cf_edge.expand_env_vars(cf_edge.parse_yaml((REPO_ROOT / "cloudflare-edge.yml").read_text(encoding="utf-8")), env)
+        )
         filtered = cf_edge.filter_manifest_for_env(raw_manifest, env)
-        self.assertEqual([r["hostname"] for r in filtered["routes"]], ["overseerr.cooperstation.stream"])
+        self.assertEqual([r["hostname"] for r in filtered["routes"]], ["overseerr.example.com"])
 
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)

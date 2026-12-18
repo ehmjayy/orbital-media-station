@@ -4,13 +4,13 @@ Three layers of configuration live side by side. Know which layer a setting belo
 
 | Layer | Where | Committed? | Changed by |
 |---|---|---|---|
-| Non-secret settings | `.env.config` (+ `.env.config.example`) | **yes** — must stay keyless | edit the file, then re-create the affected container |
+| Non-secret settings | `.env.config` (+ `.env.config.example`) | no (gitignored; `.env.config.example` is tracked) | copy from `.env.config.example` or sync from an instance repo via `make instance-sync`, then re-create the affected container |
 | Secrets | `.env.secrets` (+ `.env.secrets.example`) | no (gitignored) | helper scripts only — hidden input, never echo, never paste into a command line or chat |
 | Runtime state and per-app settings | `config/<service>/` | no (gitignored) | the apps themselves; to make a change permanent use the source of truth in the table below |
 
 `.env` in the repo root is an informational stub: Compose does **not** read it. Never rely on it; every compose command passes `--env-file .env.config` (and the tunnel helper adds `--env-file .env.secrets`).
 
-## `.env.config` — tracked, keyless
+## `.env.config` — gitignored, keyless (`.env.config.example` is tracked)
 
 Validated by `make check` (`scripts/env-check.sh`) and `scripts/bootstrap.py`: every service toggle (`*_ENABLED`) must be `true` or `false`, dependency rules must hold, and required config/secret keys are gated strictly on the enabled service set (`WIREGUARD_*` when `VPN_PROTOCOL=wireguard` and `VPN_ENABLED=true`, `OPENVPN_*` when `openvpn`, `CLOUDFLARE_*` only when `CLOUDFLARED_ENABLED=true`, etc.). `CLOUDFLARE_TUNNEL_TOKEN` must **not** have a value here.
 

@@ -176,7 +176,9 @@ def _desired_main_settings(env: dict[str, str]) -> dict[str, Any]:
         "globalSeriesLimit": {"limit": 5, "days": 7},
     }
     if cloudflared_on:
-        app_host = raw_host if not _is_placeholder(raw_host) else "overseerr.cooperstation.stream"
+        domain = (env.get("DOMAIN") or "example.com").strip()
+        fallback_host = f"overseerr.{domain}" if not _is_placeholder(domain) else "overseerr.example.com"
+        app_host = raw_host if not _is_placeholder(raw_host) else fallback_host
         desired["applicationUrl"] = f"https://{app_host}"
     elif not _is_placeholder(raw_host):
         desired["applicationUrl"] = f"https://{raw_host}"
@@ -246,7 +248,7 @@ def _reconcile_plex(
     *,
     dry_run: bool,
 ) -> bool:
-    expected_name = (env.get("PLEX_FRIENDLY_NAME") or "Cooper Station").strip()
+    expected_name = (env.get("PLEX_FRIENDLY_NAME") or "Media Station").strip()
     desired_conn = {"ip": "plex", "port": 32400, "useSsl": False}
     required_types: set[str] = set()
     if _is_enabled(env, "RADARR_ENABLED", True):

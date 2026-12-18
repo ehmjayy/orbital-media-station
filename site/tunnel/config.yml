@@ -1,8 +1,8 @@
 # ------------------------------------------------------------------------------
-# cloudflared ingress for Cooper Station - REFERENCE COPY.
+# cloudflared ingress template - REFERENCE COPY.
 #
 # Canonical source of truth: `cloudflare-edge.yml` (applied to the remotely
-# managed tunnel `cooper-station` via `make edge-apply` / `scripts/cloudflare-edge.py`).
+# managed tunnel via `make edge-apply` / `scripts/cloudflare-edge.py`).
 # `cloudflared` runs with `TUNNEL_TOKEN` (`tunnel --no-autoupdate run`) and uses
 # the tunnel's remotely managed Public Hostnames; it does not mount this file.
 # Keep this file in sync with `cloudflare-edge.yml` (checked by `make edge-plan`
@@ -16,47 +16,47 @@
 
 ingress:
   # --- Public landing page ---------------------------------------------------
-  - hostname: cooperstation.stream
+  - hostname: ${PUBLIC_SITE_HOST:-${DOMAIN}}
     service: http://site:8080
     originRequest:
-      httpHostHeader: cooperstation.stream
+      httpHostHeader: ${PUBLIC_SITE_HOST:-${DOMAIN}}
 
   # --- Overseerr (public; Overseerr handles its own Plex sign-in) ------------
-  - hostname: overseerr.cooperstation.stream
+  - hostname: ${PUBLIC_OVERSEERR_HOST:-overseerr.${DOMAIN}}
     service: http://overseerr:5055
 
   # --- Admin portal (Cloudflare Access gated) --------------------------------
-  - hostname: admin.cooperstation.stream
+  - hostname: ${PUBLIC_ADMIN_HOST:-admin.${DOMAIN}}
     service: http://site:8080
     originRequest:
-      httpHostHeader: admin.cooperstation.stream
+      httpHostHeader: ${PUBLIC_ADMIN_HOST:-admin.${DOMAIN}}
 
   # --- www -> 301 apex redirect (handled at origin by site/nginx.conf) -------
-  - hostname: www.cooperstation.stream
+  - hostname: ${PUBLIC_WWW_HOST:-www.${PUBLIC_SITE_HOST:-${DOMAIN}}}
     service: http://site:8080
     originRequest:
-      httpHostHeader: www.cooperstation.stream
+      httpHostHeader: ${PUBLIC_WWW_HOST:-www.${PUBLIC_SITE_HOST:-${DOMAIN}}}
 
   # --- Media stack & infrastructure UIs (Cloudflare Access gated) ------------
-  - hostname: radarr.cooperstation.stream
+  - hostname: radarr.${DOMAIN}
     service: http://radarr:7878
 
-  - hostname: sonarr.cooperstation.stream
+  - hostname: sonarr.${DOMAIN}
     service: http://sonarr:8989
 
-  - hostname: prowlarr.cooperstation.stream
+  - hostname: prowlarr.${DOMAIN}
     service: http://prowlarr:9696
 
-  - hostname: bazarr.cooperstation.stream
+  - hostname: bazarr.${DOMAIN}
     service: http://bazarr:6767
 
-  - hostname: qbittorrent.cooperstation.stream
+  - hostname: qbittorrent.${DOMAIN}
     service: http://vpn:8080
 
-  - hostname: npm.cooperstation.stream
+  - hostname: npm.${DOMAIN}
     service: http://npm:81
 
-  - hostname: maintainerr.cooperstation.stream
+  - hostname: maintainerr.${DOMAIN}
     service: http://maintainerr:6246
 
   # --- Everything else -------------------------------------------------------

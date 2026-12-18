@@ -10,7 +10,7 @@
 # Verify:  `make edge-verify` (`python scripts/cloudflare-edge.py --verify`)
 
 tunnel:
-  name: cooper-station
+  name: ${CLOUDFLARE_TUNNEL_NAME:-media-station}
   account_id_env: CLOUDFLARE_ACCOUNT_ID
   tunnel_id_env: CLOUDFLARE_TUNNEL_ID
   zone_id_env: CLOUDFLARE_ZONE_ID
@@ -24,77 +24,77 @@ access:
   session_duration: 24h
   auto_redirect_to_identity: true
   allow_email_env: CLOUDFLARE_ACCESS_ALLOW_EMAIL
-  policy_name: Cooper Station admins (Google)
+  policy_name: ${CLOUDFLARE_ACCESS_POLICY_NAME:-${PLEX_FRIENDLY_NAME:-Media Station} admins (Google)}
 
 # Evaluated top-to-bottom for tunnel ingress; catch-all 404 is appended last.
 # Never add a `plex.` route (Plex uses native remote access on TCP 32400 only).
 routes:
   # --- Public surface --------------------------------------------------------
-  - hostname: cooperstation.stream
+  - hostname: ${PUBLIC_SITE_HOST:-${DOMAIN}}
     service: http://site:8080
-    http_host_header: cooperstation.stream
+    http_host_header: ${PUBLIC_SITE_HOST:-${DOMAIN}}
     access: false
     requires: site
 
-  - hostname: overseerr.cooperstation.stream
+  - hostname: ${PUBLIC_OVERSEERR_HOST:-overseerr.${DOMAIN}}
     service: http://overseerr:5055
     access: false
     requires: overseerr
 
   # --- Cloudflare Access-gated admin surface ---------------------------------
-  - hostname: admin.cooperstation.stream
+  - hostname: ${PUBLIC_ADMIN_HOST:-admin.${DOMAIN}}
     service: http://site:8080
-    http_host_header: admin.cooperstation.stream
+    http_host_header: ${PUBLIC_ADMIN_HOST:-admin.${DOMAIN}}
     access: true
-    app_name: Cooper Station - mission control
+    app_name: ${PLEX_FRIENDLY_NAME:-Media Station} - mission control
     requires: site
 
   # --- www -> 301 apex redirect (handled at origin by site/nginx.conf) -------
-  - hostname: www.cooperstation.stream
+  - hostname: ${PUBLIC_WWW_HOST:-www.${PUBLIC_SITE_HOST:-${DOMAIN}}}
     service: http://site:8080
-    http_host_header: www.cooperstation.stream
+    http_host_header: ${PUBLIC_WWW_HOST:-www.${PUBLIC_SITE_HOST:-${DOMAIN}}}
     access: false
     requires: site
 
   # --- Media stack & infrastructure UIs (Cloudflare Access gated) ------------
-  - hostname: radarr.cooperstation.stream
+  - hostname: radarr.${DOMAIN}
     service: http://radarr:7878
     access: true
-    app_name: Cooper Station - radarr
+    app_name: ${PLEX_FRIENDLY_NAME:-Media Station} - radarr
     requires: radarr
 
-  - hostname: sonarr.cooperstation.stream
+  - hostname: sonarr.${DOMAIN}
     service: http://sonarr:8989
     access: true
-    app_name: Cooper Station - sonarr
+    app_name: ${PLEX_FRIENDLY_NAME:-Media Station} - sonarr
     requires: sonarr
 
-  - hostname: prowlarr.cooperstation.stream
+  - hostname: prowlarr.${DOMAIN}
     service: http://prowlarr:9696
     access: true
-    app_name: Cooper Station - prowlarr
+    app_name: ${PLEX_FRIENDLY_NAME:-Media Station} - prowlarr
     requires: prowlarr
 
-  - hostname: bazarr.cooperstation.stream
+  - hostname: bazarr.${DOMAIN}
     service: http://bazarr:6767
     access: true
-    app_name: Cooper Station - bazarr
+    app_name: ${PLEX_FRIENDLY_NAME:-Media Station} - bazarr
     requires: bazarr
 
-  - hostname: qbittorrent.cooperstation.stream
+  - hostname: qbittorrent.${DOMAIN}
     service: http://vpn:8080
     access: true
-    app_name: Cooper Station - qbittorrent
+    app_name: ${PLEX_FRIENDLY_NAME:-Media Station} - qbittorrent
     requires: qbittorrent
 
-  - hostname: npm.cooperstation.stream
+  - hostname: npm.${DOMAIN}
     service: http://npm:81
     access: true
-    app_name: Cooper Station - npm
+    app_name: ${PLEX_FRIENDLY_NAME:-Media Station} - npm
     requires: npm
 
-  - hostname: maintainerr.cooperstation.stream
+  - hostname: maintainerr.${DOMAIN}
     service: http://maintainerr:6246
     access: true
-    app_name: Cooper Station - maintainerr
+    app_name: ${PLEX_FRIENDLY_NAME:-Media Station} - maintainerr
     requires: maintainerr

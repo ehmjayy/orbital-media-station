@@ -1151,7 +1151,8 @@ def step_overseerr_apply(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) 
     if not api_key:
         raise BootstrapError("Overseerr settings.json is initialized but missing main.apiKey")
 
-    app_host = cfg.get("PUBLIC_OVERSEERR_HOST", "overseerr.cooperstation.stream").strip()
+    fallback_host = f"overseerr.{cfg.get('DOMAIN', 'example.com').strip()}"
+    app_host = cfg.get("PUBLIC_OVERSEERR_HOST", fallback_host).strip()
     desired = {
         "defaultPermissions": 288,
         "globalMovieLimit": {"limit": 10, "days": 7},
@@ -1865,7 +1866,7 @@ def cmd_drift(
     with contextlib.redirect_stdout(sink):
         cmd_doctor(repo_root, quiet_ok=True)
         enabled = _load_enabled_services_if_config(repo_root)
-        print("==> Cooper Station drift check" + (" (strict)" if strict else ""))
+        print("==> Media Station drift check" + (" (strict)" if strict else ""))
         print(f"    Steps: {', '.join(steps)}")
 
         for step in steps:
@@ -2157,7 +2158,7 @@ def cmd_apply(
     if skip_check and "env-check" in steps:
         steps.remove("env-check")
 
-    print("==> Cooper Station apply" + (" (DRY RUN)" if dry_run else ""))
+    print("==> Media Station apply" + (" (DRY RUN)" if dry_run else ""))
     print(f"    Steps: {', '.join(steps)}")
 
     for step in steps:

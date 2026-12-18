@@ -191,6 +191,40 @@ def _split_yaml_kv(text: str) -> tuple[str, str] | None:
     return None
 
 
+_ENV_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^{}]*))?\}")
+
+
+def expand_env_vars(value: Any, env: dict[str, str]) -> Any:
+    """Recursively expand `${VAR}` and `${VAR:-default}` placeholders in parsed YAML strings."""
+    if isinstance(value, dict):
+        return {k: expand_env_vars(v, env) for k, v in value.items()}
+    if isinstance(value, list):
+        return [expand_env_vars(item, env) for item in value]
+    if not isinstance(value, str) or "${" not in value:
+        return value
+
+    text = value
+    for _ in range(5):
+        if "${" not in text:
+            break
+
+        def _repl(match: re.Match[str]) -> str:
+            var_name = match.group(1)
+            default = match.group(2)
+            raw = env.get(var_name, "")
+            if raw and not _is_placeholder(raw):
+                return raw.strip()
+            if default is not None:
+                return default
+            return match.group(0)
+
+        updated = _ENV_VAR_RE.sub(_repl, text)
+        if updated == text:
+            break
+        text = updated
+    return text
+
+
 def parse_yaml(text: str) -> Any:
     """Parse the structured YAML subset used by `cloudflare-edge.yml` and `site/tunnel/config.yml`."""
     raw_lines = text.splitlines()
@@ -432,11 +466,18 @@ def normalize_ingress_rule(rule: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def check_reference_tunnel_config(manifest: dict[str, Any], ref_path: Path) -> list[str]:
+def check_reference_tunnel_config(
+    manifest: dict[str, Any],
+    ref_path: Path,
+    *,
+    env: dict[str, str] | None = None,
+) -> list[str]:
     """Check whether `site/tunnel/config.yml` matches `cloudflare-edge.yml` ingress rules."""
     if not ref_path.is_file():
         return [f"missing reference file {ref_path}"]
     ref = parse_yaml(ref_path.read_text(encoding="utf-8"))
+    if env is not None:
+        ref = expand_env_vars(ref, env)
     ref_ingress = ref.get("ingress") if isinstance(ref, dict) else None
     if not isinstance(ref_ingress, list):
         return [f"{ref_path} has no `ingress` list"]
@@ -851,7 +892,7 @@ def reconcile_edge(
     access_routes = [r for r in manifest["routes"] if r["access"]]
     managed_access_hosts = {str(r["hostname"]).strip().lower() for r in access_routes}
 
-    policy_name = str(access_cfg.get("policy_name") or "Cooper Station Admin Allow").strip()
+    policy_name = str(access_cfg.get("policy_name") or "Media Station Admin Allow").strip()
     reusable_supported = True
     reusable_policies: list[dict[str, Any]] = []
     if access_routes:
@@ -996,7 +1037,7 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 def _http_probe_raw(url: str, timeout_s: float = 15.0) -> tuple[int, dict[str, str]]:
     opener = urllib.request.build_opener(_NoRedirectHandler())
-    req = urllib.request.Request(url, method="GET", headers={"User-Agent": "cooper-station-edge-verify/1.0"})
+    req = urllib.request.Request(url, method="GET", headers={"User-Agent": "orbital-media-station-edge-verify/1.0"})
     try:
         with opener.open(req, timeout=timeout_s) as resp:
             hdrs = {k.lower(): v for k, v in resp.headers.items()}
@@ -1096,7 +1137,7 @@ def export_edge(
         "# Exported from live Cloudflare Tunnel & Access API (IDs/emails referenced via env vars).",
         "",
         "tunnel:",
-        f"  name: {tunnel_cfg.get('name') or 'cooper-station'}",
+        f"  name: {tunnel_cfg.get('name') or 'media-station'}",
         f"  account_id_env: {tunnel_cfg.get('account_id_env') or 'CLOUDFLARE_ACCOUNT_ID'}",
         f"  tunnel_id_env: {tunnel_cfg.get('tunnel_id_env') or 'CLOUDFLARE_TUNNEL_ID'}",
         f"  zone_id_env: {tunnel_cfg.get('zone_id_env') or 'CLOUDFLARE_ZONE_ID'}",
@@ -1110,7 +1151,7 @@ def export_edge(
         f"  session_duration: {access_cfg.get('session_duration') or '24h'}",
         f"  auto_redirect_to_identity: {'true' if bool(access_cfg.get('auto_redirect_to_identity', True)) else 'false'}",
         f"  allow_email_env: {access_cfg.get('allow_email_env') or 'CLOUDFLARE_ACCESS_ALLOW_EMAIL'}",
-        f"  policy_name: {access_cfg.get('policy_name') or 'Cooper Station admins (Google)'}",
+        f"  policy_name: {access_cfg.get('policy_name') or 'Media Station admins (Google)'}",
         "",
         "routes:",
     ]
@@ -1176,15 +1217,17 @@ def main(argv: Sequence[str] | None = None, repo_root: Path | None = None) -> in
     try:
         if not manifest_path.is_file():
             raise CloudflareEdgeError(f"Missing manifest: {manifest_path}")
-        raw_manifest = validate_manifest(parse_yaml(manifest_path.read_text(encoding="utf-8")))
         env = _resolve_env(root, env_file, config_file)
+        raw_manifest = validate_manifest(
+            expand_env_vars(parse_yaml(manifest_path.read_text(encoding="utf-8")), env)
+        )
 
         if not args.export and not args.discover_ids and not is_service_enabled(env, "cloudflared"):
             print("==> [skip] cloudflare-edge: CLOUDFLARED_ENABLED=false (LAN-only mode)")
             return EXIT_OK
 
         if not args.export:
-            ref_issues = check_reference_tunnel_config(raw_manifest, ref_path)
+            ref_issues = check_reference_tunnel_config(raw_manifest, ref_path, env=env)
             if ref_issues:
                 for issue in ref_issues:
                     print(f"ERROR: {issue}", file=sys.stderr)

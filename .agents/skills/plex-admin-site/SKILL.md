@@ -118,7 +118,7 @@ Ask which workflow applies before touching files:
 
 ## Workflow C — Editing & troubleshooting
 
-- **Edit existing UI:** Edit files in `${CONFIG_ROOT}/site/pages/`, then run
+- **Edit existing UI:** Edit files in your private instance repo's `site/` directory (e.g., `../cooper-station/site/`) and run `make instance-sync` (or edit `${CONFIG_ROOT}/site/pages/` directly), then run
   `docker compose --env-file .env.config --profile advanced restart site`
   (no image rebuild needed; `init.sh` re-copies `/custom` → `/srv/{public,admin}`
   and recalculates `style.css?v=<hash>` on every start) followed by

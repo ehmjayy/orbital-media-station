@@ -1,4 +1,4 @@
-.PHONY: doctor init-secrets bootstrap apply plan drift export buildarr-apply bazarr-apply maintainerr-apply maintainerr-check edge-plan edge-check edge-apply edge-verify tunnel-up tunnel-check site-build site-check skills-install up up-d down restart logs clean pull build check
+.PHONY: doctor init-secrets bootstrap apply plan drift export buildarr-apply bazarr-apply maintainerr-apply maintainerr-check edge-plan edge-check edge-apply edge-verify tunnel-up tunnel-check site-build site-check skills-install instance-sync up up-d down restart logs clean pull build check
 
 # Windows host without a POSIX shell: make + cmd.exe mangle `if ... then`,
 # `$(...)` and quoting, and a bare `sh`/`bash` resolves to nothing or to WSL
@@ -77,6 +77,10 @@ edge-verify:
 # Link repo-canonical skills (.agents/skills/*) into ~/.agents/skills/
 skills-install:
 	$(SKILLS_INSTALL_CMD)
+
+# Sync private instance repo (.env.config + site/) into gitignored stack runtime paths
+instance-sync:
+	$(PYTHON) scripts/sync-instance.py
 
 # Public edge: Cloudflare Tunnel (token lives ONLY in .env.secrets).
 #
