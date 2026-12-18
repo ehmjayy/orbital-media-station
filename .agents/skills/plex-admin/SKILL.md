@@ -1,0 +1,245 @@
+---
+name: plex-admin
+description: Administer the Cooper Station Plex stack (repo ultimate-plex-stack, Endurance host C:\plex-server\ultimate-plex-stack). Use for any task touching Plex, Radarr, Sonarr, Prowlarr, Bazarr, Overseerr, Maintainerr, qBittorrent, Gluetun/VPN (IVPN WireGuard), Buildarr, the Cloudflare Tunnel/Access edge, the landing/admin site, Docker Compose profiles, the Makefile, the docs/ source of truth, or the .env.config / .env.secrets files of this repo. Do NOT use for unrelated Docker projects, other Plex servers, or the inactive legacy folders in C:\plex-server (htpc-download-box, stardarr, New folder).
+---
+
+# Plex Media Server administration (Cooper Station) — parent skill
+
+This skill is the **entry point of a skills family and a router, not an
+encyclopedia**. **`docs/` is the single source of truth** — open the linked page
+in the repo root (`C:\plex-server\ultimate-plex-stack` on Endurance, or your
+local clone root) before acting, and keep it current after any behaviour change
+(see *Documentation loop* below). If this skill and `docs/` disagree, `docs/`
+wins (and fix the skill).
+
+*Link note:* Markdown links below are repo-relative from
+`.agents/skills/plex-admin/`. When loaded globally via `~/.agents/skills/plex-admin`,
+resolve `docs/` and `plans/` paths against your `ultimate-plex-stack` clone root.
+
+Entry point: [docs/README.md](../../../docs/README.md) (task-oriented index) ·
+[docs/Architecture.md](../../../docs/Architecture.md) ·
+[docs/Services.md](../../../docs/Services.md) (per-container reference) ·
+[docs/Command-Reference.md](../../../docs/Command-Reference.md) (make targets,
+scripts, copy-paste PowerShell) · [docs/Specs.md](../../../docs/Specs.md)
+(legacy index kept for links from `plans/`).
+
+For **brand-new host bring-up or migrating Cooper Station to a new host**, load
+sibling skill [`plex-admin-bootstrap`](../plex-admin-bootstrap/SKILL.md).
+
+## Server at a glance
+
+- **Host** `Endurance` — Windows 11 Pro, Docker Desktop (WSL2), repo
+  `C:\plex-server\ultimate-plex-stack`, remote `ehmjayy/ultimate-plex-stack`.
+- **Domain** `cooperstation.stream`. Public: apex landing page + `www` (301 at
+  origin) + `overseerr.`. Admin hosts (`admin.`, `radarr.`, `sonarr.`,
+  `prowlarr.`, `bazarr.`, `qbittorrent.`, `maintainerr.`, `npm.`) → Cloudflare
+  Tunnel → **Cloudflare Access (Google, single email, 24 h)**. Plex = native
+  remote access (TCP `32400`), never proxied through Cloudflare.
+- **Containers** on the external `proxy` network. Core (no profile, 10): `vpn`
+  (Gluetun → **IVPN WireGuard, Zurich pool**), `qbittorrent`
+  (`network_mode: "service:vpn"`, reach it at `vpn:8080`, **bound to `tun0`**
+  and configured by `90-bind-tun0.sh` + `91-configure-qbt.sh`), `plex`, `radarr`,
+  `sonarr`, `prowlarr`, `bazarr`, `overseerr`, `maintainerr`, `npm`. `advanced`
+  profile: `site`, `cloudflared` (daily use), `tdarr` (paused), `buildarr` +
+  `bazarr-config` (one-shot jobs). `make up-d` starts core only — never
+  `site`/`cloudflared`.
+- **Data** `MEDIA_ROOT` = `D:/media`, `DOWNLOAD_ROOT` = `D:/media/downloads`,
+  `CONFIG_ROOT` = `C:/plex-server/ultimate-plex-stack/config`. Library +
+  downloads live on `D:` (Gargantua, NTFS) so imports hardlink across one
+  `${MEDIA_ROOT}:/media` mountpoint.
+- Topology & data flow: [docs/Architecture.md](../../../docs/Architecture.md) ·
+  naming: [plans/NAMING.md](../../../plans/NAMING.md) ·
+  roadmap (history): [plans/setup/00-SETUP.md](../../../plans/setup/00-SETUP.md).
+
+## Administration areas (one subsection per sibling / future child skill)
+
+Each area lists its docs and first-line commands. Sibling/child skills live
+under `.agents/skills/<name>/SKILL.md`, inherit *Shared conventions* +
+*Documentation loop* from this file, and never duplicate golden rules or runbooks.
+
+### 0. Fresh-host setup & host migration — `plex-admin-bootstrap` (active)
+- Skill: [plex-admin-bootstrap](../plex-admin-bootstrap/SKILL.md).
+- Entrypoints: `make doctor` · `make init-secrets` · `make check` ·
+  `make bootstrap` · `make apply` (`make plan` dry-run) · `make edge-apply` ·
+  `make drift` (`make export`).
+
+### 1. Stack, containers & health — `plex-admin-stack`
+- Docs: [docs/Command-Reference.md](../../../docs/Command-Reference.md) ·
+  [docs/Configuration.md](../../../docs/Configuration.md) §Docker Compose
+  profiles · [docs/Health-Watch-List.md](../../../docs/Health-Watch-List.md) ·
+  [docs/Troubleshooting.md](../../../docs/Troubleshooting.md).
+- `make check` (env validation, no secrets printed) · `make apply` / `make plan`
+  (idempotent convergence) · `make drift` (`0` sync, `2` drift, `1` error) ·
+  `make up-d` / `make down` (core only) · `make logs` or `docker logs <container>`.
+- Restart **one** service only — Command Reference §Restart / recreate one
+  service. Never `docker compose down` the whole stack, never `make clean`.
+
+### 2. Networking, remote access & Cloudflare — `plex-admin-networking`
+- Docs: [docs/Networking.md](../../../docs/Networking.md) (public surface,
+  tunnel, Access, VPN + kill switch) · [docs/Configuration.md](../../../docs/Configuration.md)
+  §VPN (Gluetun) / §Switching provider · [docs/Maintenance.md](../../../docs/Maintenance.md)
+  §Secret rotation · [docs/Services.md](../../../docs/Services.md) (`cloudflared`, `vpn`, `npm`).
+- Edge IaC: [`cloudflare-edge.yml`](../../../cloudflare-edge.yml) +
+  [`scripts/cloudflare-edge.py`](../../../scripts/cloudflare-edge.py) →
+  `make edge-plan` · `make edge-check` · `make edge-apply` · `make edge-verify`.
+  `make tunnel-up` is the only way to (re)start `cloudflared` (recreates +
+  verifies); `make tunnel-check` is read-only.
+- Tunnel routes (`cooper-station`): `cloudflare-edge.yml` → `make edge-apply` is
+  the source of truth; `site/tunnel/config.yml` stays in sync as reference. The
+  **three** `site` routes (apex, `www`, `admin.`) need `httpHostHeader` —
+  otherwise `site` answers `444`. `www` → 301 → apex; public paths other than
+  `/` and `/assets/*` (plus `/api/status`) are 404.
+- Access-gated admin hosts must answer unauthenticated requests with **302 to
+  the Access login**; a `200` without login is a misconfiguration — run
+  `make edge-verify` / fix immediately. NPM is LAN-only.
+- VPN: **IVPN WireGuard, Zurich** (`VPN_PROVIDER=ivpn`, `VPN_PROTOCOL=wireguard`,
+  `VPN_SERVER_CITIES=Zurich`, `WIREGUARD_*` keys in `.env.secrets`). Only
+  `qbittorrent` routes through `vpn`; it **must stay bound to `tun0`** (custom
+  init hooks [`90-bind-tun0.sh`](../../../scripts/qbittorrent-init/90-bind-tun0.sh)
+  and [`91-configure-qbt.sh`](../../../scripts/qbittorrent-init/91-configure-qbt.sh)).
+  Kill switch working = qBittorrent WebUI reachable, `tun0` down causes `EPERM`;
+  fix the VPN, never bypass it. Never attach qBittorrent to `proxy` or add `ports:`.
+- Never add a `plex.` route or proxy Plex through Cloudflare; never expose
+  admin hostnames, LAN IPs, or keys on the public landing page.
+
+### 3. Media stack: Arrs, Bazarr, Overseerr, Maintainerr, Buildarr — `plex-admin-media-stack`
+- Docs: [docs/Services.md](../../../docs/Services.md) ·
+  [docs/Configuration.md](../../../docs/Configuration.md) §Source of truth by
+  service / §Automation-as-code ·
+  [docs/Troubleshooting.md](../../../docs/Troubleshooting.md) §Known API quirks ·
+  [docs/Health-Watch-List.md](../../../docs/Health-Watch-List.md).
+- Change config at its source of truth (or run `make apply`):
+  - Prowlarr/Radarr/Sonarr: [`buildarr.yml`](../../../buildarr.yml) → `make buildarr-apply`
+  - Bazarr: [`scripts/bazarr-apply.py`](../../../scripts/bazarr-apply.py) → `make bazarr-apply` / `.\scripts\bazarr-apply.cmd` (+ restart `bazarr`)
+  - Overseerr: [`scripts/overseerr-apply.py`](../../../scripts/overseerr-apply.py) (`.\scripts\overseerr-user-policy.ps1` wrapper)
+  - Plex core prefs/libraries: [`scripts/plex-apply.py`](../../../scripts/plex-apply.py)
+  - Maintainerr: [`maintainerr.yml`](../../../maintainerr.yml) + [`scripts/maintainerr-apply.py`](../../../scripts/maintainerr-apply.py) → `make maintainerr-apply` / `make maintainerr-check`
+- Quirks not to re-learn: Bazarr form-field API needs repeated list fields
+  (`embeddedsubtitles` + `opensubtitlescom`); Overseerr `PATCH` returns 405 (use
+  `POST`, omit `apiKey`); `.LocalAdminToken` returns 401 on claimed Plex
+  `/:/prefs` (`plex-apply.py` uses `PLEX_ADMIN_TOKEN` / `PlexOnlineToken`).
+
+### 4. Storage & retention — `plex-admin-storage`
+- Docs: [docs/Storage.md](../../../docs/Storage.md) ·
+  [docs/Storage-Management.md](../../../docs/Storage-Management.md) ·
+  [docs/Maintenance.md](../../../docs/Maintenance.md) ·
+  [docs/Health-Watch-List.md](../../../docs/Health-Watch-List.md) §Monthly.
+- Watch disk: > 15 % free on C:; `docker system df`; `downloads/`,
+  `config/plex/` growth. Never `docker system prune -a --volumes` (kills the
+  `transcode` volume and the `proxy` network). Disk spans `C:` (config, Docker,
+  transcode) and `D:` (library + downloads); Tdarr not started; retention is
+  managed via [`maintainerr.yml`](../../../maintainerr.yml) + Radarr/Sonarr
+  14-day Recycle Bin (`/media/.trash`) + `unmonitor_deleted_*`.
+
+### 5. Users & access — `plex-admin-users`
+- Docs: [docs/User-Management.md](../../../docs/User-Management.md) ·
+  [docs/Networking.md](../../../docs/Networking.md) §Cloudflare Access ·
+  [docs/Services.md](../../../docs/Services.md) (overseerr, plex).
+- Plex is the identity source; Overseerr auto-provisions on first Plex sign-in.
+  Defaults: permissions `288` (request + auto-approve), 10 movies / 5 seasons
+  per 7 days. Removal is manual: unshare in Plex, then delete the Overseerr user.
+
+### 6. Landing / admin site — `plex-admin-site`
+- Docs: [docs/Networking.md](../../../docs/Networking.md) §Landing page and
+  admin page (`site/`) · [docs/Services.md](../../../docs/Services.md) (site).
+- `site/index.html` public, `site/admin.html` behind Access, `site/nginx.conf`
+  routes by `Host`; edit `site/` → `make site-build` → `make site-check`.
+  Public page rule: no LAN IPs, ports, keys or admin hostnames; links only to
+  Plex + Overseerr; `/api/status` public, `/api/health` admin-only.
+- **Station Log announcements:** `config/site/station-log.json` (gitignored,
+  mounted at `/data` in `site`), editable on `admin.cooperstation.stream` or
+  directly on disk without rebuilding `site`.
+
+### 7. Maintenance, backups & secret rotation — `plex-admin-maintenance`
+- Docs: [docs/Maintenance.md](../../../docs/Maintenance.md) ·
+  [docs/Decision-Log.md](../../../docs/Decision-Log.md) ·
+  [docs/Future.md](../../../docs/Future.md).
+- Updates are manual and explicit; back up `config/` before major updates or
+  host moves; rotate secrets via the hidden-input scripts in `scripts/`.
+
+## Things to watch for and check
+
+Full schedule and open watch items:
+[docs/Health-Watch-List.md](../../../docs/Health-Watch-List.md). Top checks:
+
+1. `make check` and `make drift` pass (`0` = in sync, no secrets printed).
+2. `docker ps`: 10 core + `site` + `cloudflared` Up; `vpn`, `maintainerr`, and
+   `site` healthy.
+3. Tunnel & edge: `make tunnel-check`, `make edge-check`, `make edge-verify`
+   (apex `200`, `www` `301`, 8 admin hosts `302 → Access`, `overseerr.` `307`).
+4. VPN egress: `docker exec vpn wget -qO- https://ipinfo.io/ip` → IVPN exit IP
+   (CH), `vpn` `healthy`, `qbittorrent` bound to `tun0`.
+5. Disk: > 15 % free on C:; `docker system df`; `downloads/`, `config/plex/`
+   growth.
+
+## Documentation loop (mandatory — docs/ stays the source of truth)
+
+**Before changing anything:** open the docs page(s) for the area (map above);
+if the doc and the live stack disagree, fix the doc in the same change.
+
+**After changing behaviour, the docs update ships in the same commit or an
+adjacent commit of the same push.** Trigger = config in git (`buildarr.yml`,
+`maintainerr.yml`, `cloudflare-edge.yml`, `docker-compose.yml`, `.env.config`
+keys, `Makefile`, `scripts/`, `site/`) · a decision, incident or lesson · a
+watch item resolved:
+
+| Doc | Update when… |
+|---|---|
+| [Architecture.md](../../../docs/Architecture.md) | containers/profiles/edge/flow/VPN or anything "not here" changes |
+| [Services.md](../../../docs/Services.md) | a container's image, ports, volumes, env, config source or login changes |
+| [Configuration.md](../../../docs/Configuration.md) | env keys, source-of-truth wiring, automation scripts, VPN settings change |
+| [Networking.md](../../../docs/Networking.md) | routes, DNS, Access, tunnel, VPN, kill switch, NPM change |
+| [Storage.md](../../../docs/Storage.md) | paths, mounts, backups, NAS migration change |
+| [Maintenance.md](../../../docs/Maintenance.md) | backup/update/restart/rotation/small-job procedures change |
+| [Troubleshooting.md](../../../docs/Troubleshooting.md) | a new symptom/quirk is found or fixed |
+| [Decision-Log.md](../../../docs/Decision-Log.md) | a decision, incident or lesson — **dated entry: what, why, commit** |
+| [Health-Watch-List.md](../../../docs/Health-Watch-List.md) | a check changes, a watch item opens or is resolved |
+| [User-Management.md](../../../docs/User-Management.md) | policy, onboarding, overrides or removal change |
+| [Command-Reference.md](../../../docs/Command-Reference.md) | a make target, script or diagnostic changes |
+| [README.md](../../../docs/README.md) | a doc is added, renamed or deleted (index stays accurate) |
+
+Also update *this skill's* pointer map when a doc or sibling skill is added,
+renamed, or deleted. **Scratch/state is not docs:** `STATUS.md`, `plans/setup/*`
+and `config/*` are history, roadmap or transient state.
+
+## Skills family / future split
+
+This skill is the **parent/umbrella** (`plex-admin`). Active sibling:
+[`plex-admin-bootstrap`](../plex-admin-bootstrap/SKILL.md). Future area splits
+(`plex-admin-stack`, `plex-admin-networking`, `plex-admin-media-stack`,
+`plex-admin-storage`, `plex-admin-users`, `plex-admin-site`,
+`plex-admin-maintenance`) live beside it under `.agents/skills/<name>/SKILL.md`,
+inherit *Shared conventions* + *Documentation loop* from this file, and never
+duplicate golden rules or runbooks.
+
+## Shared conventions (golden rules — inherited by all sibling skills)
+
+- **Never commit or print secrets.** Key names only; presence checks only
+  (`make check`, key-prefix checks). `.env.config` is tracked and keyless;
+  `.env.secrets` is gitignored; `.env` is a stub. Always pass
+  `--env-file .env.config` (plus `.env.secrets` for tunnel/tooling).
+- **Single maintainer: commit and push directly to `main`**
+  (`ehmjayy/ultimate-plex-stack`). Fetch/rebase on `origin/main` first.
+- **Never proxy Plex**; admin hosts stay behind Cloudflare Access; tunnel token
+  lives in `.env.secrets` only; `make tunnel-up` is the only way to (re)start
+  `cloudflared`.
+- **Public baseline before and after** any tunnel/network/site change (`make edge-verify`).
+- **Never `docker compose down` / `make down` the whole stack or `make clean`**
+  for a one-service change — recreate only that service.
+- **Don't touch other threads' work or inactive legacy folders**
+  (`C:\plex-server\{htpc-download-box,stardarr,New folder}`).
+- **Docs are the source of truth:** see *Documentation loop*; runnable commands
+  support PowerShell + `make` / Python cross-platform; public-page rule: no
+  LAN IPs/ports/admin hostnames on `site/index.html`.
+- **Ask before anything destructive:** volume/DB deletes, legacy dirs, user
+  data, media reorganisation, storage cleanup, `prune`.
+
+## Layout & visibility
+
+`.agents/skills/<name>/SKILL.md` is the **single repo-canonical source of
+truth** (scanned natively by Antigravity, OpenCode, Codex, and Copilot CLI). On
+Endurance and fresh hosts, run `make skills-install` (or
+`scripts/install-skills.cmd` / `scripts/install-skills.sh`) to link
+`~/.agents/skills/<name>` via directory junction (`mklink /J` on Windows) or
+symlink (`ln -s` on Linux/macOS) so sessions outside the repo root load the
+same skills with zero copy drift.

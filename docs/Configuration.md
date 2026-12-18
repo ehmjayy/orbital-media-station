@@ -150,6 +150,7 @@ Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default appl
 | `make tunnel-up` | passes both env files, recreates `cloudflared`, then verifies container token length ≥ 100 and a fresh `Registered tunnel connection`; exits non-zero otherwise |
 | `make site-build` | build `site` image + `up -d --no-deps --force-recreate site` |
 | `make site-check` | starts `site`, curls it from the `proxy` network: public `/` 200, admin host `Cache-Control: no-store`, `/admin.html` 404 on the public host |
+| `make skills-install` | links repo-canonical `.agents/skills/*` into `~/.agents/skills/` via Windows junctions / POSIX symlinks |
 | `make buildarr-apply` | one-shot Buildarr run (`advanced`) |
 | `make bazarr-apply` | one-shot Bazarr applier container (`advanced`) |
 | `make up-d` / `make up` | core services (no `advanced` profile) detached / attached |

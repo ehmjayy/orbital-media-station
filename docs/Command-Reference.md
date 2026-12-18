@@ -24,6 +24,7 @@ Everything runnable on Endurance from `C:\plex-server\ultimate-plex-stack` (Powe
 | `make tunnel-up` | `bash scripts/tunnel-up.sh` → compose `up -d --no-deps cloudflared` (both env files, `advanced`) → `bash scripts/verify-tunnel-env.sh` | the **only** supported way to start/restart the tunnel; exits non-zero with `ERROR:` if not connected |
 | `make site-build` | compose `build site` + `up -d --no-deps --force-recreate site` (`--env-file .env.config`, `advanced`) | after editing `site/` |
 | `make site-check` | starts `site`; curls on `proxy`: public `/` 200, admin `no-store`, `scripts/site-check.sh` asserts `/admin.html` & `/api/health` 404 on the public host, `/api/status` 200 public, `/api/health` 200 admin | no Cloudflare needed |
+| `make skills-install` | `scripts/install-skills.ps1` (Windows) / `sh scripts/install-skills.sh` (Linux/macOS) | links `.agents/skills/*` into `~/.agents/skills/` via directory junctions / symlinks (`-DryRun`, `-Force`, `-Verify`, `-Uninstall` supported directly) |
 | `make buildarr-apply` | compose `run --rm buildarr` | one-shot using baked pinned image (`cooper-station-buildarr:latest`); applies `buildarr.yml` + Radarr/Sonarr `PlexServer` Connect sync |
 | `make bazarr-apply` | compose `run --rm bazarr-config` | container path (`bazarr-config.sh` → `scripts/bazarr-apply.py`, no `curl` needed) |
 | `make up-d` | compose `up -d` (core only) | does not start `site`/`cloudflared`/`tdarr` |
@@ -93,6 +94,7 @@ docker logs --since 24h cloudflared
 | `scripts/set-cloudflare-api-token.cmd` / `.ps1` | `.\scripts\set-cloudflare-api-token.cmd` | hidden prompt → stores `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCESS_ALLOW_EMAIL` in `.env.secrets` atomically; refuses `.env.config` |
 | `scripts/overseerr-plex-users.ps1` | `.\scripts\overseerr-plex-users.ps1 -PlexUrl http://localhost:32400` (dry run) / `-Apply` | reference only: reports Overseerr users no longer shared on Plex; `-Apply` disables them; needs `PLEX_ADMIN_TOKEN` |
 | `scripts/set-plex-admin-token.ps1` | `.\scripts\set-plex-admin-token.ps1` | hidden prompt → `PLEX_ADMIN_TOKEN` in `.env.secrets` (used by `plex-apply.py`, `overseerr-apply.py` fallback, `site/log_api.py`, and `overseerr-plex-users.ps1`) |
+| `scripts/install-skills.cmd` / `.ps1` / `.sh` | `make skills-install` (or `.\scripts\install-skills.cmd [-DryRun] [-Force] [-Verify]`) | links repo-canonical `.agents/skills/*` into `~/.agents/skills/` via Windows junctions or POSIX symlinks (copy fallback with `-Copy`); `-Verify` validates frontmatter & links |
 
 ## Health and diagnostics (PowerShell)
 

@@ -113,6 +113,14 @@ Concise record of the choices that shape the stack today. Git history has the bl
   3. Added `PlexServer` notifications (`plex:32400`, `updateLibrary=true`) to both Radarr (maps `/media/movies` → `/movies`) and Sonarr (maps `/media/tv` → `/tv`), tested live.
   4. Normalized `buildarr-entrypoint.sh` checkout to LF and added `allowedHosts=""` when `None` in the `HostConfigResource` patch so `make buildarr-apply` completes cleanly against Prowlarr v3.
 
+## 2026-12-18 — Repo-bundled agent skills & `plex-admin-bootstrap` (Phase 6)
+
+- **What:**
+  1. Moved `plex-admin` from `.opencode/skills/plex-admin/` to the cross-framework repo path [`.agents/skills/plex-admin/SKILL.md`](../.agents/skills/plex-admin/SKILL.md), removed `.opencode/skills/` and the 3 duplicated `agent-skill-manager` scripts inside `plex-admin/scripts/`, converted `docs/` and `plans/` links to repo-relative paths, and updated `plex-admin` to cover P1–P5.5 (`bootstrap.py`, `maintainerr.yml`, `cloudflare-edge.yml`, `make drift`).
+  2. Added [`.agents/skills/plex-admin-bootstrap/SKILL.md`](../.agents/skills/plex-admin-bootstrap/SKILL.md) with Fresh Ground-Up vs. Host Migration triage, the P1–P5 `make` convergence pipeline, restored `config/` vs `.env.secrets` key-mismatch and old-host cutover guards, and `site/` handoff coordination for P7.
+  3. Added `scripts/install-skills.{ps1,cmd,sh}` and `make skills-install` (`Makefile` dispatches directly to PowerShell on `Windows_NT` and `sh` on Linux/macOS) to link `.agents/skills/*` into `~/.agents/skills/` via directory junctions / symlinks with `-DryRun`, `-Force`, `-Verify`, and `-Uninstall`.
+- **Why:** Eliminate copy drift between the repo and `~/.agents/skills/plex-admin/`, support Antigravity + OpenCode + Codex + Copilot CLI natively at `.agents/skills/`, keep skills accessible from outside-repo T3 Code scratch sessions via `~/.agents/skills/` junctions, and provide repeatable agent-guided setup/migration for fresh hosts.
+
 ## 2026-12-17 — Post-bootstrap drift detection & export (Phase 5.5)
 
 - **What:**

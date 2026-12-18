@@ -1,4 +1,4 @@
-.PHONY: doctor init-secrets bootstrap apply plan drift export buildarr-apply bazarr-apply maintainerr-apply maintainerr-check edge-plan edge-check edge-apply edge-verify tunnel-up tunnel-check site-build site-check up up-d down restart logs clean pull build check
+.PHONY: doctor init-secrets bootstrap apply plan drift export buildarr-apply bazarr-apply maintainerr-apply maintainerr-check edge-plan edge-check edge-apply edge-verify tunnel-up tunnel-check site-build site-check skills-install up up-d down restart logs clean pull build check
 
 # Windows host without a POSIX shell: make + cmd.exe mangle `if ... then`,
 # `$(...)` and quoting, and a bare `sh`/`bash` resolves to nothing or to WSL
@@ -8,8 +8,10 @@
 ifneq ($(and $(OS),$(filter Windows_NT,$(OS))),)
 override SHELL := cmd.exe
 PYTHON ?= python
+SKILLS_INSTALL_CMD := powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-skills.ps1
 else
 PYTHON ?= python3
+SKILLS_INSTALL_CMD := sh scripts/install-skills.sh
 endif
 
 # Verify required host CLIs, Docker daemon, and env files
@@ -71,6 +73,10 @@ edge-apply:
 # Verify public HTTP baseline across all declared Cloudflare Edge hostnames
 edge-verify:
 	$(PYTHON) scripts/cloudflare-edge.py --verify
+
+# Link repo-canonical skills (.agents/skills/*) into ~/.agents/skills/
+skills-install:
+	$(SKILLS_INSTALL_CMD)
 
 # Public edge: Cloudflare Tunnel (token lives ONLY in .env.secrets).
 #
