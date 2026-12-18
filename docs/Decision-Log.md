@@ -113,6 +113,14 @@ Concise record of the choices that shape the stack today. Git history has the bl
   3. Added `PlexServer` notifications (`plex:32400`, `updateLibrary=true`) to both Radarr (maps `/media/movies` → `/movies`) and Sonarr (maps `/media/tv` → `/tv`), tested live.
   4. Normalized `buildarr-entrypoint.sh` checkout to LF and added `allowedHosts=""` when `None` in the `HostConfigResource` patch so `make buildarr-apply` completes cleanly against Prowlarr v3.
 
+## 2026-12-17 — Post-bootstrap drift detection & export (Phase 5.5)
+
+- **What:**
+  1. Added `make drift` (`python scripts/bootstrap.py drift`, plus `scripts/drift.cmd` / `scripts/drift.ps1`) with standardized exit codes (`0` = in sync, `2` = drift detected, `1` = error), `--only`/`--skip` step filtering, `--strict`, and `--json` summary across `env-check`, `tunnel-check` (clean-env compose check + live `cloudflared`), `secrets-parity` (XML/YAML `<ApiKey>`/`apikey`, live Arr/Bazarr API keys, Servarr `/login` forms auth, qBittorrent login, Overseerr `main.apiKey`, Plex tokens), `buildarr`, `bazarr`, `qbittorrent`, `overseerr`, `plex`, `maintainerr`, and `edge`.
+  2. Closed remaining read-only check gaps: added `--dry-run --check` (with root `base_url` normalization) to `scripts/bazarr-apply.py`, added `check_qbit_drift` (`tun0` bind, download/temp paths, ratio `0`, port `8694`, `movies`/`tv` categories), added `BUILDARR_DRY_RUN=1` HTTP mutation interception + masked-secret `GET`-diff filtering in `buildarr-entrypoint.sh`, and added unmanaged UI-added resource audits (`delete_unmanaged: false` items across Prowlarr/Radarr/Sonarr excluding factory-default profiles, qBittorrent categories, Plex libraries, Maintainerr rules, and Cloudflare DNS/Access).
+  3. Added reverse-sync `make export` (`python scripts/bootstrap.py export <target>` / `drift --export`) wrapping `buildarr <app> dump-config` (scrubbing secrets back to `${VAR}`), Maintainerr `/api/rules/yaml/encode`, and `cloudflare-edge.py --export`, plus unit tests (`scripts/test_p55_drift.py`) and an opt-in scheduled drift-check recipe in `docs/Health-Watch-List.md`.
+- **Why:** Unify post-bootstrap configuration and secret parity verification under one non-destructive CLI command without breaking UI experimentation (`delete_unmanaged: false` resources warn with `0` by default and fail with `2` only under `--strict`), keep `site/admin.html` CLI-coupled unless an automated schedule is opted into (avoiding stale-status UI lies), and provide secret-safe YAML exports for the three manifest-backed layers (`buildarr.yml`, `maintainerr.yml`, `cloudflare-edge.yml`).
+
 ## 2026-12-17 — Cloudflare Tunnel, DNS & Access IaC (Phase 6 / P5)
 
 - **What:**

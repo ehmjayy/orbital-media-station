@@ -908,6 +908,150 @@ def _verify_connections(client: MaintainerrClient, *, token_env: str) -> None:
     print(f"    [ok]   Maintainerr setup verified ({len(rules)} rule group(s) configured)")
 
 
+ACTION_NAMES_BY_CODE: dict[int, str] = {code: name for name, code in SERVARR_ACTIONS.items()}
+
+
+def _yaml_quote(val: str) -> str:
+    escaped = val.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
+def _find_unmanaged_rule_groups(
+    client: MaintainerrClient,
+    rule_groups_cfg: list[dict[str, Any]],
+) -> list[str]:
+    managed_names = {str(entry.get("name") or "") for entry in rule_groups_cfg}
+    existing_groups = client.get("/api/rules") or []
+    unmanaged: list[str] = []
+    for g in existing_groups:
+        gname = str(g.get("name") or "")
+        if gname and gname not in managed_names:
+            unmanaged.append(gname)
+    return unmanaged
+
+
+def export_maintainerr(
+    *,
+    url: str,
+    client_factory: type[MaintainerrClient] = MaintainerrClient,
+) -> str:
+    """Export live Maintainerr settings, integrations, and rules as maintainerr.yml (secrets redacted)."""
+    if _probe_status(url) is None:
+        raise MaintainerrApplyError(f"Maintainerr is not reachable at {url}")
+    client = client_factory(url)
+
+    settings = client.get("/api/settings") or {}
+    radarr_list = client.get("/api/settings/radarr") or []
+    sonarr_list = client.get("/api/settings/sonarr") or []
+    seerr = client.get("/api/settings/seerr") or {}
+    libraries = client.get("/api/media-server/libraries") or []
+    groups = client.get("/api/rules") or []
+
+    lib_by_id = {str(lib.get("key") or ""): lib for lib in libraries if isinstance(lib, dict)}
+    radarr_by_id = {int(r["id"]): str(r.get("serverName") or "") for r in radarr_list if isinstance(r, dict) and r.get("id") is not None}
+    sonarr_by_id = {int(s["id"]): str(s.get("serverName") or "") for s in sonarr_list if isinstance(s, dict) and s.get("id") is not None}
+
+    lines: list[str] = [
+        "---",
+        "# Exported from live Maintainerr (secret values replaced with env key references).",
+        "",
+        "settings:",
+        f"  applicationTitle: {settings.get('applicationTitle') or 'Maintainerr'}",
+        f"  applicationUrl: {settings.get('applicationUrl') or 'localhost'}",
+        f"  telemetryEnabled: {'true' if bool(settings.get('telemetryEnabled', False)) else 'false'}",
+        f"  collection_handler_job_cron: {_yaml_quote(str(settings.get('collection_handler_job_cron') or '0 0-23/12 * * *'))}",
+        f"  rules_handler_job_cron: {_yaml_quote(str(settings.get('rules_handler_job_cron') or '0 0-23/8 * * *'))}",
+        "",
+        "plex:",
+        f"  name: {settings.get('plex_name') or 'Cooper Station'}",
+        f"  hostname: {settings.get('plex_hostname') or 'plex'}",
+        f"  port: {int(settings.get('plex_port') or 32400)}",
+        f"  ssl: {'true' if bool(settings.get('plex_ssl')) else 'false'}",
+        f"  manual_mode: {'true' if bool(settings.get('plex_manual_mode')) else 'false'}",
+        "  token_env: PLEX_ADMIN_TOKEN",
+        "",
+        "radarr:",
+    ]
+    for idx, r in enumerate(radarr_list):
+        lines.extend([
+            f"  - serverName: {r.get('serverName') or f'Radarr{idx + 1}'}",
+            f"    url: {r.get('url') or 'http://radarr:7878'}",
+            "    api_key_env: RADARR_API_KEY",
+            f"    tagExclusions: {'true' if bool(r.get('tagExclusions')) else 'false'}",
+            f"    exclusionTag: {r.get('exclusionTag') or 'maintainerr-keep'}",
+            f"    untagOnUnexclude: {'true' if bool(r.get('untagOnUnexclude')) else 'false'}",
+        ])
+    lines.extend(["", "sonarr:"])
+    for idx, s in enumerate(sonarr_list):
+        lines.extend([
+            f"  - serverName: {s.get('serverName') or f'Sonarr{idx + 1}'}",
+            f"    url: {s.get('url') or 'http://sonarr:8989'}",
+            "    api_key_env: SONARR_API_KEY",
+            f"    tagExclusions: {'true' if bool(s.get('tagExclusions')) else 'false'}",
+            f"    exclusionTag: {s.get('exclusionTag') or 'maintainerr-keep'}",
+            f"    untagOnUnexclude: {'true' if bool(s.get('untagOnUnexclude')) else 'false'}",
+        ])
+    lines.extend([
+        "",
+        "overseerr:",
+        f"  url: {seerr.get('url') or 'http://overseerr:5055'}",
+        "",
+        "rule_groups:",
+    ])
+
+    for g in groups:
+        col = g.get("collection") or {}
+        lib = lib_by_id.get(str(g.get("libraryId") or "")) or {}
+        lib_type = str(lib.get("type") or ("movie" if str(g.get("dataType")) == "1" else "show"))
+        lib_name = str(lib.get("title") or ("Movies" if lib_type == "movie" else "TV"))
+        arr_code = int(col.get("arrAction", g.get("arrAction", 4)))
+        arr_action = ACTION_NAMES_BY_CODE.get(arr_code, str(arr_code))
+        data_type = str(g.get("dataType") or ("movie" if lib_type == "movie" else "season"))
+
+        lines.extend([
+            f"  - name: {g.get('name')}",
+            f"    description: {g.get('description') or ''}",
+            f"    library_type: {lib_type}",
+            f"    library_name: {lib_name}",
+            f"    dataType: {data_type}",
+            f"    isActive: {'true' if bool(g.get('isActive', True)) else 'false'}",
+            f"    useRules: {'true' if bool(g.get('useRules', True)) else 'false'}",
+            f"    arrAction: {arr_action}",
+        ])
+        rid = col.get("radarrSettingsId", g.get("radarrSettingsId"))
+        sid = col.get("sonarrSettingsId", g.get("sonarrSettingsId"))
+        if rid is not None and int(rid) in radarr_by_id:
+            lines.append(f"    radarr_server: {radarr_by_id[int(rid)]}")
+        if sid is not None and int(sid) in sonarr_by_id:
+            lines.append(f"    sonarr_server: {sonarr_by_id[int(sid)]}")
+        lines.extend([
+            f"    listExclusions: {'true' if bool(col.get('listExclusions', g.get('listExclusions', False))) else 'false'}",
+            f"    cleanupLeftoverFolders: {'true' if bool(col.get('cleanupLeftoverFolders', g.get('cleanupLeftoverFolders', False))) else 'false'}",
+            f"    forceSeerr: {'true' if bool(col.get('forceSeerr', g.get('forceSeerr', False))) else 'false'}",
+            f"    tagInArr: {'true' if bool(col.get('tagInArr', g.get('tagInArr', False))) else 'false'}",
+            f"    keepInMaintainerrOnly: {'true' if bool(col.get('keepInMaintainerrOnly', g.get('keepInMaintainerrOnly', False))) else 'false'}",
+            "    collection:",
+            f"      visibleOnHome: {'true' if bool(col.get('visibleOnHome', False)) else 'false'}",
+            f"      visibleOnRecommended: {'true' if bool(col.get('visibleOnRecommended', False)) else 'false'}",
+            f"      deleteAfterDays: {col.get('deleteAfterDays') if col.get('deleteAfterDays') is not None else 'null'}",
+            f"      manualCollection: {'true' if bool(col.get('manualCollection', False)) else 'false'}",
+            f"      keepLogsForMonths: {int(col.get('keepLogsForMonths') or 6)}",
+        ])
+        extracted = _extract_existing_rules(g)
+        enc_resp = client.post(
+            "/api/rules/yaml/encode",
+            {"rules": json.dumps(extracted), "mediaType": data_type},
+        )
+        _assert_ok_status(enc_resp, f"POST /api/rules/yaml/encode ({g.get('name')})")
+        yaml_body = str((enc_resp or {}).get("result") or "").rstrip("\n")
+        lines.append("    rules_yaml: |")
+        for yline in yaml_body.splitlines():
+            lines.append(f"      {yline}")
+        lines.append("")
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def apply_maintainerr(
     *,
     repo_root: Path,
@@ -917,6 +1061,7 @@ def apply_maintainerr(
     settings_file: Path,
     dry_run: bool = False,
     check: bool = False,
+    strict: bool = False,
     client_factory: type[MaintainerrClient] = MaintainerrClient,
 ) -> int:
     if not config_yml.is_file():
@@ -929,7 +1074,7 @@ def apply_maintainerr(
     print(f"==> Maintainerr config applier -> {url} ({'dry-run' if dry_run else 'apply'})")
     status = _probe_status(url)
     if status is None:
-        if dry_run:
+        if dry_run and not check:
             print("    [plan] Maintainerr not reachable; would reconcile settings, Plex, Radarr, Sonarr, Overseerr, and rule groups")
             return 0
         raise MaintainerrApplyError(f"Maintainerr is not reachable at {url}")
@@ -949,17 +1094,24 @@ def apply_maintainerr(
     changed |= sonarr_changed
 
     changed |= _reconcile_overseerr(client, cfg, settings_file, env, dry_run=dry_run)
+    rule_groups_cfg = list(cfg.get("rule_groups") or [])
     changed |= _reconcile_rule_groups(
         client,
-        list(cfg.get("rule_groups") or []),
+        rule_groups_cfg,
         radarr_ids=radarr_ids,
         sonarr_ids=sonarr_ids,
         dry_run=dry_run,
     )
 
+    unmanaged = _find_unmanaged_rule_groups(client, rule_groups_cfg)
+    for gname in unmanaged:
+        print(f"    [warn] Unmanaged Maintainerr rule_group (not in maintainerr.yml): `{gname}`")
+
     if dry_run:
         print("    Dry-run complete (no changes written).")
-        return 2 if (check and changed) else 0
+        if check and (changed or (strict and unmanaged)):
+            return 2
+        return 0
 
     token_env = str((cfg.get("plex") or {}).get("token_env") or "PLEX_ADMIN_TOKEN")
     _verify_connections(client, token_env=token_env)
@@ -983,7 +1135,9 @@ def build_parser() -> argparse.ArgumentParser:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true", help="Apply changes (default)")
     mode.add_argument("--dry-run", action="store_true", help="Show planned diffs only without writing")
+    mode.add_argument("--export", action="store_true", help="Export live Maintainerr settings and rules as YAML (secrets redacted)")
     parser.add_argument("--check", action="store_true", help="With --dry-run, exit 2 if drift is detected")
+    parser.add_argument("--strict", action="store_true", help="With --dry-run --check, treat unmanaged UI rule groups as drift (exit 2)")
     return parser
 
 
@@ -1001,6 +1155,9 @@ def main(argv: list[str] | None = None) -> int:
         settings_file = _resolve_host_path(cfg_root, repo_root) / "overseerr" / "settings.json"
 
     try:
+        if args.export:
+            sys.stdout.write(export_maintainerr(url=args.url))
+            return 0
         return apply_maintainerr(
             repo_root=repo_root,
             env=env,
@@ -1009,6 +1166,7 @@ def main(argv: list[str] | None = None) -> int:
             settings_file=settings_file,
             dry_run=bool(args.dry_run),
             check=bool(args.check),
+            strict=bool(args.strict),
         )
     except MaintainerrApplyError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

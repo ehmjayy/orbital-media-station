@@ -81,12 +81,121 @@ def _api_post_form(url: str, api_key: str, fields: list[tuple[str, str]]) -> Non
         raise RuntimeError(f"Bazarr rejected settings (HTTP {exc.code})") from None
 
 
+def _as_bool(val: object) -> bool:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, str):
+        return val.strip().lower() in ("1", "true", "yes", "on")
+    return bool(val)
+
+
+def _is_flat_str_list(val: object) -> bool:
+    return isinstance(val, list) and all(isinstance(item, str) for item in val)
+
+
+def diff_bazarr(
+    settings: dict,
+    profiles: list,
+    *,
+    env: dict[str, str],
+    profile: str,
+    radarr_key: str,
+    sonarr_key: str,
+    has_oscom: bool,
+    os_user: str,
+    os_pass: str,
+    has_auth: bool,
+    auth_user: str,
+) -> list[str]:
+    """Compare live Bazarr settings/profiles against desired state without printing secrets."""
+    diffs: list[str] = []
+    general = settings.get("general") or {}
+    radarr = settings.get("radarr") or {}
+    sonarr = settings.get("sonarr") or {}
+    oscom = settings.get("opensubtitlescom") or {}
+    auth = settings.get("auth") or {}
+
+    provider_list = ["embeddedsubtitles"]
+    if has_oscom:
+        provider_list.append("opensubtitlescom")
+
+    desired_general: dict[str, object] = {
+        "use_radarr": True,
+        "use_sonarr": True,
+        "movie_default_enabled": True,
+        "serie_default_enabled": True,
+        "movie_default_profile": profile,
+        "serie_default_profile": profile,
+        "use_embedded_subs": True,
+    }
+    for k, exp in desired_general.items():
+        cur = general.get(k)
+        cur_cmp = _as_bool(cur) if isinstance(exp, bool) else cur
+        if cur_cmp != exp:
+            diffs.append(f"general.{k}: {cur!r} -> {exp!r}")
+
+    for field, exp_list in (
+        ("enabled_integrations", ["radarr", "sonarr"]),
+        ("enabled_providers", provider_list),
+    ):
+        cur_list = general.get(field)
+        if not _is_flat_str_list(cur_list):
+            diffs.append(f"general.{field}: nested/invalid {cur_list!r} -> {exp_list!r}")
+        elif cur_list != exp_list:
+            diffs.append(f"general.{field}: {cur_list!r} -> {exp_list!r}")
+
+    for svc_name, cur_sec, desired_sec, exp_key in (
+        ("radarr", radarr, {"use_radarr": True, "ip": "radarr", "port": 7878, "base_url": "/"}, radarr_key),
+        ("sonarr", sonarr, {"use_sonarr": True, "ip": "sonarr", "port": 8989, "base_url": "/"}, sonarr_key),
+    ):
+        for k, exp in desired_sec.items():
+            cur = cur_sec.get(k)
+            if isinstance(exp, bool):
+                cur_cmp: object = _as_bool(cur)
+            elif isinstance(exp, int):
+                try:
+                    cur_cmp = int(cur) if cur is not None else None
+                except (TypeError, ValueError):
+                    cur_cmp = cur
+            elif k == "base_url":
+                cur_cmp = str(cur or "").strip("/")
+                exp = str(exp).strip("/")
+            else:
+                cur_cmp = cur
+            if cur_cmp != exp:
+                diffs.append(f"{svc_name}.{k}: {cur!r} -> {exp!r}")
+        if (cur_sec.get("apikey") or "") != exp_key:
+            diffs.append(f"{svc_name}.apikey: <differs from .env.secrets>")
+
+    if has_oscom:
+        if (oscom.get("username") or "") != os_user:
+            diffs.append(f"opensubtitlescom.username: {oscom.get('username')!r} -> {os_user!r}")
+        if (oscom.get("password") or "") != os_pass:
+            diffs.append("opensubtitlescom.password: <differs from .env.secrets>")
+
+    if has_auth:
+        if (auth.get("type") or "") != "form":
+            diffs.append(f"auth.type: {auth.get('type')!r} -> 'form'")
+        if (auth.get("username") or "") != auth_user:
+            diffs.append(f"auth.username: {auth.get('username')!r} -> {auth_user!r}")
+        if not auth.get("password"):
+            diffs.append("auth.password: <unset> -> <set>")
+
+    exists = any(isinstance(p, dict) and p.get("name") == profile for p in (profiles or []))
+    if not exists:
+        diffs.append(f"languages.profile[{profile}]: <missing> -> create")
+
+    return diffs
+
+
 def apply_bazarr(
     *,
     env: dict[str, str],
     bazarr_url: str,
     profile: str,
     langs: str,
+    dry_run: bool = False,
+    check: bool = False,
 ) -> int:
     bazarr_key = env.get("BAZARR_API_KEY", "").strip()
     radarr_key = env.get("RADARR_API_KEY", "").strip()
@@ -112,6 +221,42 @@ def apply_bazarr(
     print("    Sonarr API key:    present")
     print(f"    OpenSubtitles.com: {'present' if has_oscom else 'missing (provider left unchanged)'}")
     print(f"    Bazarr UI auth:    {'present' if has_auth else 'missing (auth left unchanged)'}")
+
+    if dry_run:
+        try:
+            settings = _api_get(f"{api}/system/settings", bazarr_key)
+            profiles = _api_get(f"{api}/system/languages/profiles", bazarr_key) or []
+        except (urllib.error.URLError, urllib.error.HTTPError, RuntimeError, OSError) as exc:
+            if check:
+                print(f"ERROR: Bazarr unreachable or rejected API key: {exc}", file=sys.stderr)
+                return 1
+            print(f"    [plan] Bazarr not reachable ({exc}); would push links, auth, providers, and profile `{profile}`")
+            return 0
+
+        if not isinstance(settings, dict):
+            print("ERROR: Unexpected Bazarr /api/system/settings response", file=sys.stderr)
+            return 1
+
+        diffs = diff_bazarr(
+            settings,
+            profiles if isinstance(profiles, list) else [],
+            env=env,
+            profile=profile,
+            radarr_key=radarr_key,
+            sonarr_key=sonarr_key,
+            has_oscom=has_oscom,
+            os_user=os_user,
+            os_pass=os_pass,
+            has_auth=has_auth,
+            auth_user=auth_user,
+        )
+        if not diffs:
+            print("    [ok]   Bazarr settings and profile already match")
+            return 0
+        for d in diffs:
+            print(f"    diff {d}")
+        print(f"    Dry-run complete ({len(diffs)} drift item(s), no changes written).")
+        return 2 if check else 0
 
     provider_list = ["embeddedsubtitles"]
     if has_oscom:
@@ -254,6 +399,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bazarr-url", default=None, help="Bazarr base URL")
     parser.add_argument("--profile", default=None, help="Default language profile name")
     parser.add_argument("--langs", default=None, help="Comma-separated ISO 639-1 language codes")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--apply", action="store_true", help="Apply changes (default)")
+    mode.add_argument("--dry-run", "--plan", action="store_true", dest="dry_run", help="Show planned diffs only without writing")
+    parser.add_argument("--check", action="store_true", help="With --dry-run, exit 2 if drift is detected")
     args = parser.parse_args(argv)
 
     repo_root = Path(__file__).resolve().parent.parent
@@ -261,7 +410,14 @@ def main(argv: list[str] | None = None) -> int:
     bazarr_url = args.bazarr_url or env.get("BAZARR_URL") or "http://localhost:6767"
     profile = args.profile or env.get("BAZARR_SUBTITLE_PROFILE") or "English"
     langs = args.langs or env.get("BAZARR_SUBTITLE_LANGS") or "en"
-    return apply_bazarr(env=env, bazarr_url=bazarr_url, profile=profile, langs=langs)
+    return apply_bazarr(
+        env=env,
+        bazarr_url=bazarr_url,
+        profile=profile,
+        langs=langs,
+        dry_run=bool(args.dry_run),
+        check=bool(args.check),
+    )
 
 
 if __name__ == "__main__":

@@ -1015,6 +1015,76 @@ def verify_public_baseline(
     return failures
 
 
+def export_edge(
+    manifest: dict[str, Any],
+    ids: dict[str, str],
+    client: CloudflareClient,
+) -> str:
+    """Export live Cloudflare Tunnel ingress, DNS, and Access apps as cloudflare-edge.yml (zero secrets)."""
+    account_id = ids["account_id"]
+    tunnel_id = ids["tunnel_id"]
+    tunnel_cfg = manifest["tunnel"]
+    access_cfg = manifest["access"]
+
+    cfg_resp = client.get(f"/accounts/{account_id}/cfd_tunnel/{tunnel_id}/configurations")
+    live_ingress = list((cfg_resp.get("config") or {}).get("ingress") or [])
+    live_apps = client.get_paginated(f"/accounts/{account_id}/access/apps")
+    apps_by_domain: dict[str, dict[str, Any]] = {}
+    for app in live_apps:
+        dom = str(app.get("domain") or "").strip().lower()
+        if dom:
+            apps_by_domain[dom] = app
+        for extra_dom in app.get("self_hosted_domains") or []:
+            ed = str(extra_dom).strip().lower()
+            if ed:
+                apps_by_domain.setdefault(ed, app)
+
+    lines: list[str] = [
+        "---",
+        "# Exported from live Cloudflare Tunnel & Access API (IDs/emails referenced via env vars).",
+        "",
+        "tunnel:",
+        f"  name: {tunnel_cfg.get('name') or 'cooper-station'}",
+        f"  account_id_env: {tunnel_cfg.get('account_id_env') or 'CLOUDFLARE_ACCOUNT_ID'}",
+        f"  tunnel_id_env: {tunnel_cfg.get('tunnel_id_env') or 'CLOUDFLARE_TUNNEL_ID'}",
+        f"  zone_id_env: {tunnel_cfg.get('zone_id_env') or 'CLOUDFLARE_ZONE_ID'}",
+        f"  cname_target_suffix: {tunnel_cfg.get('cname_target_suffix') or 'cfargotunnel.com'}",
+        f"  catch_all_service: {tunnel_cfg.get('catch_all_service') or 'http_status:404'}",
+        "",
+        "access:",
+        f"  team_domain_env: {access_cfg.get('team_domain_env') or 'CLOUDFLARE_ACCESS_TEAM_DOMAIN'}",
+        f"  idp_name: {access_cfg.get('idp_name') or 'Google'}",
+        f"  idp_type: {access_cfg.get('idp_type') or 'google'}",
+        f"  session_duration: {access_cfg.get('session_duration') or '24h'}",
+        f"  auto_redirect_to_identity: {'true' if bool(access_cfg.get('auto_redirect_to_identity', True)) else 'false'}",
+        f"  allow_email_env: {access_cfg.get('allow_email_env') or 'CLOUDFLARE_ACCESS_ALLOW_EMAIL'}",
+        f"  policy_name: {access_cfg.get('policy_name') or 'Cooper Station admins (Google)'}",
+        "",
+        "routes:",
+    ]
+
+    for rule in live_ingress:
+        host = str(rule.get("hostname") or "").strip().lower()
+        if not host:
+            continue
+        service = str(rule.get("service") or "").strip()
+        orig_req = rule.get("originRequest") or {}
+        http_host = str(orig_req.get("httpHostHeader") or "").strip()
+        app = apps_by_domain.get(host)
+        is_access = app is not None
+
+        lines.append(f"  - hostname: {host}")
+        lines.append(f"    service: {service}")
+        if http_host:
+            lines.append(f"    http_host_header: {http_host}")
+        lines.append(f"    access: {'true' if is_access else 'false'}")
+        if app is not None and app.get("name"):
+            lines.append(f"    app_name: {app['name']}")
+        lines.append("")
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="cloudflare-edge.py",
@@ -1030,8 +1100,10 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--apply", action="store_true", help="Apply planned changes to Cloudflare.")
     mode.add_argument("--verify", action="store_true", help="Verify public HTTP edge baseline only.")
     mode.add_argument("--discover-ids", action="store_true", help="Print non-secret Cloudflare IDs resolved from API/token.")
+    mode.add_argument("--export", action="store_true", help="Export live Cloudflare Tunnel & Access state as cloudflare-edge.yml (zero secrets).")
 
     parser.add_argument("--check", action="store_true", help="With --plan, exit 2 if drift is detected.")
+    parser.add_argument("--strict", action="store_true", help="With --plan --check, treat unmanaged DNS/Access entries as drift (exit 2).")
     parser.add_argument("--write-config", action="store_true", help="With --discover-ids, write resolved IDs into .env.config.")
     return parser
 
@@ -1055,11 +1127,12 @@ def main(argv: Sequence[str] | None = None, repo_root: Path | None = None) -> in
         manifest = validate_manifest(parse_yaml(manifest_path.read_text(encoding="utf-8")))
         env = _resolve_env(root, env_file, config_file)
 
-        ref_issues = check_reference_tunnel_config(manifest, ref_path)
-        if ref_issues:
-            for issue in ref_issues:
-                print(f"ERROR: {issue}", file=sys.stderr)
-            return EXIT_ERROR
+        if not args.export:
+            ref_issues = check_reference_tunnel_config(manifest, ref_path)
+            if ref_issues:
+                for issue in ref_issues:
+                    print(f"ERROR: {issue}", file=sys.stderr)
+                return EXIT_ERROR
 
         if args.verify:
             team_key = manifest["access"]["team_domain_env"]
@@ -1083,6 +1156,10 @@ def main(argv: Sequence[str] | None = None, repo_root: Path | None = None) -> in
             )
         client = CloudflareClient(api_token)
         ids = resolve_ids(manifest, env, client=client)
+
+        if args.export:
+            sys.stdout.write(export_edge(manifest, ids, client))
+            return EXIT_OK
 
         if args.discover_ids:
             tunnel_cfg = manifest["tunnel"]
@@ -1113,6 +1190,7 @@ def main(argv: Sequence[str] | None = None, repo_root: Path | None = None) -> in
         print(f"==> Cloudflare Edge {'apply' if is_apply else 'plan'} ({len(manifest['routes'])} routes)")
         result = reconcile_edge(manifest, ids, allow_email, client, apply=is_apply)
         changes = result["changes"]
+        warnings = result["warnings"]
 
         if is_apply and changes:
             print("==> Re-checking Cloudflare Edge convergence")
@@ -1124,8 +1202,11 @@ def main(argv: Sequence[str] | None = None, repo_root: Path | None = None) -> in
             print("==> Cloudflare Edge applied and verified converged")
         elif is_apply:
             print("==> Cloudflare Edge already converged (no changes)")
-        elif changes:
-            print(f"==> Plan found {len(changes)} change(s)")
+        elif changes or (args.strict and warnings):
+            if changes:
+                print(f"==> Plan found {len(changes)} change(s)")
+            if args.strict and warnings:
+                print(f"==> Strict mode: {len(warnings)} unmanaged resource warning(s) treated as drift")
             if args.check:
                 return EXIT_DRIFT
         else:

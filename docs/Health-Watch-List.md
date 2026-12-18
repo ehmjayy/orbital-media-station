@@ -27,7 +27,7 @@ Prioritized for a single maintainer. The **weekly** list is ~5 minutes on the ho
 
 - [ ] **Updates** — [Maintenance § Updates](Maintenance.md#updates): pull images, recreate group by group, run the smoke checks. Record versions (`docker ps --format "{{.Names}} {{.Image}} {{.Status}}"`).
 - [ ] **Config backup** — run the `robocopy` from [Maintenance § Backups](Maintenance.md#backups) to `D:\backup\plex-config\<date>`; confirm the Arr built-in zips in `config/{radarr,sonarr,prowlarr}/Backups/scheduled` are recent and `config/bazarr/backup` has a weekly one. Check that `.env.secrets` has an offline copy in the password manager.
-- [ ] **Configuration drift** — `make plan` (or `make buildarr-apply`, `.\scripts\bazarr-apply.cmd`, `python scripts/overseerr-apply.py --dry-run --check`, `python scripts/plex-apply.py --dry-run --check`, and `make maintainerr-check`) must report no changes. A change here means someone edited a service in its UI; either move the change into code or let the applier win.
+- [ ] **Configuration drift** — run `make drift` (or `.\scripts\drift.cmd`; add `--strict` before host migrations to fail on unmanaged UI-added indexers, rules, categories, libraries, or Cloudflare entries). Exit `0` = in sync, `2` = drift detected, `1` = error. To promote UI changes back into Git, run `make export` (or `python scripts/bootstrap.py export <buildarr|prowlarr|radarr|sonarr|maintainerr|edge>`) and merge the redacted snippet into the tracked manifest; otherwise run `make apply` to let Git win.
 - [ ] **Secret age / expiry watch** — inventory in `.env.secrets` (names only): `Select-String -Path .env.secrets -Pattern '^\s*[A-Z_]+=' | % { ($_.Line -split '=')[0] }`. Things that can go stale: the IVPN WireGuard keys (regenerate in the IVPN account area — an old key just stops connecting), legacy NordVPN service credentials if ever switched back, OpenSubtitles.com free-tier credentials and the 5-downloads/day quota, Prowlarr/Arr API keys after anyone regenerates them in a UI, the Cloudflare Tunnel token after a dashboard "Refresh token", `PLEX_CLAIM` (only matters if re-claiming). No automatic expiry for any of them — know when you last changed each.
 - [ ] **VPN region / exit country** — `docker exec vpn wget -qO- https://ipinfo.io/country` → `CH` (IVPN Zurich pool). Rotate provider or re-check if it flaps (`docker logs vpn` shows reconnects).
 - [ ] **Subtitle pipeline** — Bazarr → providers showing throttled/unauthorized? OpenSubtitles.com free tier throttles after 5 downloads/day — expected. Confirm Bazarr → Radarr/Sonarr badges are `LIVE` and the language profile exists.
@@ -42,6 +42,24 @@ Prioritized for a single maintainer. The **weekly** list is ~5 minutes on the ho
 | Automatic backup of Bazarr | weekly, `config/bazarr/backup` | no new zip in 8 days |
 | Arr scheduled backups | daily | no new zip in `Backups/scheduled` in 2 days → check System → Backups in that app |
 | Plex online key | Plex refreshes `PlexOnlineToken` | *Account* errors in Plex → sign out/in |
+
+### Optional scheduled drift check (opt-in)
+
+Not registered automatically by `make apply`. To run a weekly read-only drift check on Windows Task Scheduler (logging JSON output under `C:\plex-server\ultimate-plex-stack\config\site\drift-last.json`, gitignored, no secrets):
+
+```powershell
+$action = New-ScheduledTaskAction -Execute 'python.exe' `
+  -Argument 'scripts\bootstrap.py drift --json' `
+  -WorkingDirectory 'C:\plex-server\ultimate-plex-stack'
+$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 04:00
+Register-ScheduledTask -TaskName 'CooperStation-DriftCheck' -Action $action -Trigger $trigger
+```
+
+On Linux/macOS (`crontab -e`, Sunday 04:00):
+
+```cron
+0 4 * * 0 cd /path/to/ultimate-plex-stack && python3 scripts/bootstrap.py drift --json > /tmp/cooper-drift.json 2>&1
+```
 
 ## Watch items (open on 2026-12-16)
 

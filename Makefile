@@ -1,4 +1,4 @@
-.PHONY: doctor init-secrets bootstrap apply plan buildarr-apply bazarr-apply maintainerr-apply maintainerr-check edge-plan edge-check edge-apply edge-verify tunnel-up tunnel-check site-build site-check up up-d down restart logs clean pull build check
+.PHONY: doctor init-secrets bootstrap apply plan drift export buildarr-apply bazarr-apply maintainerr-apply maintainerr-check edge-plan edge-check edge-apply edge-verify tunnel-up tunnel-check site-build site-check up up-d down restart logs clean pull build check
 
 # Windows host without a POSIX shell: make + cmd.exe mangle `if ... then`,
 # `$(...)` and quoting, and a bare `sh`/`bash` resolves to nothing or to WSL
@@ -31,6 +31,14 @@ apply:
 # Dry-run preview of `make apply` without mutating state
 plan:
 	$(PYTHON) scripts/bootstrap.py apply --dry-run
+
+# Non-destructive drift detection across env, secrets, appliers, and edge (0=sync, 2=drift, 1=err)
+drift:
+	$(PYTHON) scripts/bootstrap.py drift
+
+# Export live Buildarr, Maintainerr, and Cloudflare Edge config with secrets redacted
+export:
+	$(PYTHON) scripts/bootstrap.py export
 
 # Apply buildarr configuration
 buildarr-apply:

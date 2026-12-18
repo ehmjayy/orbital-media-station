@@ -7,6 +7,8 @@ Provides one idempotent CLI (`python scripts/bootstrap.py ...`) backing:
   - `make bootstrap`    : prereqs (network, dirs, seed keys) + `up -d` + wait healthy
   - `make apply`        : full orchestrated convergence across all appliers
   - `make plan`         : dry-run (`apply --dry-run`) showing planned actions
+  - `make drift`        : non-destructive drift detection (0=in sync, 2=drift, 1=error)
+  - `make export`       : export live config snippets with secrets redacted/templated
 
 Security invariants:
   * Never prints secret values from `.env.secrets` or service config files.
@@ -17,6 +19,9 @@ Security invariants:
 from __future__ import annotations
 
 import argparse
+import contextlib
+import http.cookiejar
+import io
 import json
 import os
 import platform
@@ -27,10 +32,12 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Any, Iterable, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -172,6 +179,23 @@ APPLY_STEPS = (
     "edge-apply",
     "tunnel-up",
 )
+
+DRIFT_STEPS = (
+    "env-check",
+    "tunnel-check",
+    "secrets-parity",
+    "buildarr",
+    "bazarr",
+    "qbittorrent",
+    "overseerr",
+    "plex",
+    "maintainerr",
+    "edge",
+)
+
+EXIT_OK = 0
+EXIT_ERROR = 1
+EXIT_DRIFT = 2
 
 PLACEHOLDER_RE = re.compile(r"^your_[A-Za-z0-9_./-]+$")
 
@@ -550,13 +574,13 @@ def validate_env_python(repo_root: Path = REPO_ROOT) -> None:
         raise BootstrapError(f"docker compose config interpolation failed: {(proc.stderr or proc.stdout).strip()}")
 
 
-def step_env_check(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
+def step_env_check(repo_root: Path = REPO_ROOT, *, dry_run: bool = False, capture: bool = False) -> None:
     """Run env validation (read-only even in dry-run)."""
     prefix = "[plan/check]" if dry_run else "==>"
     print(f"{prefix} Validating environment files and compose interpolation")
     bash_exe = find_bash_with_docker()
     if bash_exe and (repo_root / "scripts" / "env-check.sh").is_file():
-        run_cmd([bash_exe, "scripts/env-check.sh"], cwd=repo_root)
+        run_cmd([bash_exe, "scripts/env-check.sh"], cwd=repo_root, capture=capture)
     else:
         validate_env_python(repo_root)
         print("    Environment checks completed successfully")
@@ -1116,15 +1140,662 @@ def _verify_tunnel_python(container: str = "cloudflared", wait_s: int = 20) -> N
         time.sleep(2)
 
 
-def _selected_steps(only: Sequence[str], skip: Sequence[str]) -> list[str]:
-    valid = set(APPLY_STEPS)
+def _selected_steps(
+    only: Sequence[str],
+    skip: Sequence[str],
+    valid_steps: Sequence[str] = APPLY_STEPS,
+) -> list[str]:
+    valid = set(valid_steps)
     only_list = [s.strip() for item in only for s in item.split(",") if s.strip()]
     skip_set = {s.strip() for item in skip for s in item.split(",") if s.strip()}
     unknown = (set(only_list) | skip_set) - valid
     if unknown:
-        raise BootstrapError(f"Unknown step(s): {', '.join(sorted(unknown))}. Valid: {', '.join(APPLY_STEPS)}")
-    base = [s for s in APPLY_STEPS if s in only_list] if only_list else list(APPLY_STEPS)
+        raise BootstrapError(f"Unknown step(s): {', '.join(sorted(unknown))}. Valid: {', '.join(valid_steps)}")
+    base = [s for s in valid_steps if s in only_list] if only_list else list(valid_steps)
     return [s for s in base if s not in skip_set]
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _http_json_get(url: str, *, headers: dict[str, str] | None = None, timeout_s: float = 10.0) -> tuple[int, Any]:
+    req = urllib.request.Request(url, headers={"Accept": "application/json", **(headers or {})}, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            return int(resp.status), (json.loads(raw) if raw else None)
+    except urllib.error.HTTPError as exc:
+        return int(exc.code), None
+
+
+def _probe_servarr_login(base_url: str, username: str, password: str, timeout_s: float = 10.0) -> tuple[bool, str]:
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    body = urllib.parse.urlencode({"username": username, "password": password}).encode("utf-8")
+    req = urllib.request.Request(
+        f"{base_url.rstrip('/')}/login",
+        data=body,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    try:
+        with opener.open(req, timeout=timeout_s) as resp:
+            code = int(resp.status)
+            loc = resp.headers.get("Location", "")
+    except urllib.error.HTTPError as exc:
+        code = int(exc.code)
+        loc = exc.headers.get("Location", "") if exc.headers else ""
+    if code in (301, 302, 303, 307) and "loginfailed" not in loc.lower():
+        return True, "login ok"
+    return False, f"forms login rejected (HTTP {code}, location={loc or '-'})"
+
+
+def _qbit_opener(username: str, password: str, base_url: str = "http://localhost:8080", timeout_s: float = 10.0) -> tuple[bool, urllib.request.OpenerDirector | None, str]:
+    cj = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+    body = urllib.parse.urlencode({"username": username, "password": password}).encode("utf-8")
+    req = urllib.request.Request(
+        f"{base_url.rstrip('/')}/api/v2/auth/login",
+        data=body,
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Referer": base_url.rstrip("/"),
+            "Origin": base_url.rstrip("/"),
+        },
+        method="POST",
+    )
+    try:
+        with opener.open(req, timeout=timeout_s) as resp:
+            text = resp.read().decode("utf-8", errors="replace").strip()
+            if resp.status in (200, 204) and text in ("", "Ok."):
+                return True, opener, "login ok"
+            return False, None, f"unexpected login response (HTTP {resp.status})"
+    except urllib.error.HTTPError as exc:
+        return False, None, f"login rejected (HTTP {exc.code})"
+
+
+def _parse_buildarr_managed_names(yaml_text: str) -> dict[str, dict[str, set[str]]]:
+    """Extract managed resource names from `buildarr.yml` without third-party PyYAML."""
+    managed: dict[str, dict[str, set[str]]] = {
+        "prowlarr": {"indexers": set(), "sync_profiles": set(), "applications": set()},
+        "radarr": {"root_folders": set(), "quality_profiles": set(), "download_clients": set()},
+        "sonarr": {"root_folders": set(), "quality_profiles": set(), "download_clients": set()},
+    }
+    stack: list[tuple[int, str]] = []
+    for raw_line in yaml_text.splitlines():
+        no_comment = re.sub(r"\s+#.*$", "", raw_line)
+        if not no_comment.strip() or no_comment.strip() == "---":
+            continue
+        indent = len(no_comment) - len(no_comment.lstrip(" "))
+        stripped = no_comment.strip()
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+
+        path = [name for _, name in stack]
+        if stripped.startswith("- "):
+            val = stripped[2:].strip().strip('"').strip("'")
+            if path == ["radarr", "settings", "media_management", "root_folders", "definitions"]:
+                managed["radarr"]["root_folders"].add(val.rstrip("/") or "/")
+            elif path == ["sonarr", "settings", "media_management", "root_folders"]:
+                managed["sonarr"]["root_folders"].add(val.rstrip("/") or "/")
+            continue
+
+        if ":" not in stripped:
+            continue
+        key = stripped.split(":", 1)[0].strip().strip('"').strip("'")
+        if path == ["prowlarr", "settings", "indexers", "indexers", "definitions"]:
+            managed["prowlarr"]["indexers"].add(key)
+        elif path == ["prowlarr", "settings", "apps", "sync_profiles", "definitions"]:
+            managed["prowlarr"]["sync_profiles"].add(key)
+        elif path == ["prowlarr", "settings", "apps", "applications", "definitions"]:
+            managed["prowlarr"]["applications"].add(key)
+        elif path == ["radarr", "settings", "profiles", "quality_profiles", "definitions"]:
+            managed["radarr"]["quality_profiles"].add(key)
+        elif path == ["radarr", "settings", "download_clients", "definitions"]:
+            managed["radarr"]["download_clients"].add(key)
+        elif path == ["sonarr", "settings", "profiles", "quality_profiles", "definitions"]:
+            managed["sonarr"]["quality_profiles"].add(key)
+        elif path == ["sonarr", "settings", "download_clients", "definitions"]:
+            managed["sonarr"]["download_clients"].add(key)
+        stack.append((indent, key))
+    return managed
+
+
+def check_secrets_parity(repo_root: Path = REPO_ROOT) -> tuple[int, list[str]]:
+    """Verify on-disk config files and live auth match `.env.secrets` in memory (never prints secrets)."""
+    cfg = parse_env_file(repo_root / ".env.config")
+    sec = parse_env_file(repo_root / ".env.secrets")
+    config_root = resolve_host_path(cfg["CONFIG_ROOT"], repo_root)
+    drifts: list[str] = []
+
+    # 1. On-disk Servarr config.xml & Bazarr config.yaml API keys
+    for svc, secret_var in SERVARR_SERVICES.items():
+        desired = sec.get(secret_var, "").strip()
+        if is_placeholder(desired):
+            drifts.append(f"{svc}: {secret_var} missing/placeholder in .env.secrets")
+            continue
+        xml_path = config_root / svc / "config.xml"
+        if not xml_path.is_file():
+            drifts.append(f"{svc}: missing {xml_path}")
+            continue
+        try:
+            root = ET.parse(xml_path).getroot()
+        except ET.ParseError as exc:
+            raise BootstrapError(f"Failed to parse {xml_path}: {exc}") from exc
+        existing = (root.findtext("ApiKey") or "").strip()
+        if existing != desired:
+            drifts.append(f"{svc}: {xml_path.name} <ApiKey> differs from {secret_var}")
+        else:
+            print(f"    [ok]   {svc}/config.xml ApiKey matches {secret_var}")
+
+    bazarr_desired = sec.get("BAZARR_API_KEY", "").strip()
+    bazarr_yaml = config_root / "bazarr" / "config" / "config.yaml"
+    if is_placeholder(bazarr_desired):
+        drifts.append("bazarr: BAZARR_API_KEY missing/placeholder in .env.secrets")
+    elif not bazarr_yaml.is_file():
+        drifts.append(f"bazarr: missing {bazarr_yaml}")
+    else:
+        existing_bz = (_extract_yaml_auth_apikey(bazarr_yaml.read_text(encoding="utf-8-sig")) or "").strip()
+        if existing_bz != bazarr_desired:
+            drifts.append("bazarr: config.yaml auth.apikey differs from BAZARR_API_KEY")
+        else:
+            print("    [ok]   bazarr/config/config.yaml auth.apikey matches BAZARR_API_KEY")
+
+    # 2. Live API key acceptance + forms login parity
+    arr_specs = (
+        ("prowlarr", "http://localhost:9696", "/api/v1/system/status", "PROWLARR_API_KEY", "PROWLARR_AUTH_USERNAME", "PROWLARR_AUTH_PASSWORD"),
+        ("radarr", "http://localhost:7878", "/api/v3/system/status", "RADARR_API_KEY", "RADARR_AUTH_USERNAME", "RADARR_AUTH_PASSWORD"),
+        ("sonarr", "http://localhost:8989", "/api/v3/system/status", "SONARR_API_KEY", "SONARR_AUTH_USERNAME", "SONARR_AUTH_PASSWORD"),
+    )
+    for svc, base_url, status_path, key_var, user_var, pass_var in arr_specs:
+        api_key = sec.get(key_var, "").strip()
+        if not is_placeholder(api_key):
+            try:
+                code, _ = _http_json_get(f"{base_url}{status_path}", headers={"X-Api-Key": api_key})
+                if code == 200:
+                    print(f"    [ok]   {svc} live API accepted {key_var}")
+                else:
+                    drifts.append(f"{svc}: live API rejected {key_var} (HTTP {code})")
+            except urllib.error.URLError as exc:
+                raise BootstrapError(f"{svc} unreachable at {base_url}: {exc.reason}") from exc
+
+        auth_user = sec.get(user_var, "").strip()
+        auth_pass = sec.get(pass_var, "").strip()
+        if not is_placeholder(auth_user) and not is_placeholder(auth_pass):
+            try:
+                ok_login, detail = _probe_servarr_login(base_url, auth_user, auth_pass)
+                if ok_login:
+                    print(f"    [ok]   {svc} forms login matches {user_var}/{pass_var}")
+                else:
+                    drifts.append(f"{svc}: {detail} for {user_var}/{pass_var}")
+            except urllib.error.URLError as exc:
+                raise BootstrapError(f"{svc} login probe unreachable at {base_url}: {exc.reason}") from exc
+
+    if not is_placeholder(bazarr_desired):
+        try:
+            code, _ = _http_json_get("http://localhost:6767/api/system/ping", headers={"X-API-KEY": bazarr_desired})
+            if code == 200:
+                print("    [ok]   bazarr live API accepted BAZARR_API_KEY")
+            else:
+                drifts.append(f"bazarr: live API rejected BAZARR_API_KEY (HTTP {code})")
+        except urllib.error.URLError as exc:
+            raise BootstrapError(f"bazarr unreachable at http://localhost:6767: {exc.reason}") from exc
+
+    # 3. qBittorrent live login parity
+    qbt_user = sec.get("QBITTORRENT_USERNAME", "").strip()
+    qbt_pass = sec.get("QBITTORRENT_PASSWORD", "").strip()
+    if is_placeholder(qbt_user) or is_placeholder(qbt_pass):
+        drifts.append("qbittorrent: QBITTORRENT_USERNAME or QBITTORRENT_PASSWORD missing/placeholder")
+    else:
+        try:
+            ok_qbt, _, qbt_detail = _qbit_opener(qbt_user, qbt_pass)
+            if ok_qbt:
+                print("    [ok]   qbittorrent live login matches QBITTORRENT_USERNAME/QBITTORRENT_PASSWORD")
+            else:
+                drifts.append(f"qbittorrent: {qbt_detail}")
+        except urllib.error.URLError as exc:
+            raise BootstrapError(f"qbittorrent unreachable at http://localhost:8080: {exc.reason}") from exc
+
+    # 4. Overseerr settings.json API key live check (when initialized)
+    ov_settings = config_root / "overseerr" / "settings.json"
+    if ov_settings.is_file():
+        try:
+            ov_data = json.loads(ov_settings.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise BootstrapError(f"Invalid JSON in {ov_settings}: {exc}") from exc
+        if (ov_data.get("public") or {}).get("initialized"):
+            ov_key = ((ov_data.get("main") or {}).get("apiKey") or "").strip()
+            if not ov_key:
+                drifts.append("overseerr: initialized but missing main.apiKey in settings.json")
+            else:
+                try:
+                    code, _ = _http_json_get("http://localhost:5055/api/v1/settings/main", headers={"X-Api-Key": ov_key})
+                    if code == 200:
+                        print("    [ok]   overseerr live API accepted settings.json main.apiKey")
+                    else:
+                        drifts.append(f"overseerr: live API rejected main.apiKey (HTTP {code})")
+                except urllib.error.URLError as exc:
+                    raise BootstrapError(f"overseerr unreachable at http://localhost:5055: {exc.reason}") from exc
+
+    # 5. Optional Plex tokens (when set in .env.secrets)
+    admin_tok = sec.get("PLEX_ADMIN_TOKEN", "").strip()
+    admin_ok = False
+    if not is_placeholder(admin_tok):
+        try:
+            code, _ = _http_json_get("http://localhost:32400/library/sections", headers={"X-Plex-Token": admin_tok})
+            if code == 200:
+                admin_ok = True
+                print("    [ok]   plex live API accepted PLEX_ADMIN_TOKEN")
+            else:
+                drifts.append(f"plex: live API rejected PLEX_ADMIN_TOKEN (HTTP {code})")
+        except urllib.error.URLError as exc:
+            raise BootstrapError(f"plex unreachable at http://localhost:32400: {exc.reason}") from exc
+
+    local_tok = sec.get("PLEX_LOCAL_TOKEN", "").strip()
+    if not is_placeholder(local_tok):
+        try:
+            code, _ = _http_json_get("http://localhost:32400/library/sections", headers={"X-Plex-Token": local_tok})
+            if code == 200:
+                print("    [ok]   plex live API accepted PLEX_LOCAL_TOKEN")
+            elif admin_ok:
+                print(f"    [info] plex: PLEX_LOCAL_TOKEN returned HTTP {code} (expected on claimed server; PLEX_ADMIN_TOKEN active)")
+            else:
+                drifts.append(f"plex: live API rejected PLEX_LOCAL_TOKEN (HTTP {code})")
+        except urllib.error.URLError as exc:
+            raise BootstrapError(f"plex unreachable at http://localhost:32400: {exc.reason}") from exc
+
+    for d in drifts:
+        print(f"    [diff] {d}")
+    return (EXIT_DRIFT if drifts else EXIT_OK), drifts
+
+
+def check_qbit_drift(repo_root: Path = REPO_ROOT) -> tuple[int, list[str], list[str]]:
+    """Read-only check of qBittorrent preferences, tun0 bind, and categories."""
+    sec = parse_env_file(repo_root / ".env.secrets")
+    qbt_user = sec.get("QBITTORRENT_USERNAME", "").strip()
+    qbt_pass = sec.get("QBITTORRENT_PASSWORD", "").strip()
+    if is_placeholder(qbt_user) or is_placeholder(qbt_pass):
+        raise BootstrapError("QBITTORRENT_USERNAME / QBITTORRENT_PASSWORD missing in .env.secrets")
+
+    try:
+        ok_qbt, opener, detail = _qbit_opener(qbt_user, qbt_pass)
+    except urllib.error.URLError as exc:
+        raise BootstrapError(f"qbittorrent unreachable at http://localhost:8080: {exc.reason}") from exc
+    if not ok_qbt or opener is None:
+        print(f"    [diff] qbittorrent auth failed: {detail}")
+        return EXIT_DRIFT, [f"auth: {detail}"], []
+
+    with opener.open("http://localhost:8080/api/v2/app/preferences", timeout=10) as resp:
+        prefs = json.loads(resp.read().decode("utf-8"))
+    with opener.open("http://localhost:8080/api/v2/torrents/categories", timeout=10) as resp:
+        cats = json.loads(resp.read().decode("utf-8"))
+
+    desired_prefs = {
+        "current_network_interface": "tun0",
+        "save_path": "/media/downloads",
+        "temp_path": "/media/downloads/incomplete",
+        "max_ratio": 0,
+        "max_ratio_enabled": True,
+        "max_ratio_act": 0,
+        "listen_port": 8694,
+        "web_ui_username": qbt_user,
+    }
+    diffs: list[str] = []
+    for k, exp in desired_prefs.items():
+        actual = prefs.get(k)
+        if actual != exp:
+            diffs.append(f"prefs.{k}: {actual!r} -> {exp!r}")
+
+    cat_names = set(cats.keys()) if isinstance(cats, dict) else set()
+    for req_cat in ("movies", "tv"):
+        if req_cat not in cat_names:
+            diffs.append(f"categories.{req_cat}: <missing> -> create")
+
+    unmanaged = [f"qbittorrent.categories: `{c}`" for c in sorted(cat_names - {"movies", "tv"})]
+    for d in diffs:
+        print(f"    [diff] qbittorrent {d}")
+    for u in unmanaged:
+        print(f"    [warn] Unmanaged {u}")
+    if not diffs:
+        print("    [ok]   qbittorrent preferences (tun0, paths, ratio, port) and categories match")
+    return (EXIT_DRIFT if diffs else EXIT_OK), diffs, unmanaged
+
+
+BUILTIN_QUALITY_PROFILES: dict[str, set[str]] = {
+    "radarr": {"Any", "SD", "HD-720p", "HD - 720p/1080p"},
+    "sonarr": {"Any", "SD", "HD-720p", "HD - 720p/1080p", "Ultra-HD"},
+}
+
+
+def audit_buildarr_unmanaged(repo_root: Path = REPO_ROOT) -> list[str]:
+    """Detect extra UI-added Arr/Prowlarr items under `delete_unmanaged: false` sections."""
+    yml_path = repo_root / "buildarr.yml"
+    if not yml_path.is_file():
+        return []
+    sec = parse_env_file(repo_root / ".env.secrets")
+    managed = _parse_buildarr_managed_names(yml_path.read_text(encoding="utf-8"))
+    unmanaged: list[str] = []
+
+    endpoints = (
+        ("prowlarr", "indexers", "http://localhost:9696/api/v1/indexer", "PROWLARR_API_KEY", "name"),
+        ("prowlarr", "sync_profiles", "http://localhost:9696/api/v1/syncprofile", "PROWLARR_API_KEY", "name"),
+        ("prowlarr", "applications", "http://localhost:9696/api/v1/applications", "PROWLARR_API_KEY", "name"),
+        ("radarr", "root_folders", "http://localhost:7878/api/v3/rootfolder", "RADARR_API_KEY", "path"),
+        ("radarr", "quality_profiles", "http://localhost:7878/api/v3/qualityprofile", "RADARR_API_KEY", "name"),
+        ("radarr", "download_clients", "http://localhost:7878/api/v3/downloadclient", "RADARR_API_KEY", "name"),
+        ("sonarr", "root_folders", "http://localhost:8989/api/v3/rootfolder", "SONARR_API_KEY", "path"),
+        ("sonarr", "quality_profiles", "http://localhost:8989/api/v3/qualityprofile", "SONARR_API_KEY", "name"),
+        ("sonarr", "download_clients", "http://localhost:8989/api/v3/downloadclient", "SONARR_API_KEY", "name"),
+    )
+    for svc, resource, url, key_var, field in endpoints:
+        api_key = sec.get(key_var, "").strip()
+        if is_placeholder(api_key):
+            continue
+        try:
+            code, items = _http_json_get(url, headers={"X-Api-Key": api_key})
+        except urllib.error.URLError:
+            continue
+        if code != 200 or not isinstance(items, list):
+            continue
+        expected = set(managed[svc][resource])
+        if resource == "quality_profiles":
+            expected |= BUILTIN_QUALITY_PROFILES.get(svc, set())
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            val = str(item.get(field) or "")
+            if resource == "root_folders":
+                val = val.rstrip("/") or "/"
+            if val and val not in expected:
+                msg = f"{svc}.{resource}: `{val}`"
+                unmanaged.append(msg)
+                print(f"    [warn] Unmanaged {msg}")
+    return unmanaged
+
+
+def audit_plex_unmanaged(repo_root: Path = REPO_ROOT) -> list[str]:
+    """Detect extra Plex libraries beyond the declarative Movies/TV baseline."""
+    cfg = parse_env_file(repo_root / ".env.config")
+    sec = parse_env_file(repo_root / ".env.secrets")
+    token = sec.get("PLEX_ADMIN_TOKEN", "").strip()
+    if is_placeholder(token):
+        prefs_path = resolve_host_path(cfg["CONFIG_ROOT"], repo_root) / "plex" / "Library" / "Application Support" / "Plex Media Server" / "Preferences.xml"
+        if prefs_path.is_file():
+            try:
+                token = (ET.parse(prefs_path).getroot().attrib.get("PlexOnlineToken") or "").strip()
+            except ET.ParseError:
+                token = ""
+    if is_placeholder(token):
+        token = sec.get("PLEX_LOCAL_TOKEN", "").strip()
+    if is_placeholder(token):
+        return []
+    try:
+        code, data = _http_json_get("http://localhost:32400/library/sections", headers={"X-Plex-Token": token})
+    except urllib.error.URLError:
+        return []
+    if code != 200 or not isinstance(data, dict):
+        return []
+    dirs = (data.get("MediaContainer") or {}).get("Directory") or []
+    unmanaged: list[str] = []
+    for d in dirs:
+        title = str((d or {}).get("title") or "")
+        if title and title not in ("Movies", "TV"):
+            msg = f"plex.libraries: `{title}`"
+            unmanaged.append(msg)
+            print(f"    [warn] Unmanaged {msg}")
+    return unmanaged
+
+
+def _run_subprocess_check(cmd: Sequence[str], *, cwd: Path = REPO_ROOT, extra_env: dict[str, str] | None = None, quiet: bool = False) -> tuple[int, list[str]]:
+    env = None
+    if extra_env:
+        env = dict(os.environ)
+        env.update(extra_env)
+    proc = subprocess.run(
+        list(cmd),
+        cwd=str(cwd),
+        capture_output=quiet,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+    )
+    warns: list[str] = []
+    if quiet:
+        for ln in ((proc.stdout or "") + "\n" + (proc.stderr or "")).splitlines():
+            if "[warn]" in ln.lower():
+                warns.append(ln.strip())
+    return int(proc.returncode), warns
+
+
+def cmd_drift(
+    *,
+    repo_root: Path = REPO_ROOT,
+    strict: bool = False,
+    json_output: bool = False,
+    no_tunnel: bool = False,
+    only: Sequence[str] = (),
+    skip: Sequence[str] = (),
+) -> int:
+    """Run non-destructive drift detection across env, secrets, appliers, and edge."""
+    steps = _selected_steps(only, skip, valid_steps=DRIFT_STEPS)
+    results: list[dict[str, Any]] = []
+    all_unmanaged: list[str] = []
+    has_error = False
+    has_drift = False
+
+    def _emit_step(step_id: str, rc: int, *, unmanaged: Sequence[str] = (), note: str = "") -> None:
+        nonlocal has_error, has_drift
+        if rc == EXIT_ERROR:
+            has_error = True
+            status = "error"
+        elif rc == EXIT_DRIFT:
+            has_drift = True
+            status = "drift"
+        else:
+            status = "in_sync"
+        all_unmanaged.extend(unmanaged)
+        entry: dict[str, Any] = {"step": step_id, "status": status, "exitCode": rc}
+        if note:
+            entry["note"] = note
+        if unmanaged:
+            entry["unmanaged"] = list(unmanaged)
+        results.append(entry)
+
+    sink = io.StringIO() if json_output else sys.stdout
+    with contextlib.redirect_stdout(sink):
+        cmd_doctor(repo_root, quiet_ok=True)
+        print("==> Cooper Station drift check" + (" (strict)" if strict else ""))
+        print(f"    Steps: {', '.join(steps)}")
+
+        for step in steps:
+            print(f"==> [{step}]")
+            try:
+                if step == "env-check":
+                    step_env_check(repo_root, dry_run=True, capture=json_output)
+                    _emit_step(step, EXIT_OK)
+                elif step == "tunnel-check":
+                    if no_tunnel:
+                        print("    [skip] tunnel-check (--no-tunnel)")
+                        _emit_step(step, EXIT_OK, note="skipped (--no-tunnel)")
+                        continue
+                    sec = parse_env_file(repo_root / ".env.secrets")
+                    if is_placeholder(sec.get("CLOUDFLARE_TUNNEL_TOKEN")):
+                        print("    [skip] tunnel-check (CLOUDFLARE_TUNNEL_TOKEN not set)")
+                        _emit_step(step, EXIT_OK, note="skipped (token unset)")
+                        continue
+                    # Run `docker compose config` with all stack/secret env vars stripped from caller env
+                    # to prove `.env.config` + `.env.secrets` alone supply every interpolated variable.
+                    keep_keys = {
+                        "PATH", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH",
+                        "SYSTEMROOT", "SYSTEMDRIVE", "COMSPEC", "TEMP", "TMP",
+                        "APPDATA", "LOCALAPPDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMDATA",
+                        "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH",
+                    }
+                    clean_env = {k: v for k, v in os.environ.items() if k.upper() in keep_keys}
+                    cfg_proc = run_cmd(
+                        [*COMPOSE_ENV_ARGS, "--profile", "advanced", "config"],
+                        cwd=repo_root,
+                        capture=True,
+                        check=False,
+                        env=clean_env,
+                    )
+                    if cfg_proc.returncode != 0:
+                        raise BootstrapError(
+                            f"Clean-env compose config failed (exit {cfg_proc.returncode}): {(cfg_proc.stderr or '').strip()}"
+                        )
+                    if "variable is not set" in (cfg_proc.stderr or ""):
+                        raise BootstrapError("Clean-env compose config reported unset variable warning(s)")
+                    tok_match = re.search(r"^\s*TUNNEL_TOKEN:\s*(.+)$", cfg_proc.stdout or "", flags=re.MULTILINE)
+                    tok_len = len(tok_match.group(1).strip().strip('"').strip("'")) if tok_match else 0
+                    if tok_len < 100:
+                        raise BootstrapError(f"Clean-env TUNNEL_TOKEN length {tok_len}, expected >= 100")
+                    print(f"    [ok]   clean-env compose interpolation OK (TUNNEL_TOKEN length {tok_len}, 0 warnings)")
+                    _verify_tunnel_python(wait_s=2)
+                    _emit_step(step, EXIT_OK)
+                elif step == "secrets-parity":
+                    rc, _ = check_secrets_parity(repo_root)
+                    _emit_step(step, rc)
+                elif step == "buildarr":
+                    rc, _ = _run_subprocess_check(
+                        [*COMPOSE_ENV_ARGS, "--profile", "advanced", "run", "--rm", "--no-deps", "-e", "BUILDARR_DRY_RUN=1", "buildarr"],
+                        cwd=repo_root,
+                        quiet=json_output,
+                    )
+                    unmanaged = audit_buildarr_unmanaged(repo_root)
+                    if rc not in (EXIT_OK, EXIT_DRIFT):
+                        rc = EXIT_ERROR
+                    elif strict and unmanaged and rc == EXIT_OK:
+                        rc = EXIT_DRIFT
+                    _emit_step(step, rc, unmanaged=unmanaged)
+                elif step == "bazarr":
+                    rc, _ = _run_subprocess_check(
+                        [sys.executable, str(repo_root / "scripts" / "bazarr-apply.py"), "--dry-run", "--check"],
+                        cwd=repo_root,
+                        quiet=json_output,
+                    )
+                    _emit_step(step, rc if rc in (EXIT_OK, EXIT_DRIFT) else EXIT_ERROR)
+                elif step == "qbittorrent":
+                    rc, _, unmanaged = check_qbit_drift(repo_root)
+                    if strict and unmanaged and rc == EXIT_OK:
+                        rc = EXIT_DRIFT
+                    _emit_step(step, rc, unmanaged=unmanaged)
+                elif step == "overseerr":
+                    rc, _ = _run_subprocess_check(
+                        [sys.executable, str(repo_root / "scripts" / "overseerr-apply.py"), "--dry-run", "--check"],
+                        cwd=repo_root,
+                        quiet=json_output,
+                    )
+                    _emit_step(step, rc if rc in (EXIT_OK, EXIT_DRIFT) else EXIT_ERROR)
+                elif step == "plex":
+                    rc, _ = _run_subprocess_check(
+                        [sys.executable, str(repo_root / "scripts" / "plex-apply.py"), "--dry-run", "--check"],
+                        cwd=repo_root,
+                        quiet=json_output,
+                    )
+                    unmanaged = audit_plex_unmanaged(repo_root)
+                    if rc not in (EXIT_OK, EXIT_DRIFT):
+                        rc = EXIT_ERROR
+                    elif strict and unmanaged and rc == EXIT_OK:
+                        rc = EXIT_DRIFT
+                    _emit_step(step, rc, unmanaged=unmanaged)
+                elif step == "maintainerr":
+                    cmd = [sys.executable, str(repo_root / "scripts" / "maintainerr-apply.py"), "--dry-run", "--check"]
+                    if strict:
+                        cmd.append("--strict")
+                    rc, warns = _run_subprocess_check(cmd, cwd=repo_root, quiet=json_output)
+                    _emit_step(step, rc if rc in (EXIT_OK, EXIT_DRIFT) else EXIT_ERROR, unmanaged=warns)
+                elif step == "edge":
+                    if no_tunnel:
+                        print("    [skip] edge (--no-tunnel)")
+                        _emit_step(step, EXIT_OK, note="skipped (--no-tunnel)")
+                        continue
+                    sec = parse_env_file(repo_root / ".env.secrets")
+                    api_tok = os.environ.get("CLOUDFLARE_API_TOKEN") or sec.get("CLOUDFLARE_API_TOKEN", "")
+                    allow_em = os.environ.get("CLOUDFLARE_ACCESS_ALLOW_EMAIL") or sec.get("CLOUDFLARE_ACCESS_ALLOW_EMAIL", "")
+                    if is_placeholder(api_tok) or is_placeholder(allow_em):
+                        print("    [skip] edge (CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCESS_ALLOW_EMAIL not set)")
+                        _emit_step(step, EXIT_OK, note="skipped (edge creds unset)")
+                        continue
+                    cmd = [sys.executable, str(repo_root / "scripts" / "cloudflare-edge.py"), "--plan", "--check"]
+                    if strict:
+                        cmd.append("--strict")
+                    rc, warns = _run_subprocess_check(cmd, cwd=repo_root, quiet=json_output)
+                    _emit_step(step, rc if rc in (EXIT_OK, EXIT_DRIFT) else EXIT_ERROR, unmanaged=warns)
+            except BootstrapError as exc:
+                print(f"    ERROR: {exc}", file=sys.stderr)
+                _emit_step(step, EXIT_ERROR, note=str(exc))
+
+        final_rc = EXIT_ERROR if has_error else (EXIT_DRIFT if has_drift else EXIT_OK)
+        if not has_error and strict and all_unmanaged and final_rc == EXIT_OK:
+            final_rc = EXIT_DRIFT
+        summary_label = {EXIT_OK: "IN SYNC", EXIT_DRIFT: "DRIFT DETECTED", EXIT_ERROR: "ERROR"}[final_rc]
+        print(f"==> Drift summary: {summary_label} (exit {final_rc}, unmanaged warnings={len(all_unmanaged)})")
+
+    if json_output:
+        payload = {
+            "status": {EXIT_OK: "in_sync", EXIT_DRIFT: "drift", EXIT_ERROR: "error"}[final_rc],
+            "exitCode": final_rc,
+            "strict": strict,
+            "checkedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "checks": results,
+            "unmanaged": all_unmanaged,
+        }
+        print(json.dumps(payload, indent=2))
+    return final_rc
+
+
+EXPORT_TARGETS = ("all", "buildarr", "prowlarr", "radarr", "sonarr", "maintainerr", "edge", "cloudflare")
+
+
+def cmd_export(*, target: str = "all", repo_root: Path = REPO_ROOT) -> int:
+    """Export live Buildarr, Maintainerr, or Cloudflare Edge config (secrets redacted/templated)."""
+    norm = (target or "all").strip().lower()
+    if norm not in EXPORT_TARGETS:
+        raise BootstrapError(f"Unknown export target '{target}'. Valid: {', '.join(EXPORT_TARGETS)}")
+
+    if norm in ("buildarr", "prowlarr", "radarr", "sonarr"):
+        b_target = "all" if norm == "buildarr" else norm
+        run_cmd(
+            [*COMPOSE_ENV_ARGS, "--profile", "advanced", "run", "--rm", "--no-deps", "-e", f"BUILDARR_EXPORT={b_target}", "buildarr"],
+            cwd=repo_root,
+        )
+        return EXIT_OK
+
+    if norm == "maintainerr":
+        run_cmd([sys.executable, str(repo_root / "scripts" / "maintainerr-apply.py"), "--export"], cwd=repo_root)
+        return EXIT_OK
+
+    if norm in ("edge", "cloudflare"):
+        run_cmd([sys.executable, str(repo_root / "scripts" / "cloudflare-edge.py"), "--export"], cwd=repo_root)
+        return EXIT_OK
+
+    # norm == "all"
+    print("# ===========================================================================")
+    print("# 1/3 Buildarr (prowlarr, radarr, sonarr)")
+    print("# ===========================================================================")
+    run_cmd(
+        [*COMPOSE_ENV_ARGS, "--profile", "advanced", "run", "--rm", "--no-deps", "-e", "BUILDARR_EXPORT=all", "buildarr"],
+        cwd=repo_root,
+    )
+    print("")
+    print("# ===========================================================================")
+    print("# 2/3 Maintainerr (maintainerr.yml)")
+    print("# ===========================================================================")
+    run_cmd([sys.executable, str(repo_root / "scripts" / "maintainerr-apply.py"), "--export"], cwd=repo_root)
+
+    sec = parse_env_file(repo_root / ".env.secrets")
+    api_tok = os.environ.get("CLOUDFLARE_API_TOKEN") or sec.get("CLOUDFLARE_API_TOKEN", "")
+    if not is_placeholder(api_tok):
+        print("")
+        print("# ===========================================================================")
+        print("# 3/3 Cloudflare Edge (cloudflare-edge.yml)")
+        print("# ===========================================================================")
+        run_cmd([sys.executable, str(repo_root / "scripts" / "cloudflare-edge.py"), "--export"], cwd=repo_root)
+    else:
+        print("\n# [skip] Cloudflare Edge export: CLOUDFLARE_API_TOKEN not set", file=sys.stderr)
+    return EXIT_OK
 
 
 def cmd_bootstrap(*, repo_root: Path = REPO_ROOT, dry_run: bool = False, skip_check: bool = False, timeout_s: int = 180) -> int:
@@ -1221,6 +1892,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_apply.add_argument("--skip", action="append", default=[], help="Skip comma-separated step(s).")
     p_apply.add_argument("--timeout", type=int, default=180, help="Health wait timeout in seconds (default: 180).")
 
+    p_drift = sub.add_parser("drift", help="Non-destructive drift detection (0=in sync, 2=drift, 1=error).")
+    p_drift.add_argument("--strict", action="store_true", help="Treat unmanaged UI-added resources as drift (exit 2).")
+    p_drift.add_argument("--json", action="store_true", dest="json_output", help="Print machine-readable JSON summary (no secrets).")
+    p_drift.add_argument("--no-tunnel", action="store_true", help="Skip tunnel-check and Cloudflare edge checks.")
+    p_drift.add_argument("--only", action="append", default=[], help=f"Run only comma-separated step(s) from: {', '.join(DRIFT_STEPS)}")
+    p_drift.add_argument("--skip", action="append", default=[], help="Skip comma-separated step(s).")
+    p_drift.add_argument(
+        "--export",
+        nargs="?",
+        const="all",
+        default=None,
+        choices=EXPORT_TARGETS,
+        help="Instead of drift check, export live config for buildarr|prowlarr|radarr|sonarr|maintainerr|edge|all (secrets redacted).",
+    )
+
+    p_export = sub.add_parser("export", help="Export live Buildarr, Maintainerr, or Cloudflare Edge config (secrets redacted).")
+    p_export.add_argument("target", nargs="?", default="all", choices=EXPORT_TARGETS, help="Service/target to export (default: all).")
+
     return parser
 
 
@@ -1249,6 +1938,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                 skip=args.skip,
                 timeout_s=args.timeout,
             )
+        if args.command == "drift":
+            if args.export is not None:
+                return cmd_export(target=args.export, repo_root=REPO_ROOT)
+            return cmd_drift(
+                repo_root=REPO_ROOT,
+                strict=args.strict,
+                json_output=args.json_output,
+                no_tunnel=args.no_tunnel,
+                only=args.only,
+                skip=args.skip,
+            )
+        if args.command == "export":
+            return cmd_export(target=args.target, repo_root=REPO_ROOT)
         return 2
     except BootstrapError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
