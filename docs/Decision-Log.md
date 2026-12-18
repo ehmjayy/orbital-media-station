@@ -113,6 +113,15 @@ Concise record of the choices that shape the stack today. Git history has the bl
   3. Added `PlexServer` notifications (`plex:32400`, `updateLibrary=true`) to both Radarr (maps `/media/movies` → `/movies`) and Sonarr (maps `/media/tv` → `/tv`), tested live.
   4. Normalized `buildarr-entrypoint.sh` checkout to LF and added `allowedHosts=""` when `None` in the `HostConfigResource` patch so `make buildarr-apply` completes cleanly against Prowlarr v3.
 
+## 2026-12-18 — Decouple `site/` UI & add `plex-admin-site` skill (Phase 8 / P7)
+
+- **What:**
+  1. Separated the reusable `site/` engine (`site/Dockerfile`, `site/init.sh`, `site/nginx.conf`, `site/nginx.conf.template`, `site/log_api.py`) from personal Cooper Station UI files (`index.html`, `admin.html`, `favicon.svg`, `robots.txt`, `assets/style.css`), moving the live Cooper Station pages into gitignored `${CONFIG_ROOT}/site/pages/` (mounted read-only at `/custom` and copied into container-local `/srv/{public,admin}` on start).
+  2. Parameterized `site/nginx.conf.template` via `PUBLIC_SITE_HOST`, `PUBLIC_ADMIN_HOST`, and `PUBLIC_WWW_HOST` (`docker-compose.yml`, `site/init.sh`, `scripts/site-check.sh`), parameterized `site` healthcheck and `log_api.py` display name, and added a TCP readiness wait on `127.0.0.1:8081` in `site/init.sh`.
+  3. Made `site` optional for fresh clones via `SITE_ENABLED` (`false` in `.env.config.example`, `true` in `.env.config`): dropped `site` from `cloudflared.depends_on`, gated `site` startup in `scripts/bootstrap.py` (`step_tunnel_up`), and gated `requires: site` routes in `cloudflare-edge.yml` / `scripts/cloudflare-edge.py`.
+  4. Added repo-bundled skill [`.agents/skills/plex-admin-site/SKILL.md`](../.agents/skills/plex-admin-site/SKILL.md) + [`references/site-contract.md`](../.agents/skills/plex-admin-site/references/site-contract.md) documenting the `/api/status`, `/api/health`, `/api/station-log`, vhost, and security contracts (with zero bundled HTML/CSS templates) plus greenfield and migration workflows.
+- **Why:** Keep the stack repo generic and clean on fresh clones without breaking live Cooper Station operations, avoid Windows NTFS bind-mount serving issues by copying `/custom` → `/srv/*` in `init.sh`, and avoid accidental Cloudflare route deletion by gating `site` edge routes explicitly on `SITE_ENABLED`.
+
 ## 2026-12-18 — Repo-bundled agent skills & `plex-admin-bootstrap` (Phase 6)
 
 - **What:**

@@ -34,6 +34,7 @@ routes:
     service: http://site:8080
     http_host_header: cooperstation.stream
     access: false
+    requires: site
 
   - hostname: overseerr.cooperstation.stream
     service: http://overseerr:5055
@@ -45,12 +46,14 @@ routes:
     http_host_header: admin.cooperstation.stream
     access: true
     app_name: Cooper Station - mission control
+    requires: site
 
   # --- www -> 301 apex redirect (handled at origin by site/nginx.conf) -------
   - hostname: www.cooperstation.stream
     service: http://site:8080
     http_host_header: www.cooperstation.stream
     access: false
+    requires: site
 
   # --- Media stack & infrastructure UIs (Cloudflare Access gated) ------------
   - hostname: radarr.cooperstation.stream

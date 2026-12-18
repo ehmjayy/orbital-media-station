@@ -93,10 +93,10 @@ scripts/install-skills.sh` on Linux/macOS) to link `.agents/skills/*` into
 to the `docs/` source of truth (the [docs index](docs/README.md): architecture,
 configuration, networking, maintenance, health watch-list, troubleshooting); it
 holds no runbooks and no secrets. Its "Administration areas" subsections are the
-natural split points for sibling/child skills (currently `plex-admin-bootstrap`;
+natural split points for sibling/child skills (currently `plex-admin-bootstrap` and `plex-admin-site`;
 future area splits `plex-admin-stack`, `plex-admin-networking`,
 `plex-admin-media-stack`, `plex-admin-storage`, `plex-admin-users`,
-`plex-admin-site`, `plex-admin-maintenance`) that live under
+`plex-admin-maintenance`) that live under
 `.agents/skills/<name>/SKILL.md` and inherit the parent's shared conventions,
 golden rules, and **documentation loop** instead of duplicating them. Any
 admin skill keeps `docs/` current: behaviour changes update the affected

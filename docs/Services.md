@@ -203,20 +203,21 @@ If you want local HTTPS names (`radarr.home.arpa` → `radarr:7878` with a local
 
 ## Advanced-profile services
 
-### `site` — landing + admin pages
+### `site` — optional landing + admin site engine
 
 | | |
 |---|---|
-| Image | `cooper-station-site:latest`, built from `site/` (`nginxinc/nginx-unprivileged:alpine`, uid 101, port 8080) |
+| Image | `ultimate-plex-stack-site:latest`, built from `site/` (`nginxinc/nginx-unprivileged:alpine`, uid 101, port 8080) |
 | Network | `proxy` only (no host port) |
-| Env / Volumes | `env_file: .env.secrets` (`PLEX_ADMIN_TOKEN` / `PLEX_LOCAL_TOKEN` for Plex `/status/sessions` telemetry), `${CONFIG_ROOT}/site:/data`, `${MEDIA_ROOT}:/media:ro` (for free-space telemetry) |
-| Files | `site/index.html` (public), `site/admin.html` (admin + Live Ops tiles, Now Watching strip & Station Log editor), `site/log_api.py` (localhost-only `ThreadingHTTPServer` on `127.0.0.1:8081` serving Station Log CRUD, parallel container probes, Docker VM CPU/RAM/uptime, disk free space, and Plex `/status/sessions` with 10 s cache), `site/assets/style.css`, `site/favicon.svg`, `site/robots.txt`, packaged by `site/Dockerfile` + `site/init.sh`; runtime announcements live in `${CONFIG_ROOT}/site/station-log.json` (mounted at `/data`, gitignored) |
-| Behaviour | `site/nginx.conf` picks the vhost by `Host`: `cooperstation.stream` → `index.html` + `/api/status` (`no-store`, public-safe Plex + Overseerr status only) + `/assets/station-log.json` (`max-age=60`), anything else (including `/api/health` and `/api/station-log`) 404; `www.cooperstation.stream` → 301 to apex; `admin.cooperstation.stream` → admin page + `/api/health` (full 10-service probe diagnostics) + `/api/station-log` (all proxied to `127.0.0.1:8081`) with `Cache-Control: no-store` and `X-Robots-Tag: noindex`; any other Host → 444. ETag/If-Modified-Since are off so a rebuild never yields a stale 304 |
-| Health | Docker healthcheck: `wget` of `http://127.0.0.1:8080/` with `Host: cooperstation.stream` every 30 s |
-| Edit → publish | edit files → `make site-build` (rebuild + recreate) → `make site-check` |
-| Tunnel routes | `cloudflare-edge.yml` → `make edge-apply` (remotely managed on `cooper-station`). `site/tunnel/config.yml` is kept in sync as the reference ingress copy |
+| Env / Volumes | `env_file: .env.secrets` (`PLEX_ADMIN_TOKEN` / `PLEX_LOCAL_TOKEN` for Plex `/status/sessions` telemetry), `TZ`, `PLEX_FRIENDLY_NAME`, `PUBLIC_SITE_HOST`, `PUBLIC_ADMIN_HOST`, `PUBLIC_WWW_HOST`; `${CONFIG_ROOT}/site:/data`, `${CONFIG_ROOT}/site/pages:/custom:ro`, `${MEDIA_ROOT}:/media:ro` (for free-space telemetry) |
+| Engine files (tracked) | `site/Dockerfile`, `site/init.sh`, `site/nginx.conf`, `site/nginx.conf.template`, `site/log_api.py` (localhost-only `ThreadingHTTPServer` on `127.0.0.1:8081` serving `/api/status`, `/api/health`, and `/api/station-log` with 10 s probe cache) |
+| Custom UI & data (gitignored) | `${CONFIG_ROOT}/site/pages/` (`index.html`, `admin.html`, optional `assets/`, `favicon.svg`, `robots.txt` — copied into container-local `/srv/{public,admin}` on start); runtime announcements live in `${CONFIG_ROOT}/site/station-log.json` (mounted at `/data`). Guided authoring & migration: `.agents/skills/plex-admin-site/SKILL.md` |
+| Behaviour | `site/init.sh` renders `site/nginx.conf.template` from `PUBLIC_*_HOST` and splits `/custom` into `/srv/public` and `/srv/admin`: `PUBLIC_SITE_HOST` → `index.html` + `/api/status` (`no-store`, public-safe Plex + Overseerr status only) + `/assets/station-log.json` (`max-age=60`), anything else (including `/api/health` and `/api/station-log`) 404; `PUBLIC_WWW_HOST` → 301 to apex; `PUBLIC_ADMIN_HOST` → admin page + `/api/health` + `/api/station-log` with `Cache-Control: no-store` and `X-Robots-Tag: noindex`; any other Host → 444. ETag/If-Modified-Since are off so edits never yield a stale 304 |
+| Health | Docker healthcheck: `wget` of `http://127.0.0.1:8080/` with `Host: $$PUBLIC_SITE_HOST` every 30 s |
+| Edit → publish | edit `${CONFIG_ROOT}/site/pages/` → `docker compose --env-file .env.config --profile advanced restart site` → `make site-check` (rebuild via `make site-build` only when `site/` engine files change) |
+| Tunnel routes | `cloudflare-edge.yml` (`requires: site`, active when `SITE_ENABLED=true`) → `make edge-apply`; `site/tunnel/config.yml` is the reference ingress copy |
 
-**Public-page rule:** `site/index.html` must never contain LAN IPs, ports, API keys or admin hostnames. Its only outbound links are `https://app.plex.tv/desktop` and `https://overseerr.cooperstation.stream`. The `admin.html` buttons go to the Access-gated `https://<service>.cooperstation.stream` hosts. The admin page covers Radarr, Sonarr, Prowlarr, Bazarr, qBittorrent, Maintainerr, Overseerr (public host, which has the request UI + settings behind login) and NPM — not Plex, `vpn`, nor any advanced service. Do not link to sub-paths (the admin vhost serves only its root and assets — e.g. `/admin` is 404 on purpose).
+**Public-page rule:** Custom `index.html` must never contain LAN IPs, ports, API keys or admin hostnames. Its only outbound links are Plex (`https://app.plex.tv/desktop` / `https://watch.plex.tv/`) and Overseerr (`https://${PUBLIC_OVERSEERR_HOST}`). Custom `admin.html` links to the Access-gated `https://<service>.${DOMAIN}` hosts, Overseerr, and Plex (never sub-paths on the admin vhost; it serves `/` and assets only).
 
 ### `cloudflared` — Cloudflare Tunnel
 
@@ -226,7 +227,7 @@ If you want local HTTPS names (`radarr.home.arpa` → `radarr:7878` with a local
 | Command | `tunnel --no-autoupdate run` |
 | Network | `proxy`; **no host ports** — outbound QUIC connection to Cloudflare edge |
 | Env | `TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:-}` (interpolated by Compose from `.env.secrets` — see below), `TZ` |
-| Depends on | `site`, `overseerr` |
+| Depends on | `overseerr` (`site` is optional, gated by `SITE_ENABLED` in `scripts/bootstrap.py` and `cloudflare-edge.yml`) |
 | Routes | **Remotely managed via IaC**: [`cloudflare-edge.yml`](../cloudflare-edge.yml) + `scripts/cloudflare-edge.py` (`make edge-apply`). Reference ingress copy: `site/tunnel/config.yml` |
 | Live routes | `cooperstation.stream` → `http://site:8080` (Host header `cooperstation.stream`), `overseerr.` → `overseerr:5055`, `admin.` → `site:8080` (Host header `admin.cooperstation.stream`), `www` → `site:8080` (Host header `www.cooperstation.stream` → 301 at origin), `radarr.` → `radarr:7878`, `sonarr.` → `sonarr:8989`, `prowlarr.` → `prowlarr:9696`, `bazarr.` → `bazarr:6767`, `qbittorrent.` → `vpn:8080`, `npm.` → `npm:81`, `maintainerr.` → `maintainerr:6246`; catch-all `http_status:404` |
 | Access | `admin.`, `radarr.`, `sonarr.`, `prowlarr.`, `bazarr.`, `qbittorrent.`, `npm.`, `maintainerr.` sit behind **Cloudflare Access** (Google sign-in, shared reusable policy `Cooper Station admins (Google)` for `CLOUDFLARE_ACCESS_ALLOW_EMAIL`, 24 h session). `cooperstation.stream`, `www`, `overseerr.` are public (Overseerr has its own Plex login, `overseerr.` itself is not Access-gated) |
@@ -275,4 +276,4 @@ What the Buildarr patches work around (all in `buildarr-entrypoint.sh`, upstream
 | Plex | `config/plex/Library/Application Support/Plex Media Server/` (DB, metadata, Preferences.xml, Logs) | config copy (exclude `Cache` if space matters) |
 | Gluetun | `config/vpn/` (regenerated; IP/state) | not needed |
 | NPM | `config/npm/data/database.sqlite`, `config/npm/letsencrypt/` | config copy |
-| Site | `site/` (source) | Git |
+| Site engine / UI | `site/` (engine, Git) · `${CONFIG_ROOT}/site/pages/` (custom UI, config backup) · `${CONFIG_ROOT}/site/station-log.json` (announcements) | Git + config copy |

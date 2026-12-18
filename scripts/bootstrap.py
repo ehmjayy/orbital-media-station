@@ -58,6 +58,7 @@ REQUIRED_CONFIG_KEYS = (
     "BAZARR_SUBTITLE_LANGS",
     "DOMAIN",
     "ACME_EMAIL",
+    "SITE_ENABLED",
     "PUBLIC_SITE_HOST",
     "PUBLIC_ADMIN_HOST",
     "PUBLIC_OVERSEERR_HOST",
@@ -112,6 +113,7 @@ CONFIG_SUBDIRS = (
     "npm/data",
     "npm/letsencrypt",
     "site",
+    "site/pages",
     "tdarr/server",
     "tdarr/configs",
     "tdarr/logs",
@@ -524,6 +526,12 @@ def validate_env_python(repo_root: Path = REPO_ROOT) -> None:
     missing_cfg = [k for k in REQUIRED_CONFIG_KEYS if is_placeholder(cfg.get(k))]
     if missing_cfg:
         raise BootstrapError(f"Missing or placeholder keys in .env.config: {', '.join(missing_cfg)}")
+
+    site_enabled_raw = cfg.get("SITE_ENABLED", "").strip().lower()
+    if site_enabled_raw not in ("true", "false", "1", "0", "yes", "no", "on", "off"):
+        raise BootstrapError(
+            f"Invalid SITE_ENABLED='{cfg.get('SITE_ENABLED', '')}' in .env.config (expected true or false)"
+        )
 
     protocol = cfg["VPN_PROTOCOL"].strip().lower()
     if protocol == "wireguard":
@@ -1068,29 +1076,46 @@ def step_tunnel_up(
     dry_run: bool = False,
     no_tunnel: bool = False,
 ) -> None:
-    """Start `site` and verify/start `cloudflared` when `CLOUDFLARE_TUNNEL_TOKEN` is set."""
-    print("==> Converging public edge (`site` + `cloudflared`)")
+    """Start optional `site` (when SITE_ENABLED=true) and verify/start `cloudflared`."""
+    print("==> Converging public edge (`cloudflared`" + ", plus optional `site`" + ")")
     if no_tunnel:
         print("    [skip] tunnel-up (--no-tunnel)")
         return
 
+    cfg = parse_env_file(repo_root / ".env.config")
     sec = parse_env_file(repo_root / ".env.secrets")
     token = sec.get("CLOUDFLARE_TUNNEL_TOKEN", "")
     if is_placeholder(token):
         print("    [skip] tunnel-up (CLOUDFLARE_TUNNEL_TOKEN missing or placeholder)")
         return
 
-    img_res = run_cmd(["docker", "image", "inspect", "cooper-station-site:latest"], capture=True, check=False)
-    needs_build = img_res.returncode != 0
-    if dry_run:
-        if needs_build:
-            print("    [plan] Would build `site` image (`cooper-station-site:latest` missing)")
-        print("    [plan] Would ensure `site` is running and execute `scripts/tunnel-up.sh`")
-        return
+    site_enabled = cfg.get("SITE_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on")
+    if site_enabled:
+        config_root = resolve_host_path(cfg["CONFIG_ROOT"], repo_root)
+        pages_dir = config_root / "site" / "pages"
+        missing_pages = [name for name in ("index.html", "admin.html") if not (pages_dir / name).is_file()]
+        if missing_pages:
+            raise BootstrapError(
+                f"SITE_ENABLED=true but missing {', '.join(missing_pages)} in {pages_dir}. "
+                "Author/migrate your custom pages (see `plex-admin-site` skill) or set SITE_ENABLED=false."
+            )
 
-    if needs_build:
-        run_cmd([*COMPOSE_ENV_ARGS, "--profile", "advanced", "build", "site"], cwd=repo_root)
-    run_cmd([*COMPOSE_ENV_ARGS, "--profile", "advanced", "up", "-d", "--no-deps", "site"], cwd=repo_root)
+        img_res = run_cmd(["docker", "image", "inspect", "ultimate-plex-stack-site:latest"], capture=True, check=False)
+        needs_build = img_res.returncode != 0
+        if dry_run:
+            if needs_build:
+                print("    [plan] Would build `site` image (`ultimate-plex-stack-site:latest` missing)")
+            print("    [plan] Would ensure `site` is running")
+        else:
+            if needs_build:
+                run_cmd([*COMPOSE_ENV_ARGS, "--profile", "advanced", "build", "site"], cwd=repo_root)
+            run_cmd([*COMPOSE_ENV_ARGS, "--profile", "advanced", "up", "-d", "--no-deps", "site"], cwd=repo_root)
+    else:
+        print("    [skip] site (SITE_ENABLED=false; no custom UI configured)")
+
+    if dry_run:
+        print("    [plan] Would execute `scripts/tunnel-up.sh`")
+        return
 
     bash_exe = find_bash_with_docker()
     if bash_exe and (repo_root / "scripts" / "tunnel-up.sh").is_file():

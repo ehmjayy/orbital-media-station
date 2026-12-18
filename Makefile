@@ -101,18 +101,13 @@ tunnel-check:
 	bash scripts/tunnel-up.sh --config
 	bash scripts/fresh-shell-check.sh
 
-# Rebuild the landing/admin site image (edit files in site/, then this)
+# Rebuild the landing/admin site engine image (requires SITE_ENABLED=true + custom pages to start)
 site-build:
 	docker compose --env-file .env.config --profile advanced build site
 	docker compose --env-file .env.config --profile advanced up -d --no-deps --force-recreate site
 
-# Smoke-test the site on the proxy network (no Cloudflare needed).
-# Checks: public page reachable, admin page reachable with no-store, admin
-# path missing from the public host.
+# Smoke-test the site on the proxy network using PUBLIC_*_HOST from .env.config (no Cloudflare needed).
 site-check:
-	docker compose --env-file .env.config --profile advanced up -d --no-deps site
-	docker run --rm --network proxy curlimages/curl:latest -fsS -H "Host: cooperstation.stream" http://site:8080/ >/dev/null
-	docker run --rm --network proxy curlimages/curl:latest -fsS -o /dev/null -D - -H "Host: admin.cooperstation.stream" http://site:8080/ 2>&1 | grep -qi "cache-control: no-store"
 	bash scripts/site-check.sh
 
 # Start services (attached) - load config from .env.config

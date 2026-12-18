@@ -14,6 +14,15 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 DATA_PATH = os.environ.get("STATION_LOG_PATH", "/data/station-log.json")
+SITE_DISPLAY_NAME = (
+    os.environ.get("SITE_NAME", "").strip()
+    or (
+        f"{os.environ['PLEX_FRIENDLY_NAME'].strip()} Site"
+        if os.environ.get("PLEX_FRIENDLY_NAME", "").strip()
+        else "Status Site"
+    )
+)
+USER_AGENT = "StackSiteHealth/1.0"
 MAX_BODY_BYTES = 65536
 MAX_ENTRIES = 50
 PROBE_TIMEOUT_SEC = 1.5
@@ -74,7 +83,7 @@ def write_entries(entries):
 
 
 def _http_get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "CooperStationHealth/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=PROBE_TIMEOUT_SEC) as resp:
         return resp.status, resp.read(8192).decode("utf-8", "replace")
 
@@ -264,7 +273,7 @@ def _probe_plex_sessions():
     url = f"http://plex:32400/status/sessions?X-Plex-Token={urllib.parse.quote(token)}"
     req = urllib.request.Request(
         url,
-        headers={"Accept": "application/json", "User-Agent": "CooperStationHealth/1.0"},
+        headers={"Accept": "application/json", "User-Agent": USER_AGENT},
     )
     try:
         with urllib.request.urlopen(req, timeout=PROBE_TIMEOUT_SEC) as resp:
@@ -321,7 +330,7 @@ def collect_health(force=False):
 
     results.append({
         "id": "site",
-        "name": "Cooper Station Site",
+        "name": SITE_DISPLAY_NAME,
         "role": "Landing & admin",
         "status": "nominal",
         "latencyMs": 1,

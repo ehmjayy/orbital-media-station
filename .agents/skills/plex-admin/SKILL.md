@@ -139,16 +139,21 @@ under `.agents/skills/<name>/SKILL.md`, inherit *Shared conventions* +
   Defaults: permissions `288` (request + auto-approve), 10 movies / 5 seasons
   per 7 days. Removal is manual: unshare in Plex, then delete the Overseerr user.
 
-### 6. Landing / admin site — `plex-admin-site`
+### 6. Landing / admin site — `plex-admin-site` (active)
+- Skill: [plex-admin-site](../plex-admin-site/SKILL.md).
 - Docs: [docs/Networking.md](../../../docs/Networking.md) §Landing page and
   admin page (`site/`) · [docs/Services.md](../../../docs/Services.md) (site).
-- `site/index.html` public, `site/admin.html` behind Access, `site/nginx.conf`
-  routes by `Host`; edit `site/` → `make site-build` → `make site-check`.
-  Public page rule: no LAN IPs, ports, keys or admin hostnames; links only to
-  Plex + Overseerr; `/api/status` public, `/api/health` admin-only.
+- Reusable engine in `site/` (`nginx.conf.template`, `init.sh`, `log_api.py`,
+  `Dockerfile`); operator-owned custom UI lives outside Git in
+  `${CONFIG_ROOT}/site/pages/` (copied to `/srv/{public,admin}` on start).
+  Toggle via `SITE_ENABLED` in `.env.config`; edit pages → `restart site` →
+  `make site-check` (rebuild image via `make site-build` only when `site/`
+  engine changes). Public page rule: no LAN IPs, ports, keys or admin
+  hostnames; links only to Plex + Overseerr; `/api/status` public, `/api/health`
+  admin-only.
 - **Station Log announcements:** `config/site/station-log.json` (gitignored,
-  mounted at `/data` in `site`), editable on `admin.cooperstation.stream` or
-  directly on disk without rebuilding `site`.
+  mounted at `/data` in `site`), editable on `PUBLIC_ADMIN_HOST` or
+  directly on disk without restarting `site`.
 
 ### 7. Maintenance, backups & secret rotation — `plex-admin-maintenance`
 - Docs: [docs/Maintenance.md](../../../docs/Maintenance.md) ·
@@ -204,11 +209,12 @@ and `config/*` are history, roadmap or transient state.
 
 ## Skills family / future split
 
-This skill is the **parent/umbrella** (`plex-admin`). Active sibling:
-[`plex-admin-bootstrap`](../plex-admin-bootstrap/SKILL.md). Future area splits
+This skill is the **parent/umbrella** (`plex-admin`). Active siblings:
+[`plex-admin-bootstrap`](../plex-admin-bootstrap/SKILL.md),
+[`plex-admin-site`](../plex-admin-site/SKILL.md). Future area splits
 (`plex-admin-stack`, `plex-admin-networking`, `plex-admin-media-stack`,
-`plex-admin-storage`, `plex-admin-users`, `plex-admin-site`,
-`plex-admin-maintenance`) live beside it under `.agents/skills/<name>/SKILL.md`,
+`plex-admin-storage`, `plex-admin-users`,
+`plex-admin-maintenance`) live beside them under `.agents/skills/<name>/SKILL.md`,
 inherit *Shared conventions* + *Documentation loop* from this file, and never
 duplicate golden rules or runbooks.
 

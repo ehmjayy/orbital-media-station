@@ -337,6 +337,27 @@ def validate_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
     return manifest
 
 
+def is_site_enabled(env: dict[str, str]) -> bool:
+    """Return True when the optional `site` container is enabled via SITE_ENABLED."""
+    raw = str(env.get("SITE_ENABLED") or "false").strip().lower()
+    return raw in ("1", "true", "yes", "on")
+
+
+def filter_manifest_for_env(manifest: dict[str, Any], env: dict[str, str]) -> dict[str, Any]:
+    """Omit optional `site` routes when SITE_ENABLED is false on a fresh clone."""
+    if is_site_enabled(env):
+        return manifest
+    filtered_routes = [
+        route
+        for route in manifest["routes"]
+        if str(route.get("requires") or "").strip().lower() != "site"
+        and str(route.get("service") or "").strip().lower() != "http://site:8080"
+    ]
+    if not filtered_routes:
+        raise CloudflareEdgeError("No routes remain after filtering `site` routes with SITE_ENABLED=false.")
+    return {**manifest, "routes": filtered_routes}
+
+
 def build_desired_ingress(manifest: dict[str, Any]) -> list[dict[str, Any]]:
     tunnel = manifest["tunnel"]
     catch_all = str(tunnel.get("catch_all_service") or "http_status:404").strip()
@@ -1124,15 +1145,17 @@ def main(argv: Sequence[str] | None = None, repo_root: Path | None = None) -> in
     try:
         if not manifest_path.is_file():
             raise CloudflareEdgeError(f"Missing manifest: {manifest_path}")
-        manifest = validate_manifest(parse_yaml(manifest_path.read_text(encoding="utf-8")))
+        raw_manifest = validate_manifest(parse_yaml(manifest_path.read_text(encoding="utf-8")))
         env = _resolve_env(root, env_file, config_file)
 
         if not args.export:
-            ref_issues = check_reference_tunnel_config(manifest, ref_path)
+            ref_issues = check_reference_tunnel_config(raw_manifest, ref_path)
             if ref_issues:
                 for issue in ref_issues:
                     print(f"ERROR: {issue}", file=sys.stderr)
                 return EXIT_ERROR
+
+        manifest = filter_manifest_for_env(raw_manifest, env)
 
         if args.verify:
             team_key = manifest["access"]["team_domain_env"]

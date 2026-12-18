@@ -91,12 +91,15 @@ applies:
 - **Cloudflare Tunnel / Access (if new tunnel):** Verify Google IdP and Access
   app policy via `make edge-plan` → `make edge-apply` → `make edge-verify`.
 
-### 5. `site/` handoff (P7 coordination)
-- If deploying the public landing / admin status portal, hand off to the P7
-  custom site skill (`plex-admin-site` when available) to author custom-styled
-  pages and rebuild (`make site-build` → `make site-check`).
-- If `site` is not used on this host, skip `site` (run `make apply --no-tunnel`
-  or manage `cloudflared` without `site`).
+### 5. `site/` handoff (custom UI)
+- If deploying the public landing / admin status portal, load
+  [`plex-admin-site`](../plex-admin-site/SKILL.md) to author custom-styled
+  pages under `${CONFIG_ROOT}/site/pages/`, set `SITE_ENABLED=true` in
+  `.env.config`, then run `make site-build` → `make site-check` →
+  `make edge-apply` → `make edge-verify`.
+- If `site` is not used on this host, keep `SITE_ENABLED=false` (default in
+  `.env.config.example`); `make apply` and `make edge-apply` skip `site` and
+  `site` edge routes cleanly.
 
 ### 6. Verify (Path A)
 - Run **Verification checklist** below before handing back the host.
@@ -159,11 +162,14 @@ Run in order from the new repo root:
 6. `make drift` — confirm `0` (in sync) across all layers (`--strict` optional
    to audit any unmanaged UI additions).
 
-### 5. `site/` migration handoff (P7 coordination)
-- Restore any custom `site/` pages and `config/site/station-log.json`, handing
-  off to the P7 custom site skill (`plex-admin-site` when decoupled/available)
-  if `site/` is used, then run `make site-build` and `make site-check`.
-- Skip if `site` is not enabled on the new host.
+### 5. `site/` migration handoff (custom UI)
+- Restore any custom `index.html`, `admin.html`, `assets/`, `favicon.svg`, and
+  `robots.txt` into `${CONFIG_ROOT}/site/pages/` plus
+  `config/site/station-log.json`, then load
+  [`plex-admin-site`](../plex-admin-site/SKILL.md) to update domain links,
+  set `SITE_ENABLED=true`, and run `make site-build` → `make site-check` →
+  `make edge-verify`.
+- Set `SITE_ENABLED=false` if `site` is not used on the new host.
 
 ---
 

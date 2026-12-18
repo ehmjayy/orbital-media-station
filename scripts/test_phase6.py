@@ -300,6 +300,31 @@ class Phase6EdgeTests(unittest.TestCase):
                     bootstrap.step_edge_apply(repo_root=repo, dry_run=True, no_tunnel=False)
             self.assertIn("[skip]", buf.getvalue())
 
+    def test_filter_manifest_for_env_when_site_disabled(self) -> None:
+        raw_manifest = cf_edge.validate_manifest(
+            cf_edge.parse_yaml((REPO_ROOT / "cloudflare-edge.yml").read_text(encoding="utf-8"))
+        )
+        enabled_manifest = cf_edge.filter_manifest_for_env(raw_manifest, {"SITE_ENABLED": "true"})
+        self.assertEqual(len(enabled_manifest["routes"]), 11)
+
+        disabled_manifest = cf_edge.filter_manifest_for_env(raw_manifest, {"SITE_ENABLED": "false"})
+        self.assertEqual(len(disabled_manifest["routes"]), 8)
+        disabled_hosts = {r["hostname"] for r in disabled_manifest["routes"]}
+        self.assertNotIn("cooperstation.stream", disabled_hosts)
+        self.assertNotIn("www.cooperstation.stream", disabled_hosts)
+        self.assertNotIn("admin.cooperstation.stream", disabled_hosts)
+        self.assertIn("overseerr.cooperstation.stream", disabled_hosts)
+
+        team = "summer-wood-3429.cloudflareaccess.com"
+
+        def ok_probe(url: str):
+            if url == "https://overseerr.cooperstation.stream/":
+                return 307, {"location": "/login"}
+            host = url.removeprefix("https://").rstrip("/")
+            return 302, {"location": f"https://{team}/cdn-cgi/access/login/{host}?kid=123"}
+
+        self.assertEqual(cf_edge.verify_public_baseline(disabled_manifest, team, probe_fn=ok_probe, log=lambda _: None), [])
+
 
 if __name__ == "__main__":
     unittest.main()

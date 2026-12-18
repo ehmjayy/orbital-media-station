@@ -29,9 +29,10 @@ Validated by `make check` (`scripts/env-check.sh`): every required key must exis
 | `PLEX_SCAN_INTERVAL` | `3600` (hourly; allowed: `900`, `1800`, `3600`, `7200`, `21600`, `43200`, `86400`) | `scripts/plex-apply.py` (`ScheduledLibraryUpdateInterval`) | edit → `make apply` (or `python scripts/plex-apply.py`) |
 | `BAZARR_SUBTITLE_PROFILE` | `English` | `bazarr-config`, `scripts/bazarr-apply.ps1` | edit → re-run `.\scripts\bazarr-apply.cmd` / `make bazarr-apply` (new profile name if creating) |
 | `BAZARR_SUBTITLE_LANGS` | `en` | `bazarr-config`, `scripts/bazarr-apply.ps1` | comma-separated ISO 639-1 codes |
-| `DOMAIN` | `cooperstation.stream` | nothing in compose (reference for humans/scripts) | change only with a domain move: DNS zone, Tunnel hostnames, `site/nginx.conf`, `.env.secrets` token, `applicationUrl` in the Overseerr policy script |
+| `DOMAIN` | `cooperstation.stream` | `PUBLIC_*_HOST` reference + edge/UI links | change only with a domain move: DNS zone, `cloudflare-edge.yml`, `.env.config` `PUBLIC_*_HOST`, `.env.secrets` tunnel token, Overseerr `applicationUrl` |
 | `ACME_EMAIL` | Let's Encrypt contact | NPM certificates (if NPM is used for LAN TLS) | edit |
-| `PUBLIC_SITE_HOST`, `PUBLIC_ADMIN_HOST`, `PUBLIC_OVERSEERR_HOST` | `cooperstation.stream`, `admin.cooperstation.stream`, `overseerr.cooperstation.stream` | `scripts/overseerr-apply.py` (`PUBLIC_OVERSEERR_HOST`) + reference | keep in sync with `cloudflare-edge.yml` and `site/` |
+| `SITE_ENABLED` | `true` (`.env.config`) / `false` (`.env.config.example`) | `scripts/bootstrap.py` (`step_tunnel_up`), `scripts/cloudflare-edge.py`, `scripts/site-check.sh` | `false` skips `site` and `http://site:8080` edge routes on fresh clones; set `true` once custom pages exist in `${CONFIG_ROOT}/site/pages/` |
+| `PUBLIC_SITE_HOST`, `PUBLIC_ADMIN_HOST`, `PUBLIC_OVERSEERR_HOST` | `cooperstation.stream`, `admin.cooperstation.stream`, `overseerr.cooperstation.stream` | `site` (`nginx.conf.template`, `healthcheck`), `scripts/site-check.sh`, `scripts/overseerr-apply.py` | keep in sync with `cloudflare-edge.yml` and custom UI links |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_TUNNEL_ID`, `CLOUDFLARE_ACCESS_TEAM_DOMAIN` | Cloudflare account/zone/tunnel UUIDs + Zero Trust team domain (`summer-wood-3429.cloudflareaccess.com`) | `scripts/cloudflare-edge.py`, `make check` | populate automatically via `python scripts/cloudflare-edge.py --discover-ids --write-config` or edit directly |
 
 Rules: no secrets, no token, no password. After any change run `make check` and `make tunnel-check`; then recreate the services that read the value (see [Command Reference](Command-Reference.md#restart--recreate-one-service)).
@@ -81,7 +82,7 @@ The tracked `.env.secrets.example` lists every key with placeholder values. `mak
 | Plex core prefs + library seeding | `scripts/plex-apply.py` + `.env.config` (`PLEX_FRIENDLY_NAME`, `PLEX_LAN_URL`) | `make apply` / `python scripts/plex-apply.py [--dry-run]` |
 | Maintainerr settings, integrations & retention rules | `maintainerr.yml` + `scripts/maintainerr-apply.py` | `make apply` / `make maintainerr-apply` (`make maintainerr-check` for dry-run) |
 | Plex account claim, shares, watch history, metadata | `config/plex/` backups + `PLEX_CLAIM` in `.env.secrets` | Plex UI / config backup |
-| `site/` | files in `site/` | edit → `make site-build` → `make site-check` |
+| `site/` + custom UI | engine in `site/`; custom HTML/CSS in `${CONFIG_ROOT}/site/pages/` (gitignored) | edit pages → `docker compose --env-file .env.config --profile advanced restart site` → `make site-check` (use `make site-build` only when `site/` engine changes) |
 | Cloudflare Tunnel routes, DNS CNAMEs, Access apps & policy | `cloudflare-edge.yml` + `scripts/cloudflare-edge.py` | `make edge-plan` / `make edge-apply` (or `make apply` when `CLOUDFLARE_API_TOKEN` is set); `site/tunnel/config.yml` stays in sync as reference |
 | Cloudflare edge cache rules (`/assets/*` TTL) | Cloudflare dashboard (optional) | dashboard (`site/init.sh` stamps `?v=<sha256>` automatically) |
 | VPN provider / credentials | `.env.config` + `.env.secrets` + `docker-compose.yml` | see [§ VPN](#vpn-gluetun) |
@@ -123,8 +124,8 @@ Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default appl
 
 ### `site/`, `cloudflare-edge.yml`, and the tunnel
 
-- `site/` → `make site-build` rebuilds the image and recreates `site`; `make site-check` asserts the vhost rules on the `proxy` network.
-- [`cloudflare-edge.yml`](../cloudflare-edge.yml) + `scripts/cloudflare-edge.py` reconcile the 11 Tunnel ingress rules (with `httpHostHeader` on `cooperstation.stream`, `www.`, `admin.`), 11 proxied DNS CNAMEs, and 8 Access apps + Google IdP + shared Allow policy (`Cooper Station admins (Google)`). Run `make edge-plan` (`make edge-check` for exit `2` on drift), `make edge-apply`, and `make edge-verify`. Non-destructive by default (unmanaged DNS/Access resources warn without deleting) and refuses any `plex.` route. `site/tunnel/config.yml` is kept in sync as a reference copy.
+- `site/` holds the reusable engine (`Dockerfile`, `nginx.conf`, `nginx.conf.template`, `init.sh`, `log_api.py`); operator UI pages live outside Git in `${CONFIG_ROOT}/site/pages/` (`SITE_ENABLED=true` to activate). `make site-build` rebuilds the engine image and recreates `site`; `make site-check` asserts the vhost rules on the `proxy` network using `PUBLIC_*_HOST` from `.env.config` (and skips cleanly when `SITE_ENABLED=false`).
+- [`cloudflare-edge.yml`](../cloudflare-edge.yml) + `scripts/cloudflare-edge.py` reconcile Tunnel ingress rules (11 when `SITE_ENABLED=true` with `httpHostHeader` on `site` routes; 8 when `SITE_ENABLED=false` with `requires: site` routes omitted), proxied DNS CNAMEs, and Access apps + Google IdP + shared Allow policy (`Cooper Station admins (Google)`). Run `make edge-plan` (`make edge-check` for exit `2` on drift), `make edge-apply`, and `make edge-verify`. Non-destructive by default (unmanaged DNS/Access resources warn without deleting) and refuses any `plex.` route. `site/tunnel/config.yml` is kept in sync as a reference copy.
 
 ### Make targets on this host
 

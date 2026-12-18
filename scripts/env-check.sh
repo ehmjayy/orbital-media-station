@@ -27,7 +27,7 @@ failed=0
 for var in PUID PGID TZ MEDIA_ROOT DOWNLOAD_ROOT CONFIG_ROOT VPN_PROVIDER VPN_PROTOCOL \
            VPN_SERVER_CITIES PLEX_FRIENDLY_NAME PLEX_LAN_URL PLEX_SCAN_INTERVAL \
            BAZARR_SUBTITLE_PROFILE BAZARR_SUBTITLE_LANGS DOMAIN ACME_EMAIL \
-           PUBLIC_SITE_HOST PUBLIC_ADMIN_HOST PUBLIC_OVERSEERR_HOST \
+           SITE_ENABLED PUBLIC_SITE_HOST PUBLIC_ADMIN_HOST PUBLIC_OVERSEERR_HOST \
            CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_ZONE_ID CLOUDFLARE_TUNNEL_ID \
            CLOUDFLARE_ACCESS_TEAM_DOMAIN; do
     if ! has_nonempty_key "$var" .env.config; then
@@ -36,6 +36,14 @@ for var in PUID PGID TZ MEDIA_ROOT DOWNLOAD_ROOT CONFIG_ROOT VPN_PROVIDER VPN_PR
         echo "PLACEHOLDER in .env.config: $var"; failed=1
     fi
 done
+site_enabled=$(tr -d '\r' < .env.config | sed -n 's/^SITE_ENABLED=//p' | head -n 1 | sed -e 's/[[:space:]]*#.*$//' -e 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//; s/^'\''//; s/'\''$//' | tr '[:upper:]' '[:lower:]')
+case "$site_enabled" in
+    true|false|1|0|yes|no|on|off) ;;
+    "") ;;
+    *)
+        echo "INVALID in .env.config: SITE_ENABLED='$site_enabled' (expected true or false)"; failed=1
+        ;;
+esac
 if [ "$failed" -ne 0 ]; then
     echo "Environment check FAILED for .env.config"; exit 1
 fi

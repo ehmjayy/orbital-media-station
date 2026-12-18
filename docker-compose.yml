@@ -294,21 +294,22 @@ services:
     # config is mounted. site/tunnel/config.yml documents/replicates those
     # routes for a locally-managed tunnel.
     depends_on:
-      - site
       - overseerr
     networks:
       - proxy
     restart: unless-stopped
     logging: *default-logging
 
-  # Static landing + admin pages served to the tunnel (see site/).
+  # Optional landing + admin site engine served to the tunnel (see site/).
   # Not published on the host: only reachable on the `proxy` network.
-  # Built from site/ (Dockerfile); no host volumes, so Windows bind-mount
-  # permission quirks can't break it. Rebuild after editing: `make site-build`.
+  # Engine lives in site/ (Dockerfile, nginx, init.sh, log_api.py); custom UI
+  # pages live outside Git in ${CONFIG_ROOT}/site/pages and are copied into
+  # container-local /srv/{public,admin} at startup (avoids Windows NTFS quirks).
+  # Toggle via SITE_ENABLED in .env.config; rebuild engine with `make site-build`.
   site:
     build:
       context: ./site
-    image: cooper-station-site:latest
+    image: ultimate-plex-stack-site:latest
     container_name: site
     profiles:
       - advanced
@@ -316,15 +317,20 @@ services:
       - .env.secrets
     environment:
       - TZ=${TZ}
+      - PLEX_FRIENDLY_NAME=${PLEX_FRIENDLY_NAME:-}
+      - PUBLIC_SITE_HOST=${PUBLIC_SITE_HOST}
+      - PUBLIC_ADMIN_HOST=${PUBLIC_ADMIN_HOST}
+      - PUBLIC_WWW_HOST=${PUBLIC_WWW_HOST:-www.${PUBLIC_SITE_HOST}}
     volumes:
       - ${CONFIG_ROOT}/site:/data
+      - ${CONFIG_ROOT}/site/pages:/custom:ro
       - ${MEDIA_ROOT}:/media:ro
     networks:
       - proxy
     restart: unless-stopped
     logging: *default-logging
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- --header 'Host: cooperstation.stream' http://127.0.0.1:8080/ >/dev/null"]
+      test: ["CMD-SHELL", "wget -qO- --header \"Host: $$PUBLIC_SITE_HOST\" http://127.0.0.1:8080/ >/dev/null"]
       interval: 30s
       timeout: 5s
       retries: 3
