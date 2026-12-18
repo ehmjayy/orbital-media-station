@@ -1,6 +1,6 @@
 ﻿# Troubleshooting and Known Quirks
 
-Symptom first, then commands to confirm and fix. Run everything from `C:\plex-server\ultimate-plex-stack`. Read-only diagnostics are in [Command Reference](Command-Reference.md#health-and-diagnostics-powershell). Never print secrets while diagnosing.
+Symptom first, then commands to confirm and fix. Run everything from `C:\plex-server\orbital-media-station`. Read-only diagnostics are in [Command Reference](Command-Reference.md#health-and-diagnostics-powershell). Never print secrets while diagnosing.
 
 ## Symptom → cause → fix
 

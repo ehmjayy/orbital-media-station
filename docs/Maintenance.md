@@ -1,6 +1,6 @@
 ﻿# Maintenance
 
-Routine operations for the running stack. Every command is written for PowerShell on Endurance from `C:\plex-server\ultimate-plex-stack`. For the full command list see [Command Reference](Command-Reference.md); for the prioritized check schedule see [Health Watch-List](Health-Watch-List.md).
+Routine operations for the running stack. Every command is written for PowerShell on Endurance from `C:\plex-server\orbital-media-station`. For the full command list see [Command Reference](Command-Reference.md); for the prioritized check schedule see [Health Watch-List](Health-Watch-List.md).
 
 ## Backups
 
@@ -10,7 +10,7 @@ Routine operations for the running stack. Every command is written for PowerShel
 | Bazarr | built-in backup (weekly, 31 retained) | `config/bazarr/backup/` | weekly, automatic |
 | Overseerr DB + settings, qBittorrent conf, NPM data, Gluetun state, Plex DB/metadata/prefs | host copy | off-C: location (choose one; e.g. `D:\backup\plex-config`) | after config changes, and monthly |
 | `.env.secrets` | manual offline copy in a password manager (never in Git, never in the repo) | password manager | after any rotation |
-| Repo files (`buildarr.yml`, `maintainerr.yml`, `bazarr-config.sh`, `scripts/`, `site/`) | Git | GitHub (`ehmjayy/ultimate-plex-stack`) | on change (push to `main`) |
+| Repo files (`buildarr.yml`, `maintainerr.yml`, `bazarr-config.sh`, `scripts/`, `site/`) | Git | GitHub (`ehmjayy/orbital-media-station`) | on change (push to `main`) |
 | Media | not automatic. `D:\media` or NAS later | — | — |
 
 Consistent config backup (stop-dependent; the `transcode` volume and `Cache` trees are skipped):

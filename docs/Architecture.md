@@ -43,10 +43,10 @@ Cooper Station is a single Windows host (`Endurance`) running Docker Desktop wit
 | Fact | Value |
 |---|---|
 | OS / engine | Windows 11 Pro, Docker Desktop (WSL2), Docker Desktop 4.103 |
-| Repo | `C:\plex-server\ultimate-plex-stack` (`github.com/ehmjayy/ultimate-plex-stack`, branch `main`) |
-| Data roots | `MEDIA_ROOT` = `D:/media` (`Gargantua`, 5 TB / 4.66 TB usable, NTFS), `DOWNLOAD_ROOT` = `D:/media/downloads` (reached via `/media/downloads`), `CONFIG_ROOT` = `C:/plex-server/ultimate-plex-stack/config` (`.env.config`) |
+| Repo | `C:\plex-server\orbital-media-station` (`github.com/ehmjayy/orbital-media-station`, branch `main`) |
+| Data roots | `MEDIA_ROOT` = `D:/media` (`Gargantua`, 5 TB / 4.66 TB usable, NTFS), `DOWNLOAD_ROOT` = `D:/media/downloads` (reached via `/media/downloads`), `CONFIG_ROOT` = `C:/plex-server/orbital-media-station/config` (`.env.config`) |
 | Docker network | `proxy` — external bridge, created once (`docker network create proxy` or automatically by `make bootstrap` / `make apply`); every container is on it |
-| Named volume | `ultimate-plex-stack_transcode` → bound to `${CONFIG_ROOT}/../transcode` (`C:/plex-server/ultimate-plex-stack/transcode`); shared by `plex` (`/transcode`) and `tdarr` (`/temp`) |
+| Named volume | `orbital-media-station_transcode` → bound to `${CONFIG_ROOT}/../transcode` (`C:/plex-server/orbital-media-station/transcode`); shared by `plex` (`/transcode`) and `tdarr` (`/temp`) |
 | Apply entrypoint | `make apply` (`scripts/bootstrap.py`, Windows wrappers `scripts/apply.cmd` / `.ps1`) — single idempotent entrypoint from prerequisites (`proxy`, dirs, fresh-host API key seeding) through core startup, health checks, config appliers, and the Cloudflare edge |
 | Profiles | every service has a per-service `profiles: [<svc>]` gated by `*_ENABLED` in `.env.config`; `site`, `cloudflared`, `tdarr`, `buildarr`, `bazarr-config` also keep `advanced` |
 | Timezone | `America/Denver` (`TZ`) |

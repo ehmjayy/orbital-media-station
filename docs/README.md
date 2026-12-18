@@ -6,7 +6,7 @@ If something on the box is not written down here, it is not part of the system.
 | | |
 |---|---|
 | **Host** | `Endurance` (Windows 11 Pro, Docker Desktop, WSL2) |
-| **Repo** | `C:\plex-server\ultimate-plex-stack` — `github.com/ehmjayy/ultimate-plex-stack`, branch `main` |
+| **Repo** | `C:\plex-server\orbital-media-station` — `github.com/ehmjayy/orbital-media-station`, branch `main` |
 | **Public edge** | `https://cooperstation.stream` (Cloudflare Tunnel, no router ports) |
 | **Compose file** | `docker-compose.yml` in the repo root (10 core services + `advanced` profile) |
 | **Last full doc pass** | 2026-12-16 — reconciled with the live stack (see [Decision Log](Decision-Log.md)) |
@@ -56,6 +56,6 @@ If something on the box is not written down here, it is not part of the system.
 
 1. **No secrets in anything tracked.** `.env.config` is committed and keyless (beyond usernames); keys, tokens, passwords, claim codes live in `.env.secrets` (gitignored). Docs name keys, never values.
 2. **No LAN IPs, ports, internal hostnames or admin URLs on the public landing page** (`site/index.html`). Public links are Plex and Overseerr only.
-3. Commands in these docs are written for the **Windows PowerShell** on Endurance (`C:\plex-server\ultimate-plex-stack`) and for `make` (Git Bash on PATH). Use them as written.
+3. Commands in these docs are written for the **Windows PowerShell** on Endurance (`C:\plex-server\orbital-media-station`) and for `make` (Git Bash on PATH). Use them as written.
 4. Single maintainer workflow: commit and push directly to `main`. No branches, no PRs.
 5. Left off the repo on purpose: `STATUS.md` (working state), `gluetun-readme.md` (untracked), `site/assets/style.css` edits owned by another thread, `config/*` (runtime data, gitignored).

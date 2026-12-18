@@ -4,7 +4,7 @@ One section per container in `docker-compose.yml`. Everything here was checked a
 
 **Conventions used below**
 
-- Host paths: `CONFIG_ROOT` = `C:/plex-server/ultimate-plex-stack/config`, `MEDIA_ROOT` = `D:/media`, `DOWNLOAD_ROOT` = `D:/media/downloads` (from `.env.config`).
+- Host paths: `CONFIG_ROOT` = `C:/plex-server/orbital-media-station/config`, `MEDIA_ROOT` = `D:/media`, `DOWNLOAD_ROOT` = `D:/media/downloads` (from `.env.config`).
 - "Configured by" names the **source of truth**. Changing a service through its UI is fine for experiments; to make it permanent, change the named file/script and re-apply (see [Configuration](Configuration.md)).
 - Every long-running service has `restart: unless-stopped`, and every service in `docker-compose.yml` inherits the shared `x-logging` anchor (`json-file`, `max-size: "10m"`, `max-file: "3"`).
 
@@ -71,7 +71,7 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 |---|---|
 | Image | `lscr.io/linuxserver/plex:latest` (`VERSION=docker`, live 1.43.6.11212-fa660d0cd) |
 | Network | `proxy` + host port `32400` |
-| Volumes | `${CONFIG_ROOT}/plex:/config`, `${MEDIA_ROOT}/tv:/tv`, `${MEDIA_ROOT}/movies:/movies`, named volume `transcode:/transcode` (→ `${CONFIG_ROOT}/../transcode` = `C:/plex-server/ultimate-plex-stack/transcode`) |
+| Volumes | `${CONFIG_ROOT}/plex:/config`, `${MEDIA_ROOT}/tv:/tv`, `${MEDIA_ROOT}/movies:/movies`, named volume `transcode:/transcode` (→ `${CONFIG_ROOT}/../transcode` = `C:/plex-server/orbital-media-station/transcode`) |
 | Env | `PUID`, `PGID`, `TZ`, `VERSION=docker`, `PLEX_CLAIM=${PLEX_CLAIM}` (claim token from `.env.secrets` — only used for claiming; already claimed) |
 | Server name | **`Cooper Station`** (`FriendlyName` managed via `PLEX_FRIENDLY_NAME` in `.env.config` by `scripts/plex-apply.py`) |
 | Libraries | **Movies** → `/movies`, **TV** → `/tv` (missing sections seeded by `scripts/plex-apply.py`) |
@@ -207,7 +207,7 @@ If you want local HTTPS names (`radarr.home.arpa` → `radarr:7878` with a local
 
 | | |
 |---|---|
-| Image | `ultimate-plex-stack-site:latest`, built from `site/` (`nginxinc/nginx-unprivileged:alpine`, uid 101, port 8080) |
+| Image | `orbital-media-station-site:latest`, built from `site/` (`nginxinc/nginx-unprivileged:alpine`, uid 101, port 8080) |
 | Network | `proxy` only (no host port) |
 | Env / Volumes | `env_file: .env.secrets` (`PLEX_ADMIN_TOKEN` / `PLEX_LOCAL_TOKEN` for Plex `/status/sessions` telemetry), `TZ`, `PLEX_FRIENDLY_NAME`, `PUBLIC_SITE_HOST`, `PUBLIC_ADMIN_HOST`, `PUBLIC_WWW_HOST`; `${CONFIG_ROOT}/site:/data`, `${CONFIG_ROOT}/site/pages:/custom:ro`, `${MEDIA_ROOT}:/media:ro` (for free-space telemetry) |
 | Engine files (tracked) | `site/Dockerfile`, `site/init.sh`, `site/nginx.conf`, `site/nginx.conf.template`, `site/log_api.py` (localhost-only `ThreadingHTTPServer` on `127.0.0.1:8081` serving `/api/status`, `/api/health`, and `/api/station-log` with 10 s probe cache) |

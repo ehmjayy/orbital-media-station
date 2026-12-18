@@ -1,7 +1,7 @@
 ---
 name: plex-admin-bootstrap
 description: >-
-  Bring up Cooper Station (ultimate-plex-stack) on a fresh host or migrate an
+  Bring up Orbital Media Station (Cooper Station) on a fresh host or migrate an
   existing stack from backups. Use when the user asks to set up a new server,
   bootstrap from scratch, migrate/move hosts, restore config/ backups, or
   initialize .env.config/.env.secrets and run make doctor/bootstrap/apply/drift.
@@ -11,7 +11,7 @@ description: >-
 
 # Cooper Station Bootstrap & Host Migration
 
-Guided bring-up and migration skill for `ultimate-plex-stack`. Inherit
+Guided bring-up and migration skill for `orbital-media-station`. Inherit
 [Shared conventions](../plex-admin/SKILL.md#shared-conventions-golden-rules--inherited-by-all-sibling-skills)
 and the [Documentation loop](../plex-admin/SKILL.md#documentation-loop--mandatory--docs-stays-the-source-of-truth)
 from [`plex-admin`](../plex-admin/SKILL.md) — never duplicate golden rules or
@@ -20,7 +20,7 @@ print `.env.secrets` values.
 *Link note:* Markdown links below are repo-relative from
 `.agents/skills/plex-admin-bootstrap/`. When loaded globally via
 `~/.agents/skills/plex-admin-bootstrap`, resolve `docs/` and `scripts/` paths
-against your `ultimate-plex-stack` clone root.
+against your `orbital-media-station` clone root.
 
 Key references: [docs/Configuration.md](../../../docs/Configuration.md) ·
 [docs/Command-Reference.md](../../../docs/Command-Reference.md) ·
@@ -37,7 +37,7 @@ the user:
    - **(A) Fresh ground-up setup:** bringing up a brand-new stack from scratch on
      a clean host.
    - **(B) Host migration:** moving an existing Cooper Station /
-     `ultimate-plex-stack` instance (with `config/` backups + media) onto a new
+     `orbital-media-station` instance (with `config/` backups + media) onto a new
      host.
 2. **Enabled service set (`*_ENABLED` in `.env.config`):**
    - Present the toggles from `.env.config.example` so the user only configures

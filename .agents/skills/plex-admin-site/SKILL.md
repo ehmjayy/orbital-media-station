@@ -2,7 +2,7 @@
 name: plex-admin-site
 description: >-
   Author, customize, or migrate the public landing page and Access-gated admin
-  dashboard for ultimate-plex-stack. Use when the user asks to build a custom
+  dashboard for orbital-media-station. Use when the user asks to build a custom
   landing/admin site from scratch, restyle or edit their local site pages,
   enable SITE_ENABLED, troubleshoot site/nginx/log_api routing or caching, or
   migrate existing site pages and station-log.json onto a new host. Inherits
@@ -13,14 +13,14 @@ description: >-
 # Custom Landing & Admin Site (`plex-admin-site`)
 
 Guide for authoring, operating, and migrating custom-styled UI pages on top of
-the decoupled `site/` engine in `ultimate-plex-stack`. Inherit
+the decoupled `site/` engine in `orbital-media-station`. Inherit
 [Shared conventions](../plex-admin/SKILL.md#shared-conventions-golden-rules--inherited-by-all-sibling-skills)
 and the [Documentation loop](../plex-admin/SKILL.md#documentation-loop--mandatory--docs-stays-the-source-of-truth)
 from [`plex-admin`](../plex-admin/SKILL.md).
 
 *Link note:* Repo-relative links resolve from `.agents/skills/plex-admin-site/`.
 When loaded globally via `~/.agents/skills/plex-admin-site`, resolve `docs/`,
-`site/`, and `scripts/` against the user's `ultimate-plex-stack` clone root.
+`site/`, and `scripts/` against the user's `orbital-media-station` clone root.
 
 Key references: [references/site-contract.md](references/site-contract.md) ·
 [docs/Networking.md](../../../docs/Networking.md) ·

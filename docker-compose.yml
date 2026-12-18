@@ -328,7 +328,7 @@ services:
   site:
     build:
       context: ./site
-    image: ultimate-plex-stack-site:latest
+    image: orbital-media-station-site:latest
     container_name: site
     profiles:
       - site

@@ -1303,11 +1303,11 @@ def step_tunnel_up(
                 "Author/migrate your custom pages (see `plex-admin-site` skill) or set SITE_ENABLED=false."
             )
 
-        img_res = run_cmd(["docker", "image", "inspect", "ultimate-plex-stack-site:latest"], capture=True, check=False)
+        img_res = run_cmd(["docker", "image", "inspect", "orbital-media-station-site:latest"], capture=True, check=False)
         needs_build = img_res.returncode != 0
         if dry_run:
             if needs_build:
-                print("    [plan] Would build `site` image (`ultimate-plex-stack-site:latest` missing)")
+                print("    [plan] Would build `site` image (`orbital-media-station-site:latest` missing)")
             print("    [plan] Would ensure `site` is running")
         else:
             if needs_build:

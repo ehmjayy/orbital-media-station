@@ -6,15 +6,15 @@
 
 | Root (`.env.config`) | Host path | Container path | Mounted into | Live size |
 |---|---|---|---|---|
-| `CONFIG_ROOT` | `C:/plex-server/ultimate-plex-stack/config` | per service `/config`, plus `/gluetun`, `/data`, … | all | ~0.8 GB |
+| `CONFIG_ROOT` | `C:/plex-server/orbital-media-station/config` | per service `/config`, plus `/gluetun`, `/data`, … | all | ~0.8 GB |
 | `MEDIA_ROOT` | `D:/media` | `/media` (`qbittorrent`, `radarr`, `sonarr`, `bazarr`, `tdarr`, `site` `:ro`); Plex keeps `/movies`, `/tv` | `plex`, `radarr`, `sonarr`, `bazarr`, `qbittorrent`, `tdarr`, `site` | empty after 2026-12-16 NTFS format (re-populating) |
 | `DOWNLOAD_ROOT` | `D:/media/downloads` | `/media/downloads` (via `MEDIA_ROOT` mount; key retained for `make check`) | via `MEDIA_ROOT` | — |
-| `${CONFIG_ROOT}/../transcode` | `C:/plex-server/ultimate-plex-stack/transcode` | `/transcode` (Plex), `/temp` (Tdarr) — named volume `ultimate-plex-stack_transcode` | `plex`, `tdarr` | 0 |
+| `${CONFIG_ROOT}/../transcode` | `C:/plex-server/orbital-media-station/transcode` | `/transcode` (Plex), `/temp` (Tdarr) — named volume `orbital-media-station_transcode` | `plex`, `tdarr` | 0 |
 
 Host disk at last check (2026-12-16, after NTFS format): **C:** ~359 GB free (system + Docker data + config); **D:** ~4,657 GB free of 4,657 GB (`NTFS`).
 
 ```
-C:\plex-server\ultimate-plex-stack\        (repo + runtime state, C:)
+C:\plex-server\orbital-media-station\        (repo + runtime state, C:)
 ├── config\                 runtime state for every service (gitignored; see Services § Where state lives)
 │   ├── plex\ radarr\ sonarr\ prowlarr\ bazarr\ overseerr\ qbittorrent\ npm\ vpn\ tdarr\ nzbget(pre-existing, unused)
 ├── transcode\              /transcode for Plex and /temp for Tdarr (bind behind the transcode volume)
@@ -66,7 +66,7 @@ Quick disk check:
 
 ```powershell
 Get-PSDrive C,D | Select-Object Name,@{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}},@{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}
-foreach ($d in 'C:\plex-server\ultimate-plex-stack\config','C:\plex-server\ultimate-plex-stack\transcode','D:\media\movies','D:\media\tv','D:\media\downloads') { $s = (Get-ChildItem $d -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum; '{0}: {1:N1} GB' -f $d, ($s/1GB) }
+foreach ($d in 'C:\plex-server\orbital-media-station\config','C:\plex-server\orbital-media-station\transcode','D:\media\movies','D:\media\tv','D:\media\downloads') { $s = (Get-ChildItem $d -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum; '{0}: {1:N1} GB' -f $d, ($s/1GB) }
 docker system df
 ```
 

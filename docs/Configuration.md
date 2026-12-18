@@ -40,7 +40,7 @@ Setting `CLOUDFLARED_ENABLED=false` enables **LAN-only mode**: `make check`, `ma
 | `TZ` | `America/Denver` | all containers | edit → recreate; container logs/schedules follow |
 | `MEDIA_ROOT` | `D:/media` | `plex`, `radarr`, `sonarr`, `qbittorrent`, `bazarr`, `tdarr`, `site` (`:ro`) | edit → recreate those services. Moving the media itself = [Storage § Moving the data drive](Storage.md#moving-the-data-drive-cutover-done-2026-12-16-repeat-for-a-bigger-disk-or-nas) |
 | `DOWNLOAD_ROOT` | `D:/media/downloads` | kept for `make check` (`qbittorrent`/`radarr`/`sonarr` mount `${MEDIA_ROOT}:/media` and use `/media/downloads` so hardlinks share one mountpoint) | keep under `MEDIA_ROOT` |
-| `CONFIG_ROOT` | `C:/plex-server/ultimate-plex-stack/config` | every service (mounts), named volume `transcode` (`${CONFIG_ROOT}/../transcode`) | edit → recreate all; also move the data |
+| `CONFIG_ROOT` | `C:/plex-server/orbital-media-station/config` | every service (mounts), named volume `transcode` (`${CONFIG_ROOT}/../transcode`) | edit → recreate all; also move the data |
 | `VPN_PROVIDER` | `ivpn` → `VPN_SERVICE_PROVIDER` | `vpn` | edit → `docker compose --env-file .env.config --env-file .env.secrets up -d --force-recreate vpn`, wait healthy, then recreate `qbittorrent` (shares `vpn`'s namespace) |
 | `VPN_PROTOCOL` | `wireguard` → `VPN_TYPE` | `vpn`, `make check` | `wireguard` for IVPN (`WIREGUARD_*` in `.env.secrets`); `openvpn` requires `OPENVPN_USER`/`OPENVPN_PASSWORD` — see [§ VPN](#vpn-gluetun) |
 | `VPN_SERVER_CITIES` | `Zurich` → `SERVER_CITIES` | `vpn` | edit → recreate `vpn` + `qbittorrent` |
@@ -149,7 +149,7 @@ Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default appl
 
 ### Make targets on this host
 
-`make` runs with `SHELL=cmd.exe` from Git for Windows; every recipe is a single plain program call and the shell logic lives in `scripts/*.sh` (pinned to LF by `.gitattributes`). Verified on this host 2026-12-16: `make check` passes; `bash` resolves to Git Bash (`/usr/bin/docker`), which is what the recipes expect. If `make` prints `bash: command not found` or a bare `bash` resolves to WSL's bash (no Docker CLI), use the direct command from the [Command Reference](Command-Reference.md) instead. Run all commands from the repo root (`C:\plex-server\ultimate-plex-stack`).
+`make` runs with `SHELL=cmd.exe` from Git for Windows; every recipe is a single plain program call and the shell logic lives in `scripts/*.sh` (pinned to LF by `.gitattributes`). Verified on this host 2026-12-16: `make check` passes; `bash` resolves to Git Bash (`/usr/bin/docker`), which is what the recipes expect. If `make` prints `bash: command not found` or a bare `bash` resolves to WSL's bash (no Docker CLI), use the direct command from the [Command Reference](Command-Reference.md) instead. Run all commands from the repo root (`C:\plex-server\orbital-media-station`).
 
 | Target | Does |
 |---|---|

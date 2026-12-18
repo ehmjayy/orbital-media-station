@@ -1,6 +1,6 @@
 # Command Reference
 
-Everything runnable on Endurance from `C:\plex-server\ultimate-plex-stack` (PowerShell). Compose commands always pass `--env-file .env.config`; the tunnel helper adds `--env-file .env.secrets`. None of these print secret values.
+Everything runnable on Endurance from `C:\plex-server\orbital-media-station` (PowerShell). Compose commands always pass `--env-file .env.config`; the tunnel helper adds `--env-file .env.secrets`. None of these print secret values.
 
 ## Make targets
 

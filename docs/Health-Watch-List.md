@@ -1,6 +1,6 @@
 # Health Watch-List — what to look at
 
-Prioritized for a single maintainer. The **weekly** list is ~5 minutes on the host; the **monthly** list includes the updates. Anything marked ⚠ has bitten this stack before. Commands assume `C:\plex-server\ultimate-plex-stack` in PowerShell. "Watch" items at the bottom are things that are currently **broken or unproven** and should be checked first.
+Prioritized for a single maintainer. The **weekly** list is ~5 minutes on the host; the **monthly** list includes the updates. Anything marked ⚠ has bitten this stack before. Commands assume `C:\plex-server\orbital-media-station` in PowerShell. "Watch" items at the bottom are things that are currently **broken or unproven** and should be checked first.
 
 ## At a glance (the 5-minute weekly pass)
 
@@ -45,12 +45,12 @@ Prioritized for a single maintainer. The **weekly** list is ~5 minutes on the ho
 
 ### Optional scheduled drift check (opt-in)
 
-Not registered automatically by `make apply`. To run a weekly read-only drift check on Windows Task Scheduler (logging JSON output under `C:\plex-server\ultimate-plex-stack\config\site\drift-last.json`, gitignored, no secrets):
+Not registered automatically by `make apply`. To run a weekly read-only drift check on Windows Task Scheduler (logging JSON output under `C:\plex-server\orbital-media-station\config\site\drift-last.json`, gitignored, no secrets):
 
 ```powershell
 $action = New-ScheduledTaskAction -Execute 'python.exe' `
   -Argument 'scripts\bootstrap.py drift --json' `
-  -WorkingDirectory 'C:\plex-server\ultimate-plex-stack'
+  -WorkingDirectory 'C:\plex-server\orbital-media-station'
 $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 04:00
 Register-ScheduledTask -TaskName 'CooperStation-DriftCheck' -Action $action -Trigger $trigger
 ```
@@ -58,7 +58,7 @@ Register-ScheduledTask -TaskName 'CooperStation-DriftCheck' -Action $action -Tri
 On Linux/macOS (`crontab -e`, Sunday 04:00):
 
 ```cron
-0 4 * * 0 cd /path/to/ultimate-plex-stack && python3 scripts/bootstrap.py drift --json > /tmp/cooper-drift.json 2>&1
+0 4 * * 0 cd /path/to/orbital-media-station && python3 scripts/bootstrap.py drift --json > /tmp/cooper-drift.json 2>&1
 ```
 
 ## Watch items (open on 2026-12-16)

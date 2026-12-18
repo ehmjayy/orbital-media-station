@@ -1,20 +1,20 @@
 ---
 name: plex-admin
-description: Administer the Cooper Station Plex stack (repo ultimate-plex-stack, Endurance host C:\plex-server\ultimate-plex-stack). Use for any task touching Plex, Radarr, Sonarr, Prowlarr, Bazarr, Overseerr, Maintainerr, qBittorrent, Gluetun/VPN (IVPN WireGuard), Buildarr, the Cloudflare Tunnel/Access edge, the landing/admin site, Docker Compose profiles, the Makefile, the docs/ source of truth, or the .env.config / .env.secrets files of this repo. Do NOT use for unrelated Docker projects, other Plex servers, or the inactive legacy folders in C:\plex-server (htpc-download-box, stardarr, New folder).
+description: Administer the Orbital Media Station / Cooper Station media stack (repo orbital-media-station, Endurance host C:\plex-server\orbital-media-station). Use for any task touching Plex, Radarr, Sonarr, Prowlarr, Bazarr, Overseerr, Maintainerr, qBittorrent, Gluetun/VPN (IVPN WireGuard), Buildarr, the Cloudflare Tunnel/Access edge, the landing/admin site, Docker Compose profiles, the Makefile, the docs/ source of truth, or the .env.config / .env.secrets files of this repo. Do NOT use for unrelated Docker projects or other media servers.
 ---
 
 # Plex Media Server administration (Cooper Station) — parent skill
 
 This skill is the **entry point of a skills family and a router, not an
 encyclopedia**. **`docs/` is the single source of truth** — open the linked page
-in the repo root (`C:\plex-server\ultimate-plex-stack` on Endurance, or your
+in the repo root (`C:\plex-server\orbital-media-station` on Endurance, or your
 local clone root) before acting, and keep it current after any behaviour change
 (see *Documentation loop* below). If this skill and `docs/` disagree, `docs/`
 wins (and fix the skill).
 
 *Link note:* Markdown links below are repo-relative from
 `.agents/skills/plex-admin/`. When loaded globally via `~/.agents/skills/plex-admin`,
-resolve `docs/` and `plans/` paths against your `ultimate-plex-stack` clone root.
+resolve `docs/` and `plans/` paths against your `orbital-media-station` clone root.
 
 Entry point: [docs/README.md](../../../docs/README.md) (task-oriented index) ·
 [docs/Architecture.md](../../../docs/Architecture.md) ·
@@ -29,7 +29,7 @@ sibling skill [`plex-admin-bootstrap`](../plex-admin-bootstrap/SKILL.md).
 ## Server at a glance
 
 - **Host** `Endurance` — Windows 11 Pro, Docker Desktop (WSL2), repo
-  `C:\plex-server\ultimate-plex-stack`, remote `ehmjayy/ultimate-plex-stack`.
+  `C:\plex-server\orbital-media-station`, remote `ehmjayy/orbital-media-station`.
 - **Domain** `cooperstation.stream`. Public: apex landing page + `www` (301 at
   origin) + `overseerr.`. Admin hosts (`admin.`, `radarr.`, `sonarr.`,
   `prowlarr.`, `bazarr.`, `qbittorrent.`, `maintainerr.`, `npm.`) → Cloudflare
@@ -45,7 +45,7 @@ sibling skill [`plex-admin-bootstrap`](../plex-admin-bootstrap/SKILL.md).
   retain the `advanced` profile alias). `make up-d` starts enabled core runtime
   services only — never `site`/`cloudflared`.
 - **Data** `MEDIA_ROOT` = `D:/media`, `DOWNLOAD_ROOT` = `D:/media/downloads`,
-  `CONFIG_ROOT` = `C:/plex-server/ultimate-plex-stack/config`. Library +
+  `CONFIG_ROOT` = `C:/plex-server/orbital-media-station/config`. Library +
   downloads live on `D:` (Gargantua, NTFS) so imports hardlink across one
   `${MEDIA_ROOT}:/media` mountpoint.
 - Topology & data flow: [docs/Architecture.md](../../../docs/Architecture.md) ·
@@ -230,15 +230,14 @@ duplicate golden rules or runbooks.
   `.env.secrets` is gitignored; `.env` is a stub. Always pass
   `--env-file .env.config` (plus `.env.secrets` for tunnel/tooling).
 - **Single maintainer: commit and push directly to `main`**
-  (`ehmjayy/ultimate-plex-stack`). Fetch/rebase on `origin/main` first.
+  (`ehmjayy/orbital-media-station`). Fetch/rebase on `origin/main` first.
 - **Never proxy Plex**; admin hosts stay behind Cloudflare Access; tunnel token
   lives in `.env.secrets` only; `make tunnel-up` is the only way to (re)start
   `cloudflared`.
 - **Public baseline before and after** any tunnel/network/site change (`make edge-verify`).
 - **Never `docker compose down` / `make down` the whole stack or `make clean`**
   for a one-service change — recreate only that service.
-- **Don't touch other threads' work or inactive legacy folders**
-  (`C:\plex-server\{htpc-download-box,stardarr,New folder}`).
+- **Don't touch other threads' work.**
 - **Docs are the source of truth:** see *Documentation loop*; runnable commands
   support PowerShell + `make` / Python cross-platform; public-page rule: no
   LAN IPs/ports/admin hostnames on `site/index.html`.
