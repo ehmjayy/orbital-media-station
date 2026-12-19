@@ -1300,7 +1300,7 @@ def step_tunnel_up(
         if missing_pages:
             raise BootstrapError(
                 f"SITE_ENABLED=true but missing {', '.join(missing_pages)} in {pages_dir}. "
-                "Author/migrate your custom pages (see `plex-admin-site` skill) or set SITE_ENABLED=false."
+                "Author/migrate your custom pages (see `station-admin-site` skill) or set SITE_ENABLED=false."
             )
 
         img_res = run_cmd(["docker", "image", "inspect", "orbital-media-station-site:latest"], capture=True, check=False)

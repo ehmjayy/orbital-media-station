@@ -125,6 +125,25 @@ for d in "$SRC_ROOT"/*; do
     fi
 done
 
+if [ "$UNINSTALL" -eq 0 ] && [ -d "$TARGET_ROOT" ]; then
+    for dest in "$TARGET_ROOT"/*; do
+        [ -L "$dest" ] || continue
+        cur="$(readlink "$dest" 2>/dev/null || true)"
+        case "$cur" in
+            "$SRC_ROOT"/*)
+                if [ ! -e "$cur" ]; then
+                    if [ "$DRY_RUN" -eq 1 ]; then
+                        echo "  [dry-run] prune stale link $dest -> $cur"
+                    else
+                        rm "$dest"
+                        echo "  [ok]   pruned stale link $(basename "$dest") -> $cur"
+                    fi
+                fi
+                ;;
+        esac
+    done
+fi
+
 if [ "$VERIFY" -eq 1 ]; then
     echo "== Verifying repo skills =="
     for d in "$SRC_ROOT"/*; do

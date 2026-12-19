@@ -82,23 +82,23 @@ An example of my folder structure:
   
 Anytime you reference your media folder in a container you want the path to look like /share/media/tv instead of /tv like a lot of the default guides say, if you do end up mapping the path as /tv hardlinking will not work
 
-## Agent skills: Plex Media Server administration
+## Agent skills: Orbital Media Station administration
 
 Coding agents working in this repo should load
-[`.agents/skills/plex-admin/SKILL.md`](.agents/skills/plex-admin/SKILL.md)
-(or [`plex-admin-bootstrap`](.agents/skills/plex-admin-bootstrap/SKILL.md) when
-bringing up a fresh host or migrating Cooper Station to a new machine). Run
+[`.agents/skills/station-admin/SKILL.md`](.agents/skills/station-admin/SKILL.md)
+(or [`station-admin-bootstrap`](.agents/skills/station-admin-bootstrap/SKILL.md) when
+bringing up a fresh host or migrating an existing instance to a new machine). Run
 `make skills-install` (`.\scripts\install-skills.cmd` on Windows, `sh
 scripts/install-skills.sh` on Linux/macOS) to link `.agents/skills/*` into
 `~/.agents/skills/` via directory junctions / symlinks with zero copy drift.
-`plex-admin` is the parent/umbrella skill of a skills family and a short router
+`station-admin` is the parent/umbrella skill of a skills family and a short router
 to the `docs/` source of truth (the [docs index](docs/README.md): architecture,
 configuration, networking, maintenance, health watch-list, troubleshooting); it
 holds no runbooks and no secrets. Its "Administration areas" subsections are the
-natural split points for sibling/child skills (currently `plex-admin-bootstrap` and `plex-admin-site`;
-future area splits `plex-admin-stack`, `plex-admin-networking`,
-`plex-admin-media-stack`, `plex-admin-storage`, `plex-admin-users`,
-`plex-admin-maintenance`) that live under
+natural split points for sibling/child skills (currently `station-admin-bootstrap` and `station-admin-site`;
+future area splits `station-admin-stack`, `station-admin-networking`,
+`station-admin-media-stack`, `station-admin-storage`, `station-admin-users`,
+`station-admin-maintenance`) that live under
 `.agents/skills/<name>/SKILL.md` and inherit the parent's shared conventions,
 golden rules, and **documentation loop** instead of duplicating them. Any
 admin skill keeps `docs/` current: behaviour changes update the affected

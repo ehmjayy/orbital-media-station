@@ -1,9 +1,9 @@
 ---
-name: plex-admin
-description: Administer the Orbital Media Station / Cooper Station media stack (repo orbital-media-station, Endurance host C:\plex-server\orbital-media-station). Use for any task touching Plex, Radarr, Sonarr, Prowlarr, Bazarr, Overseerr, Maintainerr, qBittorrent, Gluetun/VPN (IVPN WireGuard), Buildarr, the Cloudflare Tunnel/Access edge, the landing/admin site, Docker Compose profiles, the Makefile, the docs/ source of truth, or the .env.config / .env.secrets files of this repo. Do NOT use for unrelated Docker projects or other media servers.
+name: station-admin
+description: Administer an Orbital Media Station deployment (repo orbital-media-station, Endurance host C:\plex-server\orbital-media-station). Use for any task touching media servers (Plex), Radarr, Sonarr, Prowlarr, Bazarr, Overseerr, Maintainerr, qBittorrent, Gluetun/VPN (IVPN WireGuard), Buildarr, the Cloudflare Tunnel/Access edge, the landing/admin site, Docker Compose profiles, the Makefile, the docs/ source of truth, or the .env.config / .env.secrets files of this repo. Do NOT use for unrelated Docker projects or other media servers.
 ---
 
-# Plex Media Server administration (Cooper Station) — parent skill
+# Orbital Media Station administration (`station-admin`) — parent skill
 
 This skill is the **entry point of a skills family and a router, not an
 encyclopedia**. **`docs/` is the single source of truth** — open the linked page
@@ -13,7 +13,7 @@ local clone root) before acting, and keep it current after any behaviour change
 wins (and fix the skill).
 
 *Link note:* Markdown links below are repo-relative from
-`.agents/skills/plex-admin/`. When loaded globally via `~/.agents/skills/plex-admin`,
+`.agents/skills/station-admin/`. When loaded globally via `~/.agents/skills/station-admin`,
 resolve `docs/` and `plans/` paths against your `orbital-media-station` clone root.
 
 Entry point: [docs/README.md](../../../docs/README.md) (task-oriented index) ·
@@ -24,7 +24,7 @@ scripts, copy-paste PowerShell) · [docs/Specs.md](../../../docs/Specs.md)
 (legacy index kept for links from `plans/`).
 
 For **brand-new host bring-up or migrating Cooper Station to a new host**, load
-sibling skill [`plex-admin-bootstrap`](../plex-admin-bootstrap/SKILL.md).
+sibling skill [`station-admin-bootstrap`](../station-admin-bootstrap/SKILL.md).
 
 ## Server at a glance
 
@@ -58,13 +58,13 @@ Each area lists its docs and first-line commands. Sibling/child skills live
 under `.agents/skills/<name>/SKILL.md`, inherit *Shared conventions* +
 *Documentation loop* from this file, and never duplicate golden rules or runbooks.
 
-### 0. Fresh-host setup & host migration — `plex-admin-bootstrap` (active)
-- Skill: [plex-admin-bootstrap](../plex-admin-bootstrap/SKILL.md).
+### 0. Fresh-host setup & host migration — `station-admin-bootstrap` (active)
+- Skill: [station-admin-bootstrap](../station-admin-bootstrap/SKILL.md).
 - Entrypoints: `make doctor` · `make init-secrets` · `make check` ·
   `make bootstrap` · `make apply` (`make plan` dry-run) · `make edge-apply` ·
   `make drift` (`make export`).
 
-### 1. Stack, containers & health — `plex-admin-stack`
+### 1. Stack, containers & health — `station-admin-stack`
 - Docs: [docs/Command-Reference.md](../../../docs/Command-Reference.md) ·
   [docs/Configuration.md](../../../docs/Configuration.md) §Docker Compose
   profiles · [docs/Health-Watch-List.md](../../../docs/Health-Watch-List.md) ·
@@ -75,7 +75,7 @@ under `.agents/skills/<name>/SKILL.md`, inherit *Shared conventions* +
 - Restart **one** service only — Command Reference §Restart / recreate one
   service. Never `docker compose down` the whole stack, never `make clean`.
 
-### 2. Networking, remote access & Cloudflare — `plex-admin-networking`
+### 2. Networking, remote access & Cloudflare — `station-admin-networking`
 - Docs: [docs/Networking.md](../../../docs/Networking.md) (public surface,
   tunnel, Access, VPN + kill switch) · [docs/Configuration.md](../../../docs/Configuration.md)
   §VPN (Gluetun) / §Switching provider · [docs/Maintenance.md](../../../docs/Maintenance.md)
@@ -103,7 +103,7 @@ under `.agents/skills/<name>/SKILL.md`, inherit *Shared conventions* +
 - Never add a `plex.` route or proxy Plex through Cloudflare; never expose
   admin hostnames, LAN IPs, or keys on the public landing page.
 
-### 3. Media stack: Arrs, Bazarr, Overseerr, Maintainerr, Buildarr — `plex-admin-media-stack`
+### 3. Media stack: Arrs, Bazarr, Overseerr, Maintainerr, Buildarr — `station-admin-media-stack`
 - Docs: [docs/Services.md](../../../docs/Services.md) ·
   [docs/Configuration.md](../../../docs/Configuration.md) §Source of truth by
   service / §Automation-as-code ·
@@ -120,7 +120,7 @@ under `.agents/skills/<name>/SKILL.md`, inherit *Shared conventions* +
   `POST`, omit `apiKey`); `.LocalAdminToken` returns 401 on claimed Plex
   `/:/prefs` (`plex-apply.py` uses `PLEX_ADMIN_TOKEN` / `PlexOnlineToken`).
 
-### 4. Storage & retention — `plex-admin-storage`
+### 4. Storage & retention — `station-admin-storage`
 - Docs: [docs/Storage.md](../../../docs/Storage.md) ·
   [docs/Storage-Management.md](../../../docs/Storage-Management.md) ·
   [docs/Maintenance.md](../../../docs/Maintenance.md) ·
@@ -132,7 +132,7 @@ under `.agents/skills/<name>/SKILL.md`, inherit *Shared conventions* +
   managed via [`maintainerr.yml`](../../../maintainerr.yml) + Radarr/Sonarr
   14-day Recycle Bin (`/media/.trash`) + `unmonitor_deleted_*`.
 
-### 5. Users & access — `plex-admin-users`
+### 5. Users & access — `station-admin-users`
 - Docs: [docs/User-Management.md](../../../docs/User-Management.md) ·
   [docs/Networking.md](../../../docs/Networking.md) §Cloudflare Access ·
   [docs/Services.md](../../../docs/Services.md) (overseerr, plex).
@@ -140,8 +140,8 @@ under `.agents/skills/<name>/SKILL.md`, inherit *Shared conventions* +
   Defaults: permissions `288` (request + auto-approve), 10 movies / 5 seasons
   per 7 days. Removal is manual: unshare in Plex, then delete the Overseerr user.
 
-### 6. Landing / admin site — `plex-admin-site` (active)
-- Skill: [plex-admin-site](../plex-admin-site/SKILL.md).
+### 6. Landing / admin site — `station-admin-site` (active)
+- Skill: [station-admin-site](../station-admin-site/SKILL.md).
 - Docs: [docs/Networking.md](../../../docs/Networking.md) §Landing page and
   admin page (`site/`) · [docs/Services.md](../../../docs/Services.md) (site).
 - Reusable engine in `site/` (`nginx.conf.template`, `init.sh`, `log_api.py`,
@@ -156,7 +156,7 @@ under `.agents/skills/<name>/SKILL.md`, inherit *Shared conventions* +
   mounted at `/data` in `site`), editable on `PUBLIC_ADMIN_HOST` or
   directly on disk without restarting `site`.
 
-### 7. Maintenance, backups & secret rotation — `plex-admin-maintenance`
+### 7. Maintenance, backups & secret rotation — `station-admin-maintenance`
 - Docs: [docs/Maintenance.md](../../../docs/Maintenance.md) ·
   [docs/Decision-Log.md](../../../docs/Decision-Log.md) ·
   [docs/Future.md](../../../docs/Future.md).
@@ -214,12 +214,12 @@ and `config/*` are history, roadmap or transient state.
 
 ## Skills family / future split
 
-This skill is the **parent/umbrella** (`plex-admin`). Active siblings:
-[`plex-admin-bootstrap`](../plex-admin-bootstrap/SKILL.md),
-[`plex-admin-site`](../plex-admin-site/SKILL.md). Future area splits
-(`plex-admin-stack`, `plex-admin-networking`, `plex-admin-media-stack`,
-`plex-admin-storage`, `plex-admin-users`,
-`plex-admin-maintenance`) live beside them under `.agents/skills/<name>/SKILL.md`,
+This skill is the **parent/umbrella** (`station-admin`). Active siblings:
+[`station-admin-bootstrap`](../station-admin-bootstrap/SKILL.md),
+[`station-admin-site`](../station-admin-site/SKILL.md). Future area splits
+(`station-admin-stack`, `station-admin-networking`, `station-admin-media-stack`,
+`station-admin-storage`, `station-admin-users`,
+`station-admin-maintenance`) live beside them under `.agents/skills/<name>/SKILL.md`,
 inherit *Shared conventions* + *Documentation loop* from this file, and never
 duplicate golden rules or runbooks.
 

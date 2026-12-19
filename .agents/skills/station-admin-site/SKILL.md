@@ -1,25 +1,25 @@
 ---
-name: plex-admin-site
+name: station-admin-site
 description: >-
   Author, customize, or migrate the public landing page and Access-gated admin
   dashboard for orbital-media-station. Use when the user asks to build a custom
   landing/admin site from scratch, restyle or edit their local site pages,
   enable SITE_ENABLED, troubleshoot site/nginx/log_api routing or caching, or
   migrate existing site pages and station-log.json onto a new host. Inherits
-  plex-admin shared conventions. Do NOT commit personal HTML/CSS/branding to
+  station-admin shared conventions. Do NOT commit personal HTML/CSS/branding to
   the stack repo.
 ---
 
-# Custom Landing & Admin Site (`plex-admin-site`)
+# Custom Landing & Admin Site (`station-admin-site`)
 
 Guide for authoring, operating, and migrating custom-styled UI pages on top of
 the decoupled `site/` engine in `orbital-media-station`. Inherit
-[Shared conventions](../plex-admin/SKILL.md#shared-conventions-golden-rules--inherited-by-all-sibling-skills)
-and the [Documentation loop](../plex-admin/SKILL.md#documentation-loop--mandatory--docs-stays-the-source-of-truth)
-from [`plex-admin`](../plex-admin/SKILL.md).
+[Shared conventions](../station-admin/SKILL.md#shared-conventions-golden-rules--inherited-by-all-sibling-skills)
+and the [Documentation loop](../station-admin/SKILL.md#documentation-loop--mandatory--docs-stays-the-source-of-truth)
+from [`station-admin`](../station-admin/SKILL.md).
 
-*Link note:* Repo-relative links resolve from `.agents/skills/plex-admin-site/`.
-When loaded globally via `~/.agents/skills/plex-admin-site`, resolve `docs/`,
+*Link note:* Repo-relative links resolve from `.agents/skills/station-admin-site/`.
+When loaded globally via `~/.agents/skills/station-admin-site`, resolve `docs/`,
 `site/`, and `scripts/` against the user's `orbital-media-station` clone root.
 
 Key references: [references/site-contract.md](references/site-contract.md) ·
@@ -112,7 +112,7 @@ Ask which workflow applies before touching files:
 3. **Activate & verify:**
    - Set `SITE_ENABLED=true` in `.env.config`.
    - Run `make check`, `make site-build`, `make site-check`, and `make edge-apply`
-     → `make edge-verify` (per [`plex-admin-bootstrap`](../plex-admin-bootstrap/SKILL.md)).
+     → `make edge-verify` (per [`station-admin-bootstrap`](../station-admin-bootstrap/SKILL.md)).
 
 ---
 

@@ -113,6 +113,11 @@ Concise record of the choices that shape the stack today. Git history has the bl
   3. Added `PlexServer` notifications (`plex:32400`, `updateLibrary=true`) to both Radarr (maps `/media/movies` → `/movies`) and Sonarr (maps `/media/tv` → `/tv`), tested live.
   4. Normalized `buildarr-entrypoint.sh` checkout to LF and added `allowedHosts=""` when `None` in the `HostConfigResource` patch so `make buildarr-apply` completes cleanly against Prowlarr v3.
 
+## 2026-12-18 — Rename repo-bundled skills to `station-admin*`
+
+- **What:** Renamed `.agents/skills/plex-admin`, `plex-admin-bootstrap`, and `plex-admin-site` to `station-admin`, `station-admin-bootstrap`, and `station-admin-site`, updated frontmatter `name:` fields, internal links, docs/script references, and `scripts/install-skills.{ps1,sh}` stale-link pruning, and re-linked `~/.agents/skills/*`.
+- **Why:** Align skill names with `orbital-media-station` and keep them media-server-agnostic as the stack evolves beyond Plex.
+
 ## 2026-12-18 — Instance-vs-engine split (`cooper-station` + `orbital-media-station`)
 
 - **What:**

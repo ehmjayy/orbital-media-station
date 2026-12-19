@@ -185,6 +185,22 @@ foreach ($d in $skillDirs) {
 }
 
 if (-not $Uninstall) {
+    $srcPrefix = (Normalize-Path $SkillsSrcRoot) + [IO.Path]::DirectorySeparatorChar
+    foreach ($existing in @(Get-ChildItem -LiteralPath $TargetRoot -Force -ErrorAction SilentlyContinue)) {
+        if (-not $existing.LinkType) { continue }
+        $target = ($existing.Target | Select-Object -First 1)
+        if (-not $target) { continue }
+        $normTarget = Normalize-Path $target
+        if ($normTarget.StartsWith($srcPrefix, [StringComparison]::OrdinalIgnoreCase) -and -not (Test-Path -LiteralPath $normTarget)) {
+            if ($DryRun) {
+                Write-Output "  [dry-run] prune stale link $($existing.FullName) -> $normTarget"
+            } else {
+                [IO.Directory]::Delete($existing.FullName)
+                Write-Output "  [ok]   pruned stale link $($existing.Name) -> $normTarget"
+            }
+        }
+    }
+
     $agCfg = Join-Path $HOME '.gemini\config\skills.json'
     $ocCfg = Join-Path $HOME '.config\opencode\opencode.jsonc'
     if ((Test-Path -LiteralPath $agCfg) -and ((Get-Content -LiteralPath $agCfg -Raw) -notmatch '\.agents[/\\]skills')) {

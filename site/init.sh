@@ -24,7 +24,7 @@ ADMIN_ROOT=/srv/admin
 # Require custom index.html and admin.html before starting nginx.
 if [ ! -s "$CUSTOM_DIR/index.html" ] || [ ! -s "$CUSTOM_DIR/admin.html" ]; then
   echo "site: custom pages missing in $CUSTOM_DIR (expected index.html and admin.html)." >&2
-  echo "site: place your custom UI in \${CONFIG_ROOT}/site/pages (see plex-admin-site skill), or set SITE_ENABLED=false." >&2
+  echo "site: place your custom UI in \${CONFIG_ROOT}/site/pages (see station-admin-site skill), or set SITE_ENABLED=false." >&2
   exit 1
 fi
 

@@ -1,25 +1,25 @@
 ---
-name: plex-admin-bootstrap
+name: station-admin-bootstrap
 description: >-
-  Bring up Orbital Media Station (Cooper Station) on a fresh host or migrate an
+  Bring up Orbital Media Station on a fresh host or migrate an
   existing stack from backups. Use when the user asks to set up a new server,
   bootstrap from scratch, migrate/move hosts, restore config/ backups, or
   initialize .env.config/.env.secrets and run make doctor/bootstrap/apply/drift.
-  Inherits plex-admin shared conventions. Do NOT use for routine single-service
-  operations on an already running host (use plex-admin) or unrelated stacks.
+  Inherits station-admin shared conventions. Do NOT use for routine single-service
+  operations on an already running host (use station-admin) or unrelated stacks.
 ---
 
-# Cooper Station Bootstrap & Host Migration
+# Orbital Media Station Bootstrap & Host Migration
 
 Guided bring-up and migration skill for `orbital-media-station`. Inherit
-[Shared conventions](../plex-admin/SKILL.md#shared-conventions-golden-rules--inherited-by-all-sibling-skills)
-and the [Documentation loop](../plex-admin/SKILL.md#documentation-loop--mandatory--docs-stays-the-source-of-truth)
-from [`plex-admin`](../plex-admin/SKILL.md) — never duplicate golden rules or
+[Shared conventions](../station-admin/SKILL.md#shared-conventions-golden-rules--inherited-by-all-sibling-skills)
+and the [Documentation loop](../station-admin/SKILL.md#documentation-loop--mandatory--docs-stays-the-source-of-truth)
+from [`station-admin`](../station-admin/SKILL.md) — never duplicate golden rules or
 print `.env.secrets` values.
 
 *Link note:* Markdown links below are repo-relative from
-`.agents/skills/plex-admin-bootstrap/`. When loaded globally via
-`~/.agents/skills/plex-admin-bootstrap`, resolve `docs/` and `scripts/` paths
+`.agents/skills/station-admin-bootstrap/`. When loaded globally via
+`~/.agents/skills/station-admin-bootstrap`, resolve `docs/` and `scripts/` paths
 against your `orbital-media-station` clone root.
 
 Key references: [docs/Configuration.md](../../../docs/Configuration.md) ·
@@ -124,7 +124,7 @@ the user:
 
 ### 5. `site/` handoff (custom UI)
 - If deploying the public landing / admin status portal, load
-  [`plex-admin-site`](../plex-admin-site/SKILL.md) to author custom-styled
+  [`station-admin-site`](../station-admin-site/SKILL.md) to author custom-styled
   pages under `${CONFIG_ROOT}/site/pages/`, set `SITE_ENABLED=true` in
   `.env.config`, then run `make site-build` → `make site-check` →
   `make edge-apply` → `make edge-verify`.
@@ -199,7 +199,7 @@ Run in order from the new repo root:
 - Restore any custom `index.html`, `admin.html`, `assets/`, `favicon.svg`, and
   `robots.txt` into `${CONFIG_ROOT}/site/pages/` plus
   `config/site/station-log.json`, then load
-  [`plex-admin-site`](../plex-admin-site/SKILL.md) to update domain links,
+  [`station-admin-site`](../station-admin-site/SKILL.md) to update domain links,
   set `SITE_ENABLED=true`, and run `make site-build` → `make site-check` →
   `make edge-verify`.
 - Set `SITE_ENABLED=false` if `site` is not used on the new host.

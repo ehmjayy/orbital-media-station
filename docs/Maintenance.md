@@ -30,7 +30,7 @@ For a fully consistent copy of SQLite-backed state (Plex library DB, Overseerr, 
 - Plex: stop, restore `config/plex/`, start (library metadata lives in `Plug-in Support/Databases/`).
 - Whole `config/`: stop everything, `robocopy D:\backup\plex-config\<date> config /E`, start with `make up-d`, then `make tunnel-up`.
 
-For a full **host-to-host migration** (cutover guard, `.env.config` host updates, `make doctor` → `make check` → `make bootstrap` → `make apply` → `make edge-apply` → `make drift`), see [`.agents/skills/plex-admin-bootstrap/SKILL.md`](../.agents/skills/plex-admin-bootstrap/SKILL.md).
+For a full **host-to-host migration** (cutover guard, `.env.config` host updates, `make doctor` → `make check` → `make bootstrap` → `make apply` → `make edge-apply` → `make drift`), see [`.agents/skills/station-admin-bootstrap/SKILL.md`](../.agents/skills/station-admin-bootstrap/SKILL.md).
 
 ## Updates
 

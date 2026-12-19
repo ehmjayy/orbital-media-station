@@ -60,7 +60,7 @@ Live tunnel config (`make edge-plan` / `cloudflare-edge.yml`, 2026-12-17) shows 
 
 ### Landing page and admin page (`site/` + `${CONFIG_ROOT}/site/pages/`)
 
-Reusable engine in `site/` (`orbital-media-station-site:latest`, nginx-unprivileged, uid 101, port 8080, reachable only on `proxy`), paired with operator-owned custom UI files in `${CONFIG_ROOT}/site/pages/` (gitignored, mounted read-only at `/custom`) and enabled via `SITE_ENABLED=true` in `.env.config`. Authoring or migrating custom pages is documented in `.agents/skills/plex-admin-site/SKILL.md`.
+Reusable engine in `site/` (`orbital-media-station-site:latest`, nginx-unprivileged, uid 101, port 8080, reachable only on `proxy`), paired with operator-owned custom UI files in `${CONFIG_ROOT}/site/pages/` (gitignored, mounted read-only at `/custom`) and enabled via `SITE_ENABLED=true` in `.env.config`. Authoring or migrating custom pages is documented in `.agents/skills/station-admin-site/SKILL.md`.
 
 - `index.html` (in `${CONFIG_ROOT}/site/pages/`) — public: consumes `GET /api/status` (Plex + Overseerr aggregate + `nowWatching` titles only, zero viewer details) and `GET /assets/station-log.json` (announcements from `${CONFIG_ROOT}/site/station-log.json`, hidden when empty); links only to Plex (`https://app.plex.tv/desktop` / `https://watch.plex.tv/`) and Overseerr (`https://${PUBLIC_OVERSEERR_HOST}`). No personal names, no admin links, no LAN details.
 - `admin.html` (in `${CONFIG_ROOT}/site/pages/`) — admin (behind Cloudflare Access): consumes `GET /api/health` (11 service probes across `proxy` + CPU/RAM/disk/uptime telemetry + live Plex sessions) and `GET`/`PUT /api/station-log`; links to Access-gated admin hosts, Overseerr, and Plex. Root only; `/admin` is 404 on the admin host too.
