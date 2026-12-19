@@ -123,6 +123,8 @@ class ModularBootstrapTests(unittest.TestCase):
             self.assertTrue((repo / "config" / "radarr" / "config.xml").is_file())
             self.assertFalse((repo / "config" / "sonarr").exists())
             self.assertFalse((repo / "config" / "tdarr").exists())
+            self.assertFalse((repo / "config" / "sportarr").exists())
+            self.assertFalse((repo / "config" / "autobrr").exists())
             self.assertFalse((repo / "config" / "bazarr").exists())
 
     def test_cmd_drift_skips_disabled_services(self) -> None:

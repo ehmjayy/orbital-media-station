@@ -66,7 +66,9 @@ for pair in \
     "npm:NPM_ENABLED" \
     "cloudflared:CLOUDFLARED_ENABLED" \
     "site:SITE_ENABLED" \
-    "tdarr:TDARR_ENABLED"; do
+    "tdarr:TDARR_ENABLED" \
+    "sportarr:SPORTARR_ENABLED" \
+    "autobrr:AUTOBRR_ENABLED"; do
     svc=${pair%%:*}
     var=${pair#*:}
     parse_bool_flag "$var"
@@ -88,7 +90,7 @@ fi
 
 enabled_list=""
 profile_args=""
-for svc in plex vpn qbittorrent radarr sonarr prowlarr bazarr overseerr maintainerr npm cloudflared site tdarr; do
+for svc in plex vpn qbittorrent radarr sonarr prowlarr bazarr overseerr maintainerr npm cloudflared site tdarr sportarr autobrr; do
     if is_enabled "$svc"; then
         enabled_list="${enabled_list:+$enabled_list, }$svc"
         profile_args="$profile_args --profile $svc"
@@ -135,10 +137,10 @@ fi
 
 echo "==> Validating required keys in .env.config"
 req_cfg="PUID PGID TZ CONFIG_ROOT"
-if is_enabled plex || is_enabled qbittorrent || is_enabled radarr || is_enabled sonarr || is_enabled bazarr || is_enabled tdarr || is_enabled site; then
+if is_enabled plex || is_enabled qbittorrent || is_enabled radarr || is_enabled sonarr || is_enabled bazarr || is_enabled tdarr || is_enabled sportarr || is_enabled site; then
     req_cfg="$req_cfg MEDIA_ROOT"
 fi
-if is_enabled qbittorrent || is_enabled radarr || is_enabled sonarr; then
+if is_enabled qbittorrent || is_enabled radarr || is_enabled sonarr || is_enabled sportarr; then
     req_cfg="$req_cfg DOWNLOAD_ROOT"
 fi
 if is_enabled vpn; then

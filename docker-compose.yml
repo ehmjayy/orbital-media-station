@@ -104,6 +104,24 @@ services:
     restart: unless-stopped
     logging: *default-logging
 
+  # Autobrr - Torrent announce/IRC monitor & release automation
+  autobrr:
+    image: ghcr.io/autobrr/autobrr:latest
+    container_name: autobrr
+    profiles:
+      - autobrr
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      - TZ=${TZ:-UTC}
+    volumes:
+      - ${CONFIG_ROOT:-./config}/autobrr:/config
+    networks:
+      - proxy
+    ports:
+      - "7474:7474"
+    restart: unless-stopped
+    logging: *default-logging
+
   # ================================================================================
   # MEDIA SERVER - Direct connection (NO VPN)
   # ================================================================================
@@ -212,6 +230,26 @@ services:
       - proxy
     ports:
       - "6767:6767"
+    restart: unless-stopped
+    logging: *default-logging
+
+  # Sportarr - Sports management
+  sportarr:
+    image: sportarr/sportarr:latest
+    container_name: sportarr
+    profiles:
+      - sportarr
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-UTC}
+    volumes:
+      - ${CONFIG_ROOT:-./config}/sportarr:/config
+      - ${MEDIA_ROOT:-./media}:/media
+    networks:
+      - proxy
+    ports:
+      - "1867:1867"
     restart: unless-stopped
     logging: *default-logging
 

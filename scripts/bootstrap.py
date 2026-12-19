@@ -55,6 +55,8 @@ ALL_SERVICES: tuple[str, ...] = (
     "cloudflared",
     "site",
     "tdarr",
+    "sportarr",
+    "autobrr",
 )
 
 CORE_RUNTIME_SERVICES: tuple[str, ...] = (
@@ -69,6 +71,8 @@ CORE_RUNTIME_SERVICES: tuple[str, ...] = (
     "maintainerr",
     "npm",
     "tdarr",
+    "sportarr",
+    "autobrr",
 )
 
 SERVICE_TOGGLE_VARS: tuple[tuple[str, str, bool], ...] = (
@@ -85,6 +89,8 @@ SERVICE_TOGGLE_VARS: tuple[tuple[str, str, bool], ...] = (
     ("cloudflared", "CLOUDFLARED_ENABLED", True),
     ("site", "SITE_ENABLED", False),
     ("tdarr", "TDARR_ENABLED", False),
+    ("sportarr", "SPORTARR_ENABLED", False),
+    ("autobrr", "AUTOBRR_ENABLED", False),
 )
 
 SERVICE_TOGGLE_BY_NAME: dict[str, tuple[str, bool]] = {
@@ -142,6 +148,8 @@ CONFIG_SUBDIRS_BY_SERVICE: dict[str, tuple[str, ...]] = {
     "npm": ("npm/data", "npm/letsencrypt"),
     "site": ("site", "site/pages"),
     "tdarr": ("tdarr/server", "tdarr/configs", "tdarr/logs"),
+    "sportarr": ("sportarr",),
+    "autobrr": ("autobrr",),
 }
 
 CONFIG_SUBDIRS = tuple(
@@ -639,9 +647,9 @@ def validate_env_python(repo_root: Path = REPO_ROOT) -> set[str]:
         print(f"    [warn] {warn}")
 
     required_cfg: list[str] = ["PUID", "PGID", "TZ", "CONFIG_ROOT"]
-    if {"plex", "qbittorrent", "radarr", "sonarr", "bazarr", "tdarr", "site"} & enabled:
+    if {"plex", "qbittorrent", "radarr", "sonarr", "bazarr", "tdarr", "sportarr", "site"} & enabled:
         required_cfg.append("MEDIA_ROOT")
-    if {"qbittorrent", "radarr", "sonarr"} & enabled:
+    if {"qbittorrent", "radarr", "sonarr", "sportarr"} & enabled:
         required_cfg.append("DOWNLOAD_ROOT")
     if "vpn" in enabled:
         required_cfg.extend(["VPN_PROVIDER", "VPN_PROTOCOL", "VPN_SERVER_CITIES"])
@@ -916,16 +924,18 @@ def step_prereqs(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
     if {"plex", "tdarr"} & enabled:
         dirs_to_ensure.append(Path(os.path.normpath(str(config_root / ".." / "transcode"))))
 
-    if {"plex", "qbittorrent", "radarr", "sonarr", "bazarr", "tdarr", "site"} & enabled:
+    if {"plex", "qbittorrent", "radarr", "sonarr", "bazarr", "tdarr", "sportarr", "site"} & enabled:
         media_root = resolve_host_path(cfg["MEDIA_ROOT"], repo_root)
         dirs_to_ensure.append(media_root)
         if {"plex", "radarr"} & enabled:
             dirs_to_ensure.append(media_root / "movies")
         if {"plex", "sonarr"} & enabled:
             dirs_to_ensure.append(media_root / "tv")
-        if {"qbittorrent", "radarr", "sonarr"} & enabled:
+        if "sportarr" in enabled:
+            dirs_to_ensure.append(media_root / "sports")
+        if {"qbittorrent", "radarr", "sonarr", "sportarr"} & enabled:
             dirs_to_ensure.extend([media_root / "downloads", media_root / "downloads/incomplete"])
-        if {"radarr", "sonarr", "maintainerr"} & enabled:
+        if {"radarr", "sonarr", "maintainerr", "sportarr"} & enabled:
             dirs_to_ensure.append(media_root / ".trash")
 
     missing_dirs = [d for d in dirs_to_ensure if not d.exists()]

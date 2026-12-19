@@ -385,6 +385,8 @@ SERVICE_TOGGLE_DEFAULTS: dict[str, tuple[str, bool]] = {
     "cloudflared": ("CLOUDFLARED_ENABLED", True),
     "site": ("SITE_ENABLED", False),
     "tdarr": ("TDARR_ENABLED", False),
+    "sportarr": ("SPORTARR_ENABLED", False),
+    "autobrr": ("AUTOBRR_ENABLED", False),
 }
 
 
