@@ -16,7 +16,7 @@ Build custom UI pages directly against these interfaces.
 | `PUBLIC_WWW_HOST` (optional) | `www` redirect hostname | Defaults to `www.${PUBLIC_SITE_HOST}` when apex does not start with `www.`; issues `301` → `https://${PUBLIC_SITE_HOST}$request_uri` |
 | `PUBLIC_OVERSEERR_HOST` (`.env.config`) | Public request portal | Only non-Plex service linked from public `index.html` |
 | `PLEX_FRIENDLY_NAME` / `SITE_NAME` | Display label | Used by `log_api.py` for the `"site"` entry name in `/api/health` |
-| `${CONFIG_ROOT}/site/pages/` | Mounted at `/custom:ro` | Must contain non-empty `index.html` and `admin.html`; optional `assets/`, `favicon.svg`, `robots.txt` |
+| `${CONFIG_ROOT}/site/pages/` | Mounted at `/custom:ro` | Must contain non-empty `index.html` and `admin.html`; optional `assets/`, `favicon.{svg,ico,png}`, `apple-touch-icon.png`, `manifest.{public,admin}.webmanifest` (or `manifest.webmanifest`), `sw.{public,admin}.js` (or `sw.js`), `robots.txt` |
 | `${CONFIG_ROOT}/site/station-log.json` | Mounted at `/data` | Runtime announcements JSON array; initialized to `[]` if absent |
 
 ---
@@ -34,8 +34,10 @@ Unknown `Host` headers hit `default_server` and return **`444`** (connection dro
 | `=` `/assets/station-log.json` | `/data/station-log.json` | `200`, `Cache-Control: public, max-age=60` |
 | `=` `/api/status` | `http://127.0.0.1:8081` | `200`, `Cache-Control: no-store, no-cache, must-revalidate, private`, `X-Robots-Tag: noindex, nofollow, noarchive` |
 | `/assets/` | `/srv/public/assets/*` | `200`, `Cache-Control: public, max-age=3600` (404 if missing) |
-| `=` `/favicon.svg`, `=` `/robots.txt` | `/srv/public/*` | `200`, `Cache-Control: public, max-age=3600` |
-| Anything else (`/admin`, `/admin.html`, `/api/health`, `/api/station-log`) | — | **`404`** |
+| `=` `/favicon.svg`, `=` `/favicon.ico`, `=` `/favicon.png`, `=` `/apple-touch-icon.png`, `=` `/robots.txt` | `/srv/public/*` | `200`, `Cache-Control: public, max-age=3600` |
+| `=` `/manifest.webmanifest` | `/srv/public/manifest.webmanifest` | `200`, `Content-Type: application/manifest+json`, `Cache-Control: public, max-age=300` |
+| `=` `/sw.js` | `/srv/public/sw.js` | `200`, `Cache-Control: no-cache, must-revalidate` |
+| Anything else (`/admin`, `/admin.html`, `/api/health`, `/api/station-log`, `/manifest.admin.webmanifest`, `/sw.admin.js`) | — | **`404`** |
 
 ### Admin vhost (`PUBLIC_ADMIN_HOST`)
 - Root: `/srv/admin` (`admin.html` copied to both `/srv/admin/index.html` and `/srv/admin/admin.html`).
@@ -52,7 +54,7 @@ Unknown `Host` headers hit `default_server` and return **`444`** (connection dro
 On every container start/restart:
 1. Requires `/custom/index.html` and `/custom/admin.html` (non-empty); exits `1` otherwise.
 2. Renders `site/nginx.conf.template` → `/tmp/site-vhosts.conf`.
-3. Copies public files into `/srv/public` (never `admin.html`) and admin files into `/srv/admin`. Generates a default `robots.txt` disallowing `/admin` and `/admin.html` if none is provided.
+3. Copies public files into `/srv/public` (never `admin.html`, `manifest.admin.webmanifest`, or `sw.admin.js`) and admin files into `/srv/admin`, mapping `manifest.{public,admin}.webmanifest` → `manifest.webmanifest` and `sw.{public,admin}.js` → `sw.js` (with fallback to unprefixed `manifest.webmanifest`/`sw.js`). Generates a default `robots.txt` disallowing `/admin` and `/admin.html` if none is provided.
 4. Copies `/custom/assets/.` recursively into both `/srv/public/assets/` and `/srv/admin/assets/` if present.
 5. If `/srv/public/assets/style.css` exists, computes its 8-char SHA-256 prefix and rewrites `assets/style.css*` references in the served HTML copies to `assets/style.css?v=<hash>`.
 6. Ensures `/data/station-log.json` exists (`[]` if missing), launches `python3 /site/log_api.py`, and waits for `127.0.0.1:8081` to accept connections.

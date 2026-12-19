@@ -76,11 +76,25 @@ if [ -n "$www_host" ] && [ "$www_host" != "$public_host" ]; then
     fi
 fi
 
-for blocked_path in /admin.html /api/health /api/station-log; do
+for blocked_path in /admin.html /api/health /api/station-log /manifest.admin.webmanifest /sw.admin.js; do
     code=$(docker run --rm --network proxy curlimages/curl:latest -s -o /dev/null -w '%{http_code}' \
         -H "Host: $public_host" "http://site:8080${blocked_path}")
     if [ "$code" != "404" ]; then
         echo "FAIL: ${blocked_path} returned $code on public host $public_host (expected 404)" >&2
+        exit 1
+    fi
+done
+
+for host_check in "$public_host" "$admin_host"; do
+    manifest_hdrs=$(docker run --rm --network proxy curlimages/curl:latest -s -D - -o /dev/null -H "Host: $host_check" http://site:8080/manifest.webmanifest)
+    manifest_code=$(printf '%s\n' "$manifest_hdrs" | head -n 1 | awk '{print $2}')
+    if [ "$manifest_code" = "200" ]; then
+        printf '%s\n' "$manifest_hdrs" | grep -qi "content-type:.*application/manifest+json" || {
+            echo "FAIL: $host_check /manifest.webmanifest missing Content-Type: application/manifest+json" >&2
+            exit 1
+        }
+    elif [ "$manifest_code" != "404" ]; then
+        echo "FAIL: $host_check /manifest.webmanifest returned $manifest_code (expected 200 or 404)" >&2
         exit 1
     fi
 done

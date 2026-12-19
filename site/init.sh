@@ -80,11 +80,28 @@ PY
 rm -rf "$PUBLIC_ROOT" "$ADMIN_ROOT"
 mkdir -p "$PUBLIC_ROOT/assets" "$ADMIN_ROOT/assets"
 
-# Public root: landing page + optional assets/favicon/robots (never admin.html).
+# Copy first existing candidate file from $CUSTOM_DIR to destination path.
+copy_first() {
+  _dest="$1"
+  shift
+  for _name in "$@"; do
+    if [ -f "$CUSTOM_DIR/$_name" ]; then
+      cp "$CUSTOM_DIR/$_name" "$_dest"
+      return 0
+    fi
+  done
+  return 0
+}
+
+# Public root: landing page + optional icons/PWA manifest/SW/assets/robots (never admin.*).
 cp "$CUSTOM_DIR/index.html" "$PUBLIC_ROOT/index.html"
-if [ -f "$CUSTOM_DIR/favicon.svg" ]; then
-  cp "$CUSTOM_DIR/favicon.svg" "$PUBLIC_ROOT/favicon.svg"
-fi
+for icon in favicon.svg favicon.ico favicon.png apple-touch-icon.png; do
+  if [ -f "$CUSTOM_DIR/$icon" ]; then
+    cp "$CUSTOM_DIR/$icon" "$PUBLIC_ROOT/$icon"
+  fi
+done
+copy_first "$PUBLIC_ROOT/manifest.webmanifest" manifest.public.webmanifest manifest.webmanifest
+copy_first "$PUBLIC_ROOT/sw.js" sw.public.js sw.js
 if [ -f "$CUSTOM_DIR/robots.txt" ]; then
   cp "$CUSTOM_DIR/robots.txt" "$PUBLIC_ROOT/robots.txt"
 else
@@ -94,12 +111,16 @@ if [ -d "$CUSTOM_DIR/assets" ]; then
   cp -R "$CUSTOM_DIR/assets/." "$PUBLIC_ROOT/assets/"
 fi
 
-# Admin root: admin.html served as the root index (and /admin.html) + shared assets.
+# Admin root: admin.html served as the root index (and /admin.html) + shared icons/assets.
 cp "$CUSTOM_DIR/admin.html" "$ADMIN_ROOT/index.html"
 cp "$CUSTOM_DIR/admin.html" "$ADMIN_ROOT/admin.html"
-if [ -f "$CUSTOM_DIR/favicon.svg" ]; then
-  cp "$CUSTOM_DIR/favicon.svg" "$ADMIN_ROOT/favicon.svg"
-fi
+for icon in favicon.svg favicon.ico favicon.png apple-touch-icon.png; do
+  if [ -f "$CUSTOM_DIR/$icon" ]; then
+    cp "$CUSTOM_DIR/$icon" "$ADMIN_ROOT/$icon"
+  fi
+done
+copy_first "$ADMIN_ROOT/manifest.webmanifest" manifest.admin.webmanifest manifest.webmanifest
+copy_first "$ADMIN_ROOT/sw.js" sw.admin.js sw.js
 if [ -d "$CUSTOM_DIR/assets" ]; then
   cp -R "$CUSTOM_DIR/assets/." "$ADMIN_ROOT/assets/"
 fi
