@@ -132,7 +132,7 @@ Bazarr has no Buildarr plugin and ignores environment variables, so a unified st
 
 ### `scripts/overseerr-apply.py` (Overseerr full settings)
 
-Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default apply; `scripts/overseerr-user-policy.ps1` is a thin Windows wrapper with `-WhatIf`). Reconciles `main` (policy, quotas, `applicationUrl`, `newPlexLogin`, `localLogin`, `partialRequestsEnabled`, `region`, `originalLanguage`, `locale`), `plex` (`plex:32400` connection + `Movies`/`TV` library sync & enable), `radarr` (`radarr:7878`, `/media/movies`, `1080p` resolved dynamically via `/test`, `isDefault: true`), `sonarr` (`sonarr:8989`, `/media/tv`, `1080p`, season folders on, `isDefault: true`), and `public.initialized`. Uses `POST /api/v1/settings/main` (PATCH returns 405 on 1.34/1.35) omitting read-only `apiKey`, and never modifies existing users.
+Cross-platform stdlib applier (`--dry-run` / `--check` / `--apply`, default apply; `scripts/overseerr-user-policy.ps1` is a thin Windows wrapper with `-WhatIf`). Reconciles `main` (policy, quotas, `applicationUrl`, `newPlexLogin`, `localLogin`, `partialRequestsEnabled`, `region`, `originalLanguage`, `locale`), `plex` (`plex:32400` connection + `Movies`/`TV` library sync & enable), `radarr` (`radarr:7878`, `/media/movies`, `1080p` resolved dynamically via `/test`, `isDefault: true`), `sonarr` (`sonarr:8989`, `/media/tv`, `720p`, season folders on, `isDefault: true`), and `public.initialized`. Uses `POST /api/v1/settings/main` (PATCH returns 405 on 1.34/1.35) omitting read-only `apiKey`, and never modifies existing users.
 
 ### `scripts/plex-apply.py` (Plex preferences + missing library seeding)
 

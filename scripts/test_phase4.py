@@ -96,8 +96,8 @@ class FakeOverseerrClient:
                 "apiKey": "s" * 32,
                 "useSsl": False,
                 "baseUrl": "",
-                "activeProfileId": 4,
-                "activeProfileName": "1080p",
+                "activeProfileId": 3,
+                "activeProfileName": "720p",
                 "activeDirectory": "/media/tv",
                 "activeLanguageProfileId": 1,
                 "activeAnimeProfileId": None,
@@ -175,7 +175,7 @@ class FakeOverseerrClient:
         if method == "GET" and path == "/api/v1/settings/sonarr":
             return json.loads(json.dumps(self.sonarr))
         if method == "POST" and path == "/api/v1/settings/sonarr/test":
-            return {"profiles": [{"id": 4, "name": "1080p"}], "languageProfiles": [{"id": 1}]}
+            return {"profiles": [{"id": 3, "name": "720p"}], "languageProfiles": [{"id": 1}]}
         if method == "POST" and path == "/api/v1/settings/sonarr":
             item = dict(payload, id=0)
             self.sonarr = [item]

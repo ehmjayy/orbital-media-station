@@ -7,9 +7,9 @@ because Overseerr 1.34/1.35 returns 405 for PATCH, omitting read-only `apiKey`):
     seasons per 7d), `applicationUrl`, auth/locale/region defaults
   - `plex`: `plex:32400` connection (refreshes server name + machineId) and
     enables the `Movies` and `TV` libraries
-  - `radarr` / `sonarr`: default non-4K servers (`radarr:7878` `/media/movies`,
-    `sonarr:8989` `/media/tv` with season folders, `1080p` profile resolved
-    dynamically via `/test`, API keys from `.env.secrets`)
+  - `radarr` / `sonarr`: default non-4K servers (`radarr:7878` `/media/movies`
+    `1080p`, `sonarr:8989` `/media/tv` `720p` with season folders, profiles
+    resolved dynamically via `/test`, API keys from `.env.secrets`)
   - `public.initialized`: marks setup initialized if still false
 
 Security invariants:
@@ -445,7 +445,7 @@ def _reconcile_sonarr(
         "useSsl": False,
         "baseUrl": "",
     }
-    profile_id, lang_id = _resolve_profile_via_test(client, "sonarr", test_payload, "1080p", fallback_id)
+    profile_id, lang_id = _resolve_profile_via_test(client, "sonarr", test_payload, "720p", fallback_id)
     cur_lang = current.get("activeLanguageProfileId") if current else None
     resolved_lang_id = lang_id if lang_id is not None else (int(cur_lang) if cur_lang is not None else 1)
 
@@ -457,7 +457,7 @@ def _reconcile_sonarr(
         "useSsl": False,
         "baseUrl": "",
         "activeProfileId": profile_id,
-        "activeProfileName": "1080p",
+        "activeProfileName": "720p",
         "activeDirectory": "/media/tv",
         "activeLanguageProfileId": resolved_lang_id,
         "activeAnimeProfileId": current.get("activeAnimeProfileId") if current else None,
@@ -474,7 +474,7 @@ def _reconcile_sonarr(
     }
 
     if current is None:
-        print("    diff sonarr[0]: <missing> -> Sonarr (sonarr:8989 /media/tv 1080p seasonFolders=True default=True)")
+        print("    diff sonarr[0]: <missing> -> Sonarr (sonarr:8989 /media/tv 720p seasonFolders=True default=True)")
         if dry_run:
             return True
         client.post("/api/v1/settings/sonarr", desired)
