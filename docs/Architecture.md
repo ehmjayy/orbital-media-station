@@ -8,7 +8,7 @@ Cooper Station is a single Windows host (`Endurance`) running Docker Desktop wit
  friend's browser ──► https://overseerr.cooperstation.stream (Cloudflare Tunnel → overseerr:5055)
         │  chooses movie / series; auto-approved (default policy)
         ▼
-   Radarr / Sonarr  ──search──► Prowlarr (3 indexers: The Pirate Bay, LimeTorrents, YTS)
+   Radarr / Sonarr  ──search──► Prowlarr (4 indexers: The Pirate Bay, LimeTorrents, YTS, Knaben)
         │  grabs best release
         ▼
    vpn (Gluetun, IVPN WireGuard)  ◄── network namespace of ──  qbittorrent  ──► /media/downloads (pauses at ratio 0)

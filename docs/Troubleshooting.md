@@ -121,7 +121,7 @@ Symptom first, then commands to confirm and fix. Run everything from `C:\plex-se
 - Radarr v6 / Sonarr v4 reject quality profiles with `minUpgradeFormatScore` 0 → patched to 1 by the Buildarr entrypoint.
 - Radarr/Sonarr profile cutoffs behave as "upgrade until"; `buildarr.yml` defines `480p`, `720p`, `1080p`, and `4K` with lower-tier fallbacks (no Remux/CAM tiers). Factory defaults `Any` and `HD - 720p/1080p` were removed.
 - Prowlarr v2 `HostConfigResource` requires `passwordConfirmation` matching `password` and a `logSizeLimit` → entrypoint patch; `Other` category duplicate (0 vs 8000) → rewritten to 8000; Sonarr `NabCategory` extended with `OTHER = 8000` so LimeTorrents syncs.
-- Prowlarr App `syncCategories` for Radarr/Sonarr must include `Other`; Radarr gets all three indexers, Sonarr only the TV-capable two (YTS is not pushed).
+- Prowlarr App `syncCategories` for Radarr/Sonarr must include `Other`; Radarr gets all four indexers, Sonarr only the TV-capable three (YTS is not pushed).
 
 ### Buildarr
 
@@ -151,7 +151,7 @@ Read-only checks; run in order:
 
 1. **VPN egress** — `docker exec vpn wget -qO- https://ipinfo.io/ip` must return the VPN exit IP, never the home WAN IP.
 2. **Download client** — Radarr/Sonarr → Settings → Download Clients → Test; or `GET /api/v3/downloadclient` shows host `vpn`, port `8080`, category `movies`/`tv`. qBittorrent UI at `http://localhost:8080` loads.
-3. **Indexers** — `GET http://localhost:9696/api/v1/applications` shows Radarr/Sonarr `fullSync`; `GET http://localhost:7878/api/v3/indexer` lists the three indexers with RSS + auto + interactive search enabled.
+3. **Indexers** — `GET http://localhost:9696/api/v1/applications` shows Radarr/Sonarr `fullSync`; `GET http://localhost:7878/api/v3/indexer` lists the four indexers with RSS + auto + interactive search enabled.
 4. **Search** — Radarr movie page → *Manual Search*; an empty list usually means profile rejection, not indexer failure: `GET /api/v3/release?movieId=<id>` → `rejections`.
 5. **Grab + download** — Radarr → Activity → Queue shows the item with progress; qBittorrent `/api/v2/torrents/info` shows the same hash in category `movies`.
 6. **Import** — on completion Radarr logs `ImportDecision` → "Moved 1 file"; History shows *Moved*; `Get-ChildItem media/movies`. `/downloads` is mounted identically in qBittorrent, Radarr and Sonarr — no Remote Path Mapping exists or is needed.

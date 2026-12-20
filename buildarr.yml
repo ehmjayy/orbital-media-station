@@ -69,6 +69,12 @@ prowlarr:
             sync_profile: Standard
             redirect: false
             priority: 25
+          "Knaben":
+            type: knaben
+            enable: true
+            sync_profile: Standard
+            redirect: false
+            priority: 25
 
     # App sync profile + Prowlarr Application links for Radarr & Sonarr.
     apps:
