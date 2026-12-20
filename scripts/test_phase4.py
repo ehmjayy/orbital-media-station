@@ -50,8 +50,10 @@ class FakeOverseerrClient:
             "trustProxy": False,
             "partialRequestsEnabled": True,
             "locale": "en",
-            "globalMovieLimit": {"limit": 10, "days": 7},
-            "globalSeriesLimit": {"limit": 5, "days": 7},
+            "defaultQuotas": {
+                "movie": {"quotaLimit": 10, "quotaDays": 7},
+                "tv": {"quotaLimit": 5, "quotaDays": 7},
+            },
         }
         self.plex = {
             "name": "Cooper",
@@ -74,7 +76,7 @@ class FakeOverseerrClient:
                 "useSsl": False,
                 "baseUrl": "",
                 "activeProfileId": 4,
-                "activeProfileName": "HD-1080p",
+                "activeProfileName": "1080p",
                 "activeDirectory": "/media/movies",
                 "is4k": False,
                 "minimumAvailability": "released",
@@ -95,7 +97,7 @@ class FakeOverseerrClient:
                 "useSsl": False,
                 "baseUrl": "",
                 "activeProfileId": 4,
-                "activeProfileName": "HD-1080p",
+                "activeProfileName": "1080p",
                 "activeDirectory": "/media/tv",
                 "activeLanguageProfileId": 1,
                 "activeAnimeProfileId": None,
@@ -160,7 +162,7 @@ class FakeOverseerrClient:
         if method == "GET" and path == "/api/v1/settings/radarr":
             return json.loads(json.dumps(self.radarr))
         if method == "POST" and path == "/api/v1/settings/radarr/test":
-            return {"profiles": [{"id": 4, "name": "HD-1080p"}]}
+            return {"profiles": [{"id": 4, "name": "1080p"}]}
         if method == "POST" and path == "/api/v1/settings/radarr":
             item = dict(payload, id=0)
             self.radarr = [item]
@@ -173,7 +175,7 @@ class FakeOverseerrClient:
         if method == "GET" and path == "/api/v1/settings/sonarr":
             return json.loads(json.dumps(self.sonarr))
         if method == "POST" and path == "/api/v1/settings/sonarr/test":
-            return {"profiles": [{"id": 4, "name": "HD-1080p"}], "languageProfiles": [{"id": 1}]}
+            return {"profiles": [{"id": 4, "name": "1080p"}], "languageProfiles": [{"id": 1}]}
         if method == "POST" and path == "/api/v1/settings/sonarr":
             item = dict(payload, id=0)
             self.sonarr = [item]
@@ -298,7 +300,7 @@ class OverseerrApplyUnitTests(unittest.TestCase):
                         client_factory=lambda u, k: client,
                     )
             self.assertEqual(rc1, 0)
-            self.assertEqual(client.main["defaultPermissions"], 288)
+            self.assertEqual(client.main["defaultPermissions"], 160)
             self.assertEqual(client.main["applicationUrl"], "https://overseerr.cooperstation.stream")
             self.assertEqual(client.plex["name"], "Cooper Station")
             self.assertTrue(all(lib["enabled"] for lib in client.plex["libraries"]))

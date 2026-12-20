@@ -145,10 +145,10 @@ class BootstrapDriftAndExportTests(unittest.TestCase):
         self.assertEqual(managed["prowlarr"]["sync_profiles"], {"Standard"})
         self.assertEqual(managed["prowlarr"]["applications"], {"Radarr", "Sonarr"})
         self.assertEqual(managed["radarr"]["root_folders"], {"/media/movies"})
-        self.assertEqual(managed["radarr"]["quality_profiles"], {"HD-1080p", "Ultra-HD"})
+        self.assertEqual(managed["radarr"]["quality_profiles"], {"480p", "720p", "1080p", "4K"})
         self.assertEqual(managed["radarr"]["download_clients"], {"qBittorrent"})
         self.assertEqual(managed["sonarr"]["root_folders"], {"/media/tv"})
-        self.assertEqual(managed["sonarr"]["quality_profiles"], {"HD-1080p"})
+        self.assertEqual(managed["sonarr"]["quality_profiles"], {"480p", "720p", "1080p", "4K"})
         self.assertEqual(managed["sonarr"]["download_clients"], {"qBittorrent"})
 
     def test_secrets_parity_ok_and_mismatch_without_printing_secrets(self) -> None:

@@ -120,7 +120,7 @@ prowlarr:
 ##
 ## Models:
 ## - Root folder (/media/movies inside container, backed by MEDIA_ROOT/movies on host)
-## - Baseline quality profiles (matching Radarr's built-in HD-1080p & Ultra-HD)
+## - Quality profiles (`480p`, `720p`, `1080p`, `4K` with lower-tier fallbacks)
 ## - qBittorrent download client (reached via `vpn:8080` on the `proxy` network,
 ##   since `qbittorrent` uses `network_mode: "service:vpn"`)
 ################################################################################
@@ -161,30 +161,94 @@ radarr:
       quality_profiles:
         delete_unmanaged: false
         definitions:
-          HD-1080p:
+          480p:
+            upgrades_allowed: true
+            upgrade_until_quality: Bluray-480p
+            language: original
+            qualities:
+              - Bluray-576p
+              - Bluray-480p
+              - name: WEB 480p
+                members:
+                  - WEBDL-480p
+                  - WEBRip-480p
+              - DVD
+              - SDTV
+          720p:
+            upgrades_allowed: true
+            upgrade_until_quality: Bluray-720p
+            language: original
+            qualities:
+              - Bluray-720p
+              - name: WEB 720p
+                members:
+                  - WEBDL-720p
+                  - WEBRip-720p
+              - HDTV-720p
+              - Bluray-576p
+              - Bluray-480p
+              - name: WEB 480p
+                members:
+                  - WEBDL-480p
+                  - WEBRip-480p
+              - DVD
+              - SDTV
+          1080p:
             upgrades_allowed: true
             upgrade_until_quality: Bluray-1080p
             language: original
             qualities:
-              - Remux-1080p
               - Bluray-1080p
               - name: WEB 1080p
                 members:
                   - WEBDL-1080p
                   - WEBRip-1080p
               - HDTV-1080p
-          Ultra-HD:
+              - Bluray-720p
+              - name: WEB 720p
+                members:
+                  - WEBDL-720p
+                  - WEBRip-720p
+              - HDTV-720p
+              - Bluray-576p
+              - Bluray-480p
+              - name: WEB 480p
+                members:
+                  - WEBDL-480p
+                  - WEBRip-480p
+              - DVD
+              - SDTV
+          4K:
             upgrades_allowed: true
-            upgrade_until_quality: Remux-2160p
+            upgrade_until_quality: Bluray-2160p
             language: original
             qualities:
-              - Remux-2160p
               - Bluray-2160p
               - name: WEB 2160p
                 members:
                   - WEBDL-2160p
                   - WEBRip-2160p
               - HDTV-2160p
+              - Bluray-1080p
+              - name: WEB 1080p
+                members:
+                  - WEBDL-1080p
+                  - WEBRip-1080p
+              - HDTV-1080p
+              - Bluray-720p
+              - name: WEB 720p
+                members:
+                  - WEBDL-720p
+                  - WEBRip-720p
+              - HDTV-720p
+              - Bluray-576p
+              - Bluray-480p
+              - name: WEB 480p
+                members:
+                  - WEBDL-480p
+                  - WEBRip-480p
+              - DVD
+              - SDTV
 
     download_clients:
       delete_unmanaged: false
@@ -206,7 +270,7 @@ radarr:
 ##
 ## Models:
 ## - Root folder (/media/tv inside container, backed by MEDIA_ROOT/tv on host)
-## - Baseline TV quality profile (matching Sonarr's built-in HD-1080p)
+## - Quality profiles (`480p`, `720p`, `1080p`, `4K` with lower-tier fallbacks)
 ## - qBittorrent download client (`host: vpn`, port 8080, category `tv`)
 ##
 ## NOTE (Phase 2 Watch Item):
@@ -253,7 +317,37 @@ sonarr:
       quality_profiles:
         delete_unmanaged: false
         definitions:
-          HD-1080p:
+          480p:
+            upgrades_allowed: true
+            upgrade_until: Bluray-480p
+            qualities:
+              - Bluray-576p
+              - Bluray-480p
+              - name: WEB 480p
+                members:
+                  - WEBDL-480p
+                  - WEBRip-480p
+              - DVD
+              - SDTV
+          720p:
+            upgrades_allowed: true
+            upgrade_until: Bluray-720p
+            qualities:
+              - Bluray-720p
+              - name: WEB 720p
+                members:
+                  - WEBDL-720p
+                  - WEBRip-720p
+              - HDTV-720p
+              - Bluray-576p
+              - Bluray-480p
+              - name: WEB 480p
+                members:
+                  - WEBDL-480p
+                  - WEBRip-480p
+              - DVD
+              - SDTV
+          1080p:
             upgrades_allowed: true
             upgrade_until: Bluray-1080p
             qualities:
@@ -263,6 +357,50 @@ sonarr:
                   - WEBDL-1080p
                   - WEBRip-1080p
               - HDTV-1080p
+              - Bluray-720p
+              - name: WEB 720p
+                members:
+                  - WEBDL-720p
+                  - WEBRip-720p
+              - HDTV-720p
+              - Bluray-576p
+              - Bluray-480p
+              - name: WEB 480p
+                members:
+                  - WEBDL-480p
+                  - WEBRip-480p
+              - DVD
+              - SDTV
+          4K:
+            upgrades_allowed: true
+            upgrade_until: Bluray-2160p
+            qualities:
+              - Bluray-2160p
+              - name: WEB 2160p
+                members:
+                  - WEBDL-2160p
+                  - WEBRip-2160p
+              - HDTV-2160p
+              - Bluray-1080p
+              - name: WEB 1080p
+                members:
+                  - WEBDL-1080p
+                  - WEBRip-1080p
+              - HDTV-1080p
+              - Bluray-720p
+              - name: WEB 720p
+                members:
+                  - WEBDL-720p
+                  - WEBRip-720p
+              - HDTV-720p
+              - Bluray-576p
+              - Bluray-480p
+              - name: WEB 480p
+                members:
+                  - WEBDL-480p
+                  - WEBRip-480p
+              - DVD
+              - SDTV
 
     download_clients:
       delete_unmanaged: false

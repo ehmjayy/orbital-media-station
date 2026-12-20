@@ -1164,9 +1164,11 @@ def step_overseerr_apply(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) 
     fallback_host = f"overseerr.{cfg.get('DOMAIN', 'example.com').strip()}"
     app_host = cfg.get("PUBLIC_OVERSEERR_HOST", fallback_host).strip()
     desired = {
-        "defaultPermissions": 288,
-        "globalMovieLimit": {"limit": 10, "days": 7},
-        "globalSeriesLimit": {"limit": 5, "days": 7},
+        "defaultPermissions": 160,
+        "defaultQuotas": {
+            "movie": {"quotaLimit": 10, "quotaDays": 7},
+            "tv": {"quotaLimit": 5, "quotaDays": 7},
+        },
         "applicationUrl": f"https://{app_host}",
     }
 
@@ -1722,8 +1724,8 @@ def check_qbit_drift(repo_root: Path = REPO_ROOT) -> tuple[int, list[str], list[
 
 
 BUILTIN_QUALITY_PROFILES: dict[str, set[str]] = {
-    "radarr": {"Any", "SD", "HD-720p", "HD - 720p/1080p"},
-    "sonarr": {"Any", "SD", "HD-720p", "HD - 720p/1080p", "Ultra-HD"},
+    "radarr": set(),
+    "sonarr": set(),
 }
 
 

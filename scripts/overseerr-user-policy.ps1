@@ -6,8 +6,8 @@
 .DESCRIPTION
   Thin Windows PowerShell wrapper around `scripts/overseerr-apply.py` (preserving
   `-WhatIf`, `-Url`, and `-SettingsFile`). When Python is unavailable, falls back
-  to updating the four `main` policy fields (`defaultPermissions`,
-  `globalMovieLimit`, `globalSeriesLimit`, `applicationUrl`) via
+  to updating the `main` policy fields (`defaultPermissions`,
+  `defaultQuotas`, `applicationUrl`) via
   `POST /api/v1/settings/main`.
 
 .PARAMETER Url
@@ -60,9 +60,11 @@ if (-not $apiKey) { throw 'Could not find main.apiKey in Overseerr settings.json
 $headers = @{ 'X-Api-Key' = $apiKey; 'Accept' = 'application/json' }
 
 $desired = [ordered]@{
-    defaultPermissions = 32 + 256
-    globalMovieLimit   = [ordered]@{ limit = 10; days = 7 }
-    globalSeriesLimit  = [ordered]@{ limit = 5;  days = 7 }
+    defaultPermissions = 32 + 128
+    defaultQuotas      = [ordered]@{
+        movie = [ordered]@{ quotaLimit = 10; quotaDays = 7 }
+        tv    = [ordered]@{ quotaLimit = 5;  quotaDays = 7 }
+    }
     applicationUrl     = 'https://overseerr.cooperstation.stream'
 }
 
@@ -99,16 +101,16 @@ try {
 
 $after = Invoke-RestMethod -Method Get -Uri "$Url/api/v1/settings/main" -Headers $headers
 $fail = @()
-if ([int]$after.defaultPermissions -ne 288) { $fail += "defaultPermissions=$($after.defaultPermissions) (want 288)" }
-if (-not $after.globalMovieLimit  -or $after.globalMovieLimit.limit  -ne 10 -or $after.globalMovieLimit.days  -ne 7) { $fail += 'globalMovieLimit mismatch' }
-if (-not $after.globalSeriesLimit -or $after.globalSeriesLimit.limit -ne 5  -or $after.globalSeriesLimit.days -ne 7) { $fail += 'globalSeriesLimit mismatch' }
+if ([int]$after.defaultPermissions -ne 160) { $fail += "defaultPermissions=$($after.defaultPermissions) (want 160)" }
+if (-not $after.defaultQuotas -or -not $after.defaultQuotas.movie -or $after.defaultQuotas.movie.quotaLimit -ne 10 -or $after.defaultQuotas.movie.quotaDays -ne 7) { $fail += 'defaultQuotas.movie mismatch' }
+if (-not $after.defaultQuotas -or -not $after.defaultQuotas.tv    -or $after.defaultQuotas.tv.quotaLimit    -ne 5  -or $after.defaultQuotas.tv.quotaDays    -ne 7) { $fail += 'defaultQuotas.tv mismatch' }
 if ($after.applicationUrl -ne $desired.applicationUrl) { $fail += "applicationUrl=$($after.applicationUrl)" }
 
 if ($fail.Count) { throw ("Read-back failed: " + ($fail -join '; ')) }
 
 $admin = Invoke-RestMethod -Method Get -Uri "$Url/api/v1/user/1" -Headers $headers
-Write-Host ("Verified: defaultPermissions={0}, movie {1}/{2}d, series {3}/{4}d, applicationUrl={5}" -f `
-    $after.defaultPermissions, $after.globalMovieLimit.limit, $after.globalMovieLimit.days, `
-    $after.globalSeriesLimit.limit, $after.globalSeriesLimit.days, $after.applicationUrl)
+Write-Host ("Verified: defaultPermissions={0}, movie {1}/{2}d, tv {3}/{4}d, applicationUrl={5}" -f `
+    $after.defaultPermissions, $after.defaultQuotas.movie.quotaLimit, $after.defaultQuotas.movie.quotaDays, `
+    $after.defaultQuotas.tv.quotaLimit, $after.defaultQuotas.tv.quotaDays, $after.applicationUrl)
 Write-Host ("User 1: permissions={0} movieLimit={1} seriesLimit={2} (not modified)" -f `
     $admin.permissions, $admin.movieQuotaLimit, $admin.seriesQuotaLimit)

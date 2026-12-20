@@ -160,7 +160,7 @@ $j.general | Select-Object enabled_integrations,enabled_providers,use_radarr,use
 
 # Overseerr: default policy (admin key from its own settings.json)
 $ov = Get-Content config/overseerr/settings.json -Raw | ConvertFrom-Json
-$ov.main | Select-Object defaultPermissions,newPlexLogin,localLogin,globalMovieLimit,globalSeriesLimit,applicationUrl
+$ov.main | Select-Object defaultPermissions,newPlexLogin,localLogin,defaultQuotas,applicationUrl
 (Invoke-RestMethod http://localhost:5055/api/v1/user/1 -Headers @{ 'X-Api-Key' = $ov.main.apiKey }) | Select-Object id,displayName,permissions
 
 # qBittorrent 5.3.x: list categories / torrents (login with .env.secrets credentials; cookie jar stays temp)

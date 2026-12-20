@@ -93,7 +93,7 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 | Configured by | **`buildarr.yml` → `radarr:`** (apply with `make buildarr-apply`) |
 | Authentication | Forms login required; `RADARR_AUTH_USERNAME` / `RADARR_AUTH_PASSWORD` from `.env.secrets` |
 | Root folder | `/media/movies` (accessible) |
-| Quality profiles | `HD-1080p` (upgrades on, until Bluray-1080p), `Ultra-HD` (upgrades on, until Remux-2160p); both allow only 1080p / 2160p tiers respectively. Apply-time defaults also exist (`Any`, `SD`, `HD-720p`, `HD - 720p/1080p`) and are managed with `delete_unmanaged: false` |
+| Quality profiles | `480p`, `720p`, `1080p`, `4K` (upgrades on, cutoffs `Bluray-480p` / `Bluray-720p` / `Bluray-1080p` / `Bluray-2160p`, lower-tier fallbacks, no Remux/CAM/junk tiers). Managed with `delete_unmanaged: false`; factory defaults `Any` and `HD - 720p/1080p` removed |
 | Download client | qBittorrent, host `vpn`, port `8080`, no SSL, category `movies`, username/password `QBITTORRENT_*`, `remove_completed_downloads: true`, `remove_failed_downloads: true` |
 | Notifications | `Plex` (`PlexServer` at `plex:32400`, `updateLibrary=true`, maps `/media/movies` → `/movies` on download/upgrade/rename/delete; synced idempotently post-apply by `buildarr-entrypoint.sh` using `PLEX_LOCAL_TOKEN`) |
 | Indexers | synced from Prowlarr (`fullSync`): LimeTorrents, The Pirate Bay, YTS — RSS, automatic and interactive search on, priority 25 |
@@ -111,7 +111,7 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 | Configured by | **`buildarr.yml` → `sonarr:`** |
 | Authentication | Forms login required; `SONARR_AUTH_USERNAME` / `SONARR_AUTH_PASSWORD` from `.env.secrets` |
 | Root folder | `/media/tv` (accessible) |
-| Quality profile | `HD-1080p` (upgrades on, until Bluray-1080p) — 1080p tiers only |
+| Quality profiles | `480p`, `720p`, `1080p`, `4K` (upgrades on, cutoffs `Bluray-480p` / `Bluray-720p` / `Bluray-1080p` / `Bluray-2160p`, lower-tier fallbacks, no Remux tiers). Factory defaults `Any` and `HD - 720p/1080p` removed |
 | Download client | qBittorrent, host `vpn`, port `8080`, no SSL, category `tv`, `remove_completed_downloads: true`, `remove_failed_downloads: true` |
 | Notifications | `Plex` (`PlexServer` at `plex:32400`, `updateLibrary=true`, maps `/media/tv` → `/tv` on download/upgrade/rename/delete; synced idempotently post-apply by `buildarr-entrypoint.sh` using `PLEX_LOCAL_TOKEN`) |
 | Indexers | synced from Prowlarr: LimeTorrents, The Pirate Bay (YTS does not index TV, so Prowlarr does not push it) |
@@ -162,9 +162,9 @@ Adding an indexer: prefer adding it under `indexers.indexers.definitions` in `bu
 | Volumes | `${CONFIG_ROOT}/overseerr:/config` (settings + SQLite DB) |
 | Configured by | **`scripts/overseerr-apply.py`** (`make apply` / `make plan`, or `.\scripts\overseerr-user-policy.ps1` wrapper) for `main` defaults, Plex link/libraries, Radarr/Sonarr links, and `public.initialized`; Overseerr UI for per-user overrides |
 | Plex | server `plex:32400` (`Cooper Station`), libraries `Movies` and `TV` enabled, machineId in `config/overseerr/settings.json` |
-| Radarr | `radarr:7878` default server (`isDefault: true`), root `/media/movies`, profile `HD-1080p` |
-| Sonarr | `sonarr:8989` default server (`isDefault: true`), root `/media/tv`, profile `HD-1080p`, season folders on |
-| Default policy | `defaultPermissions` 288 (REQUEST 32 + AUTO_APPROVE 256), `newPlexLogin` true, `localLogin` true, `partialRequestsEnabled` true, `region` `US`, `originalLanguage` `en`, `locale` `en`, global movie quota 10 / 7 days, series quota 5 / 7 days, `applicationUrl` `https://overseerr.cooperstation.stream` |
+| Radarr | `radarr:7878` default server (`isDefault: true`), root `/media/movies`, profile `1080p` |
+| Sonarr | `sonarr:8989` default server (`isDefault: true`), root `/media/tv`, profile `1080p`, season folders on |
+| Default policy | `defaultPermissions` 160 (`REQUEST` 32 + `AUTO_APPROVE` 128), `newPlexLogin` true, `localLogin` true, `partialRequestsEnabled` true, `region` `US`, `originalLanguage` `en`, `locale` `en`, `defaultQuotas` movie 10 / 7 days, tv 5 / 7 days, `applicationUrl` `https://overseerr.cooperstation.stream` |
 | Admin | user 1 (`Ehmjayy`) carries the `ADMIN` flag only (value 2); settings API works for it |
 | API key | `config/overseerr/settings.json` → `main.apiKey` (local file, never commit). Header `X-Api-Key` |
 | Data | `config/overseerr/db/db.sqlite3` (+ `-wal`, `-shm`) |

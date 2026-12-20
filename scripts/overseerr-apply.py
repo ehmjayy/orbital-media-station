@@ -3,12 +3,12 @@
 
 Reconciles Overseerr settings via its HTTP API (`POST /api/v1/settings/main`
 because Overseerr 1.34/1.35 returns 405 for PATCH, omitting read-only `apiKey`):
-  - `main`: default user permissions (288), weekly quotas (10 movies / 5 series
+  - `main`: default user permissions (160 = REQUEST 32 + AUTO_APPROVE 128), weekly quotas (10 movies / 5 series
     seasons per 7d), `applicationUrl`, auth/locale/region defaults
   - `plex`: `plex:32400` connection (refreshes server name + machineId) and
     enables the `Movies` and `TV` libraries
   - `radarr` / `sonarr`: default non-4K servers (`radarr:7878` `/media/movies`,
-    `sonarr:8989` `/media/tv` with season folders, `HD-1080p` profile resolved
+    `sonarr:8989` `/media/tv` with season folders, `1080p` profile resolved
     dynamically via `/test`, API keys from `.env.secrets`)
   - `public.initialized`: marks setup initialized if still false
 
@@ -163,7 +163,7 @@ def _desired_main_settings(env: dict[str, str]) -> dict[str, Any]:
         "applicationTitle": "Overseerr",
         "csrfProtection": False,
         "cacheImages": False,
-        "defaultPermissions": 288,
+        "defaultPermissions": 160,
         "hideAvailable": False,
         "localLogin": True,
         "newPlexLogin": True,
@@ -172,8 +172,10 @@ def _desired_main_settings(env: dict[str, str]) -> dict[str, Any]:
         "trustProxy": False,
         "partialRequestsEnabled": True,
         "locale": "en",
-        "globalMovieLimit": {"limit": 10, "days": 7},
-        "globalSeriesLimit": {"limit": 5, "days": 7},
+        "defaultQuotas": {
+            "movie": {"quotaLimit": 10, "quotaDays": 7},
+            "tv": {"quotaLimit": 5, "quotaDays": 7},
+        },
     }
     if cloudflared_on:
         domain = (env.get("DOMAIN") or "example.com").strip()
@@ -364,7 +366,7 @@ def _reconcile_radarr(
         "useSsl": False,
         "baseUrl": "",
     }
-    profile_id, _ = _resolve_profile_via_test(client, "radarr", test_payload, "HD-1080p", fallback_id)
+    profile_id, _ = _resolve_profile_via_test(client, "radarr", test_payload, "1080p", fallback_id)
 
     desired = {
         "name": "Radarr",
@@ -374,7 +376,7 @@ def _reconcile_radarr(
         "useSsl": False,
         "baseUrl": "",
         "activeProfileId": profile_id,
-        "activeProfileName": "HD-1080p",
+        "activeProfileName": "1080p",
         "activeDirectory": "/media/movies",
         "is4k": False,
         "minimumAvailability": "released",
@@ -386,7 +388,7 @@ def _reconcile_radarr(
     }
 
     if current is None:
-        print("    diff radarr[0]: <missing> -> Radarr (radarr:7878 /media/movies HD-1080p default=True)")
+        print("    diff radarr[0]: <missing> -> Radarr (radarr:7878 /media/movies 1080p default=True)")
         if dry_run:
             return True
         client.post("/api/v1/settings/radarr", desired)
@@ -443,7 +445,7 @@ def _reconcile_sonarr(
         "useSsl": False,
         "baseUrl": "",
     }
-    profile_id, lang_id = _resolve_profile_via_test(client, "sonarr", test_payload, "HD-1080p", fallback_id)
+    profile_id, lang_id = _resolve_profile_via_test(client, "sonarr", test_payload, "1080p", fallback_id)
     cur_lang = current.get("activeLanguageProfileId") if current else None
     resolved_lang_id = lang_id if lang_id is not None else (int(cur_lang) if cur_lang is not None else 1)
 
@@ -455,7 +457,7 @@ def _reconcile_sonarr(
         "useSsl": False,
         "baseUrl": "",
         "activeProfileId": profile_id,
-        "activeProfileName": "HD-1080p",
+        "activeProfileName": "1080p",
         "activeDirectory": "/media/tv",
         "activeLanguageProfileId": resolved_lang_id,
         "activeAnimeProfileId": current.get("activeAnimeProfileId") if current else None,
@@ -472,7 +474,7 @@ def _reconcile_sonarr(
     }
 
     if current is None:
-        print("    diff sonarr[0]: <missing> -> Sonarr (sonarr:8989 /media/tv HD-1080p seasonFolders=True default=True)")
+        print("    diff sonarr[0]: <missing> -> Sonarr (sonarr:8989 /media/tv 1080p seasonFolders=True default=True)")
         if dry_run:
             return True
         client.post("/api/v1/settings/sonarr", desired)

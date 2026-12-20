@@ -10,9 +10,9 @@ Set by `scripts/overseerr-apply.py` (wrapped by `scripts/overseerr-user-policy.p
 |---|---|---|
 | `newPlexLogin` | `true` | A Plex friend's first **Sign in with Plex** self-provisions an Overseerr user |
 | `localLogin` | `true` | Email/password accounts are possible in Overseerr (not used by this runbook) |
-| `defaultPermissions` | `288` = `REQUEST` (32) + `AUTO_APPROVE` (256) | New users can request **and** bypass approval |
-| `globalMovieLimit` | `10` per `7` days | Applies to every user without a per-user override |
-| `globalSeriesLimit` | `5` per `7` days | Series quotas count **seasons**, so 5 seasons/week is generous for binge-watching |
+| `defaultPermissions` | `160` = `REQUEST` (32) + `AUTO_APPROVE` (128) | New users can request **and** bypass approval for both movies and TV (note: `256` is `AUTO_APPROVE_MOVIE` only, `512` is `AUTO_APPROVE_TV`) |
+| `defaultQuotas.movie` | `quotaLimit: 10`, `quotaDays: 7` | Applies to every user without a per-user override |
+| `defaultQuotas.tv` | `quotaLimit: 5`, `quotaDays: 7` | Series quotas count **seasons**, so 5 seasons/week is generous for binge-watching |
 | `applicationUrl` | `https://overseerr.cooperstation.stream` | Correct links in notifications |
 | Admin (user 1) | `ADMIN` flag only (value 2) | Settings API works for it; if a settings page ever returns 403, grant full admin permissions in Settings → Users |
 
@@ -31,7 +31,7 @@ Script notes: reads the admin key from `config/overseerr/settings.json` (falling
 2. They open **`https://cooperstation.stream`** and press **Request something** (goes to `https://overseerr.cooperstation.stream`).
 3. Their first **Sign in with Plex** on Overseerr creates their account with the defaults above. No admin action needed.
 4. Tell them what they get: requests are auto-approved; **10 movies and 5 series seasons per week**; they watch on Plex (`https://app.plex.tv/desktop` or an app → *Cooper Station* under *More*).
-5. Optional: check Overseerr → Settings → Users — the new account should appear with permissions 288.
+5. Optional: check Overseerr → Settings → Users — the new account should appear with permissions 160.
 
 ## Per-user overrides
 

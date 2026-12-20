@@ -107,7 +107,7 @@ Symptom first, then commands to confirm and fix. Run everything from `C:\plex-se
 - **PATCH is 405; use POST** for `/api/v1/settings/main` on 1.34 and omit the read-only `apiKey`.
 - **`apiKey`** is in `config/overseerr/settings.json` → `main.apiKey`; the header is `X-Api-Key`.
 - **First admin via API** is created with the `ADMIN` flag only (value 2) when the wizard is driven through `POST /api/v1/auth/plex`; most `/api/v1/settings*` endpoints return 403 until the browser wizard is completed or full admin is granted. Here: browser Plex sign-in was done, flag-only admin; settings API works.
-- **`defaultPermissions`**: `REQUEST` 32, `AUTO_APPROVE` 256, `MANAGE_REQUESTS` 4, `ADMIN` 2, `MANAGE_USERS` 8.
+- **`defaultPermissions`**: `ADMIN` 2, `MANAGE_USERS` 8, `MANAGE_REQUESTS` 16, `REQUEST` 32, `VOTE` 64, `AUTO_APPROVE` 128 (movies & TV), `AUTO_APPROVE_MOVIE` 256, `AUTO_APPROVE_TV` 512. Quotas live under `defaultQuotas.movie` / `defaultQuotas.tv` (`quotaLimit`, `quotaDays`), not `globalMovieLimit` / `globalSeriesLimit`.
 
 ### Maintainerr (v3.34.0)
 
@@ -119,7 +119,7 @@ Symptom first, then commands to confirm and fix. Run everything from `C:\plex-se
 ### Radarr / Sonarr / Prowlarr
 
 - Radarr v6 / Sonarr v4 reject quality profiles with `minUpgradeFormatScore` 0 → patched to 1 by the Buildarr entrypoint.
-- Radarr/Sonarr profile cutoffs behave as "upgrade until", quality tiers in `buildarr.yml` are limited to 1080p (`HD-1080p`) and 2160p (`Ultra-HD`) groups. Unmanaged default profiles exist and are left alone.
+- Radarr/Sonarr profile cutoffs behave as "upgrade until"; `buildarr.yml` defines `480p`, `720p`, `1080p`, and `4K` with lower-tier fallbacks (no Remux/CAM tiers). Factory defaults `Any` and `HD - 720p/1080p` were removed.
 - Prowlarr v2 `HostConfigResource` requires `passwordConfirmation` matching `password` and a `logSizeLimit` → entrypoint patch; `Other` category duplicate (0 vs 8000) → rewritten to 8000; Sonarr `NabCategory` extended with `OTHER = 8000` so LimeTorrents syncs.
 - Prowlarr App `syncCategories` for Radarr/Sonarr must include `Other`; Radarr gets all three indexers, Sonarr only the TV-capable two (YTS is not pushed).
 
