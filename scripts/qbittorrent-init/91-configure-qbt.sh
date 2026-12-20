@@ -148,6 +148,11 @@ desired_conf: dict[str, dict[str, str]] = {
         "Session\\GlobalMaxRatio": "0",
         "Session\\ShareLimitAction": "Stop",
         "Session\\Port": "8694",
+        "Session\\LSDEnabled": "false",
+        "Session\\AnonymousModeEnabled": "true",
+    },
+    "Network": {
+        "PortForwardingEnabled": "false",
     },
     "LegalNotice": {
         "Accepted": "true",

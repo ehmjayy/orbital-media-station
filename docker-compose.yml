@@ -32,9 +32,8 @@ services:
     ports:
       # qBittorrent WebUI
       - "8080:8080"
-      # qBittorrent connection port
-      - "8694:8694"
-      - "8694:8694/udp"
+      # Note: BitTorrent port 8694 is NOT published on the host; qBittorrent
+      # binds strictly to tun0 inside the VPN namespace.
       # NZBGet WebUI (if needed later)
       - "6789:6789"
     # Non-secret config comes from .env.config (via --env-file)
@@ -50,6 +49,10 @@ services:
       - WIREGUARD_PERSISTENT_KEEPALIVE_INTERVAL=25s
       # Kill switch is enabled by default in Gluetun
       - FIREWALL_OUTBOUND_SUBNETS=172.16.0.0/12,192.168.0.0/16
+      # Internal-only HTTP proxy on Docker `proxy` network (not published on host)
+      # so Prowlarr routes indexer queries and .torrent fetches through the VPN.
+      - HTTPPROXY=on
+      - HTTPPROXY_LISTENING_ADDRESS=:8888
       - TZ=${TZ:-UTC}
       - PUID=${PUID:-1000}
       - PGID=${PGID:-1000}
@@ -462,6 +465,7 @@ services:
     environment:
       - TZ=${TZ:-UTC}
       - PLEX_ENABLED=${PLEX_ENABLED:-true}
+      - VPN_ENABLED=${VPN_ENABLED:-true}
       - PROWLARR_ENABLED=${PROWLARR_ENABLED:-true}
       - RADARR_ENABLED=${RADARR_ENABLED:-true}
       - SONARR_ENABLED=${SONARR_ENABLED:-true}

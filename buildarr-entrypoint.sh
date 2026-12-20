@@ -167,6 +167,7 @@ prowlarr_on = _env_bool("PROWLARR_ENABLED", True)
 radarr_on = _env_bool("RADARR_ENABLED", True)
 sonarr_on = _env_bool("SONARR_ENABLED", True)
 qbit_on = _env_bool("QBITTORRENT_ENABLED", True)
+vpn_on = _env_bool("VPN_ENABLED", True)
 
 if not (prowlarr_on or radarr_on or sonarr_on):
     print("==> [skip] Buildarr: prowlarr, radarr, and sonarr are all disabled")
@@ -179,6 +180,10 @@ data = yaml.safe_load(template_path.read_text(encoding="utf-8")) or {}
 if not prowlarr_on:
     data.pop("prowlarr", None)
 elif isinstance(data.get("prowlarr"), dict):
+    if not vpn_on:
+        indexers_cfg = ((data["prowlarr"].get("settings") or {}).get("indexers") or {})
+        if isinstance(indexers_cfg, dict):
+            indexers_cfg.pop("proxies", None)
     apps = ((data["prowlarr"].get("settings") or {}).get("apps") or {})
     app_block = apps.get("applications")
     if isinstance(app_block, dict) and isinstance(app_block.get("definitions"), dict):

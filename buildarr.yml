@@ -41,6 +41,13 @@ prowlarr:
     # Persisted Cardigann indexers from config/prowlarr/prowlarr.db.
     # `delete_unmanaged: false` ensures manually added UI indexers are preserved.
     indexers:
+      proxies:
+        delete_unmanaged: false
+        definitions:
+          "Gluetun VPN":
+            type: http
+            hostname: vpn
+            port: 8888
       indexers:
         delete_unmanaged: false
         definitions:
