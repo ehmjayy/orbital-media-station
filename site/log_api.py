@@ -16,11 +16,8 @@ import xml.etree.ElementTree as ET
 DATA_PATH = os.environ.get("STATION_LOG_PATH", "/data/station-log.json")
 SITE_DISPLAY_NAME = (
     os.environ.get("SITE_NAME", "").strip()
-    or (
-        f"{os.environ['PLEX_FRIENDLY_NAME'].strip()} Site"
-        if os.environ.get("PLEX_FRIENDLY_NAME", "").strip()
-        else "Status Site"
-    )
+    or os.environ.get("PLEX_FRIENDLY_NAME", "").strip()
+    or "Status Site"
 )
 USER_AGENT = "StackSiteHealth/1.0"
 MAX_BODY_BYTES = 65536
@@ -154,16 +151,16 @@ def _probe_npm():
 
 
 SERVICE_PROBES = [
-    ("plex", "Plex", "Media server", lambda: _probe_plex()),
-    ("overseerr", "Overseerr", "Media requests", lambda: _probe_overseerr()),
-    ("radarr", "Radarr", "Movies automation", lambda: _probe_arr_ping("http://radarr:7878/ping")),
-    ("sonarr", "Sonarr", "TV automation", lambda: _probe_arr_ping("http://sonarr:8989/ping")),
-    ("prowlarr", "Prowlarr", "Indexer manager", lambda: _probe_arr_ping("http://prowlarr:9696/ping")),
     ("bazarr", "Bazarr", "Subtitles", lambda: _probe_http_ok("http://bazarr:6767/", "Web UI OK")),
-    ("qbittorrent", "qBittorrent", "Downloads (via VPN)", lambda: _probe_http_ok("http://vpn:8080/", "WebUI via vpn:8080")),
+    ("maintainerr", "Maintainerr", "Storage", lambda: _probe_http_ok("http://maintainerr:6246/", "Web UI OK")),
+    ("npm", "Nginx Proxy Mgr", "Reverse proxy", lambda: _probe_npm()),
+    ("overseerr", "Overseerr", "Requests", lambda: _probe_overseerr()),
+    ("plex", "Plex", "Streaming", lambda: _probe_plex()),
+    ("prowlarr", "Prowlarr", "Indexers", lambda: _probe_arr_ping("http://prowlarr:9696/ping")),
+    ("qbittorrent", "qBittorrent", "Downloads", lambda: _probe_http_ok("http://vpn:8080/", "WebUI via vpn:8080")),
+    ("radarr", "Radarr", "Movies", lambda: _probe_arr_ping("http://radarr:7878/ping")),
+    ("sonarr", "Sonarr", "TV", lambda: _probe_arr_ping("http://sonarr:8989/ping")),
     ("vpn", "VPN Gateway", "Gluetun kill switch", lambda: _probe_gluetun()),
-    ("maintainerr", "Maintainerr", "Storage retention", lambda: _probe_http_ok("http://maintainerr:6246/", "Web UI OK")),
-    ("npm", "Nginx Proxy Mgr", "LAN reverse proxy", lambda: _probe_npm()),
 ]
 
 
@@ -359,11 +356,12 @@ def collect_health(force=False):
     results.append({
         "id": "site",
         "name": SITE_DISPLAY_NAME,
-        "role": "Landing & admin",
+        "role": "Landing page",
         "status": "nominal",
         "latencyMs": 1,
         "detail": "Serving",
     })
+    results.sort(key=lambda r: r["name"].lower())
 
     total = len(results)
     up_count = sum(1 for r in results if r["status"] == "nominal")
@@ -426,19 +424,19 @@ def build_public_status(health):
         checks.append(plex_ok)
         public_services.append({
             "id": "plex",
-            "name": "Streaming (Plex)",
+            "name": "Watch on Plex",
             "status": "nominal" if plex_ok else "down",
             "statusLabel": "Online" if plex_ok else "Offline",
-            "detail": "Library & playback available" if plex_ok else "Server unreachable",
+            "detail": "Library & playback" if plex_ok else "Server unreachable",
         })
     if ov_enabled:
         checks.append(req_ok)
         public_services.append({
             "id": "overseerr",
-            "name": "Requests",
+            "name": "Request on Overseerr",
             "status": "nominal" if req_ok else "down",
             "statusLabel": "Online" if req_ok else "Offline",
-            "detail": "Ready for new requests" if req_ok else "Request portal unreachable",
+            "detail": "Ask for a movie or show" if req_ok else "Request portal unreachable",
         })
 
     if not checks or all(checks):
