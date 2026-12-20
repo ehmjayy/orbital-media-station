@@ -62,28 +62,64 @@ Ask which workflow applies before touching files:
 ## Workflow A — Greenfield custom site authoring
 
 1. **Gather user intent (before writing HTML/CSS):**
-   - Station/server brand name (`PLEX_FRIENDLY_NAME` / display title), tagline,
-     visual theme/aesthetic, and whether they want the optional sections
-     (live status pill + drawer, Active Transmissions, Station Log
-     announcements, first-time user guide).
-   - Confirm `.env.config` values: `DOMAIN`, `PUBLIC_SITE_HOST`,
-     `PUBLIC_ADMIN_HOST`, `PUBLIC_OVERSEERR_HOST` (and optional `PUBLIC_WWW_HOST`).
-2. **Design & write UI under `${CONFIG_ROOT}/site/pages/`:**
+   - **Naming pair & voice:** Public station/server brand name
+     (`PLEX_FRIENDLY_NAME` / display title), distinct short admin dashboard
+     title (e.g. Ops / Mission Control), tagline, status-pill copy (`nominal` /
+     `degraded` / `down`), idle-stream text, footer wording, and which optional
+     sections to include (live status pill + drawer, Active Transmissions,
+     Station Log announcements, first-time user guide).
+   - **Theme, style & visual system:** Dark vs. light mode, background/surface
+     and accent palette, typography/layout feel, and distinct visual cues
+     between public and admin icons (e.g. badge or accent shift so they are easy
+     to tell apart in tabs and on a home screen). Aim for a single
+     dependency-free `assets/style.css` (no build step, no external CDNs/fonts)
+     and WCAG AA contrast (`4.5:1` text, `3:1` UI — verify over any gradients
+     or translucent glass panels).
+   - **CSS portability & color alignment:** Keep `theme_color` /
+     `background_color` aligned across `assets/style.css`,
+     `<meta name="theme-color">`, and both web manifests. Prefer plain sRGB
+     hex/`rgba()` values (avoid relying on `@layer`, nested CSS, or subgrid)
+     and lightweight pure-CSS decorative backgrounds (see
+     [§8 Theme, Branding & Frontend Patterns](references/site-contract.md#8-theme-branding--frontend-patterns-recommended)).
+   - **Environment & enabled services:** Confirm `.env.config` values: `DOMAIN`,
+     `PUBLIC_SITE_HOST`, `PUBLIC_ADMIN_HOST`, `PUBLIC_OVERSEERR_HOST` (and
+     optional `PUBLIC_WWW_HOST`), plus which `*_ENABLED` toggles are `true` so
+     `admin.html` only renders links to enabled services.
+2. **Design & write UI under `${CONFIG_ROOT}/site/pages/`** (or your private
+   instance repo's `<instance-dir>/site/` and run `make instance-sync`):
    - Implement `index.html` and `admin.html` (plus optional `assets/style.css`,
      `favicon.svg`, `robots.txt`) directly against the contracts in
      [references/site-contract.md](references/site-contract.md):
      - **Public `index.html`:** Consume `GET /api/status` and
        `GET /assets/station-log.json` only. Link **only** to Plex
-       (`https://app.plex.tv/desktop` / `https://watch.plex.tv/`) and Overseerr
-       (`https://${PUBLIC_OVERSEERR_HOST}`). **Never** include LAN IPs, ports,
-       API keys, viewer names, or admin hostnames.
+       (`https://app.plex.tv/desktop`, switching to `https://watch.plex.tv/` on
+       mobile/iPadOS) and Overseerr (`https://${PUBLIC_OVERSEERR_HOST}`). Add
+       `<meta name="robots" content="index, follow">`. **Never** include LAN
+       IPs, ports, API keys, viewer names, or admin hostnames.
      - **Admin `admin.html`:** Consume `GET /api/health` and
-       `GET`/`PUT /api/station-log`. Link to the Access-gated
+       `GET`/`PUT /api/station-log`. Link **only** to enabled Access-gated
        `https://{radarr,sonarr,prowlarr,bazarr,qbittorrent,maintainerr,npm}.${DOMAIN}`
-       hosts, `https://${PUBLIC_OVERSEERR_HOST}`, and `https://app.plex.tv/desktop`.
-       Add `<meta name="robots" content="noindex, nofollow, noarchive">`.
+       hosts, `https://${PUBLIC_OVERSEERR_HOST}`, and
+       `https://app.plex.tv/desktop`. Add
+       `<meta name="robots" content="noindex, nofollow, noarchive">`.
+     - **Shared `assets/` safety:** Everything under `assets/` is copied to
+       **both** `/srv/public` and `/srv/admin`, so never place private or
+       sensitive files there.
+     - **Safety, UX & accessibility:** Render all API and `station-log.json`
+       strings with `textContent` (never `innerHTML`), handle Cloudflare Access
+       session expiry on `/api/health` with `redirect: 'manual'`, poll every
+       ~15 s with `?fresh=1` on manual Refresh, hide the public Station Log
+       section when empty (showing top 3 + expand toggle when longer), and
+       include a `.skip` link, `aria-expanded` / `aria-controls`, and
+       `aria-live="polite"` on form feedback (details in
+       [§8](references/site-contract.md#8-theme-branding--frontend-patterns-recommended)).
      - Use `assets/style.css` (relative or `/assets/style.css`) if using an
        external stylesheet so `init.sh` can automatically stamp `?v=<sha256>`.
+     - **Optional installable PWAs:** To make the public and admin sites
+       installable with distinct names and icons, follow
+       [§7 Installable PWAs & Separate Icons](references/site-contract.md#7-installable-pwas--separate-icons-optional)
+       (`manifest.{public,admin}.webmanifest`, `sw.public.js` / optional
+       `sw.admin.js`, and separate icon files under `assets/`).
 3. **Enable & verify:**
    - Set `SITE_ENABLED=true` in `.env.config`.
    - Ensure `PLEX_ADMIN_TOKEN` (or `PLEX_LOCAL_TOKEN`) is populated in
@@ -98,8 +134,17 @@ Ask which workflow applies before touching files:
 ## Workflow B — Migrating an existing site onto a new stack
 
 1. **Restore UI & state locally (keep out of Git):**
-   - Copy the user's existing `index.html`, `admin.html`, `favicon.svg`,
-     `robots.txt`, and `assets/` into `${CONFIG_ROOT}/site/pages/`.
+   - **Preferred (private instance repo):** Keep `.env.config` and `site/` in a
+     separate private repo and run `make instance-sync` (uses `INSTANCE_DIR`,
+     `--instance-dir <path>`, or the default sibling repo).
+     [`scripts/sync-instance.py`](../../../scripts/sync-instance.py) mirrors
+     `<instance-dir>/site/` → `${CONFIG_ROOT}/site/pages/` and `.env.config` →
+     repo root while preserving `.env.secrets` and `station-log.json` (run
+     `python scripts/sync-instance.py --dry-run` first if unsure).
+   - **Manual copy:** Copy the user's existing `index.html`, `admin.html`,
+     `favicon.svg`, `robots.txt`, and `assets/` (plus any `favicon.{ico,png}`,
+     `apple-touch-icon.png`, `manifest.{public,admin}.webmanifest`, and
+     `sw.{public,admin}.js`) into `${CONFIG_ROOT}/site/pages/`.
    - Copy their existing `station-log.json` into `${CONFIG_ROOT}/site/station-log.json`.
    - Verify `git status` shows zero tracked/untracked personal UI files under
      `site/` (`config/*/` is gitignored).
@@ -118,11 +163,22 @@ Ask which workflow applies before touching files:
 
 ## Workflow C — Editing & troubleshooting
 
-- **Edit existing UI:** Edit files in your private instance repo's `site/` directory (e.g., `../cooper-station/site/`) and run `make instance-sync` (or edit `${CONFIG_ROOT}/site/pages/` directly), then run
+- **Edit existing UI:** Edit files in your private instance repo's
+  `<instance-dir>/site/` directory and run `make instance-sync` (preview with
+  `python scripts/sync-instance.py --dry-run`). **Important:** `sync-instance.py`
+  mirrors the tree and **deletes** files in `${CONFIG_ROOT}/site/pages/` that
+  are absent from `<instance-dir>/site/` — do not edit `${CONFIG_ROOT}/site/pages/`
+  directly when using an instance repo, or the next sync will overwrite/remove
+  your changes. If you do not use an instance repo, edit
+  `${CONFIG_ROOT}/site/pages/` directly. Then run
   `docker compose --env-file .env.config --profile advanced restart site`
   (no image rebuild needed; `init.sh` re-copies `/custom` → `/srv/{public,admin}`
   and recalculates `style.css?v=<hash>` on every start) followed by
   `make site-check` and `make edge-verify`.
+- **Stale icons, images, JS, or precached files:** `init.sh` only auto-hashes
+  `assets/style.css`. After replacing other files under `assets/` or icons,
+  bump query strings/filenames (or purge Cloudflare's `/assets/*` cache TTL) and
+  bump `CACHE_NAME` in `sw.public.js` if those paths are precached.
 - **`444` / connection closed via Cloudflare:** The tunnel route is missing
   `httpHostHeader` (must match `PUBLIC_SITE_HOST`, `PUBLIC_WWW_HOST`, or
   `PUBLIC_ADMIN_HOST`) — run `make edge-check` / `make edge-apply`.

@@ -125,9 +125,10 @@ the user:
 ### 5. `site/` handoff (custom UI)
 - If deploying the public landing / admin status portal, load
   [`station-admin-site`](../station-admin-site/SKILL.md) to author custom-styled
-  pages under `${CONFIG_ROOT}/site/pages/`, set `SITE_ENABLED=true` in
-  `.env.config`, then run `make site-build` → `make site-check` →
-  `make edge-apply` → `make edge-verify`.
+  pages under `${CONFIG_ROOT}/site/pages/` (or in a separate private instance
+  repo synced via `make instance-sync` / `scripts/sync-instance.py`), set
+  `SITE_ENABLED=true` in `.env.config`, then run `make site-build` →
+  `make site-check` → `make edge-apply` → `make edge-verify`.
 - If `site` is not used on this host, keep `SITE_ENABLED=false` (default in
   `.env.config.example`); `make apply` and `make edge-apply` skip `site` and
   `site` edge routes cleanly.
@@ -196,12 +197,18 @@ Run in order from the new repo root:
    to audit any unmanaged UI additions).
 
 ### 5. `site/` migration handoff (custom UI)
-- Restore any custom `index.html`, `admin.html`, `assets/`, `favicon.svg`, and
-  `robots.txt` into `${CONFIG_ROOT}/site/pages/` plus
-  `config/site/station-log.json`, then load
-  [`station-admin-site`](../station-admin-site/SKILL.md) to update domain links,
-  set `SITE_ENABLED=true`, and run `make site-build` → `make site-check` →
-  `make edge-verify`.
+- If you keep `.env.config` and `site/` in a private instance repo, run
+  `make instance-sync` (set `INSTANCE_DIR` or pass `--instance-dir <path>` to
+  `scripts/sync-instance.py`; `--dry-run` previews changes). It copies
+  `.env.config` and **mirrors** `<instance-dir>/site/` →
+  `${CONFIG_ROOT}/site/pages/` (removing extra files in the target dir) while
+  preserving `.env.secrets` and `config/site/station-log.json`.
+- Otherwise, restore any custom `index.html`, `admin.html`, `assets/`,
+  `favicon.svg`, and `robots.txt` (plus any PWA manifests/service workers) into
+  `${CONFIG_ROOT}/site/pages/` plus `config/site/station-log.json`.
+- Then load [`station-admin-site`](../station-admin-site/SKILL.md) to update
+  domain links, set `SITE_ENABLED=true`, and run `make site-build` →
+  `make site-check` → `make edge-verify`.
 - Set `SITE_ENABLED=false` if `site` is not used on the new host.
 
 ---
