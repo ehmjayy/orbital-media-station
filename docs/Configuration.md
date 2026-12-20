@@ -205,6 +205,20 @@ Under WireGuard Gluetun keeps `eth0`'s main default route and routes the tunnel 
 
 It is applied automatically on every container start by the LinuxServer custom-init hook [`scripts/qbittorrent-init/90-bind-tun0.sh`](../scripts/qbittorrent-init/90-bind-tun0.sh), mounted read-only at `/custom-cont-init.d` on the `qbittorrent` service in `docker-compose.yml`. Verify: `docker logs qbittorrent | Select-String qbittorrent-init` → `Session\Interface -> tun0`; `curl` the WebUI API `/api/v2/app/preferences` → `current_network_interface == "tun0"`.
 
+### qBittorrent queue & connection limits
+
+Tracked by `check_qbit_drift` in `scripts/bootstrap.py` (`make drift`):
+
+| Setting | Value | Rationale |
+|---|---|---|
+| `queueing_enabled` | `true` | Keep queueing active so bursts don't thrash the USB HDD |
+| `max_active_downloads` | `6` | Balances queue throughput against single USB HDD random writes (`D:`) |
+| `max_active_uploads` | `3` | `max_ratio=0` stops seeding on completion |
+| `max_active_torrents` | `9` | Headroom for `6` downloads + `3` uploads |
+| `max_active_checking_torrents` | `1` | Avoids stalling downloads or Plex reads during hash checks |
+| `dont_count_slow_torrents` | `true` | Prevents stalled/slow peers (common without port forwarding) from starving the queue |
+| `max_connec` / `max_connec_per_torrent` | `400` / `75` | Lighter WireGuard/NAT connection footprint |
+
 ### Switching provider (or rotating IVPN keys)
 
 1. Edit `.env.config` (`VPN_PROVIDER`, `VPN_PROTOCOL`) and `.env.secrets` (the `WIREGUARD_*` keys for IVPN; for NordVPN use `VPN_PROVIDER=nordvpn`, `VPN_PROTOCOL=openvpn`, `OPENVPN_USER`/`OPENVPN_PASSWORD` and `SERVER_COUNTRIES`).

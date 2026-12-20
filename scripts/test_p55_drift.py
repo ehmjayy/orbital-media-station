@@ -245,6 +245,14 @@ class BootstrapDriftAndExportTests(unittest.TestCase):
                             "max_ratio_act": 0,
                             "listen_port": 8694,
                             "web_ui_username": "admin",
+                            "queueing_enabled": True,
+                            "max_active_downloads": 6,
+                            "max_active_uploads": 3,
+                            "max_active_torrents": 9,
+                            "max_active_checking_torrents": 1,
+                            "dont_count_slow_torrents": True,
+                            "max_connec": 400,
+                            "max_connec_per_torrent": 75,
                         })
                     return FakeResp(self.cats)
 
