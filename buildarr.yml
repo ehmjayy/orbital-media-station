@@ -40,6 +40,10 @@ prowlarr:
 
     # Persisted Cardigann indexers from config/prowlarr/prowlarr.db.
     # `delete_unmanaged: false` ensures manually added UI indexers are preserved.
+    tags:
+      definitions:
+        - flaresolverr
+
     indexers:
       proxies:
         delete_unmanaged: false
@@ -48,6 +52,12 @@ prowlarr:
             type: http
             hostname: vpn
             port: 8888
+          "FlareSolverr":
+            type: flaresolverr
+            host_url: http://flaresolverr:8191
+            request_timeout: 60
+            tags:
+              - flaresolverr
       indexers:
         delete_unmanaged: false
         definitions:
@@ -75,6 +85,22 @@ prowlarr:
             sync_profile: Standard
             redirect: false
             priority: 25
+          "EZTV":
+            type: eztv
+            enable: true
+            sync_profile: Standard
+            redirect: false
+            priority: 25
+            tags:
+              - flaresolverr
+          "1337x":
+            type: "1337x"
+            enable: true
+            sync_profile: Standard
+            redirect: false
+            priority: 25
+            tags:
+              - flaresolverr
 
     # App sync profile + Prowlarr Application links for Radarr & Sonarr.
     apps:
@@ -117,6 +143,7 @@ prowlarr:
             sync_level: full-sync
             # Include "Other" (8000) alongside TV/* and TV/Anime for LimeTorrents keywordless test.
             sync_categories:
+              - TV
               - TV/WEB-DL
               - TV/Foreign
               - TV/SD

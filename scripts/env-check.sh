@@ -68,7 +68,8 @@ for pair in \
     "site:SITE_ENABLED" \
     "tdarr:TDARR_ENABLED" \
     "sportarr:SPORTARR_ENABLED" \
-    "autobrr:AUTOBRR_ENABLED"; do
+    "autobrr:AUTOBRR_ENABLED" \
+    "flaresolverr:FLARESOLVERR_ENABLED"; do
     svc=${pair%%:*}
     var=${pair#*:}
     parse_bool_flag "$var"
@@ -90,7 +91,7 @@ fi
 
 enabled_list=""
 profile_args=""
-for svc in plex vpn qbittorrent radarr sonarr prowlarr bazarr overseerr maintainerr npm cloudflared site tdarr sportarr autobrr; do
+for svc in plex vpn qbittorrent radarr sonarr prowlarr bazarr overseerr maintainerr npm cloudflared site tdarr sportarr autobrr flaresolverr; do
     if is_enabled "$svc"; then
         enabled_list="${enabled_list:+$enabled_list, }$svc"
         profile_args="$profile_args --profile $svc"

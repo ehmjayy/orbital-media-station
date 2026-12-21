@@ -8,7 +8,8 @@ Cooper Station is a single Windows host (`Endurance`) running Docker Desktop wit
  friend's browser ──► https://overseerr.cooperstation.stream (Cloudflare Tunnel → overseerr:5055)
         │  chooses movie / series; auto-approved (default policy)
         ▼
-   Radarr / Sonarr  ──search──► Prowlarr (4 indexers: The Pirate Bay, LimeTorrents, YTS, Knaben)
+   Radarr / Sonarr  ──search──► Prowlarr (6 indexers: The Pirate Bay, LimeTorrents, YTS, Knaben, EZTV*, 1337x*)
+                                          (*via optional FlareSolverr proxy on `proxy` network)
         │  grabs best release
         ▼
    vpn (Gluetun, IVPN WireGuard)  ◄── network namespace of ──  qbittorrent  ──► /media/downloads (pauses at ratio 0)
@@ -102,7 +103,7 @@ Detail: [Networking](Networking.md).
 | Router port-forwarding | Tunnel is outbound-only; nothing is published on the WAN |
 | Tailscale / tailnet | Dropped 2026-12-15 — admin access is Cloudflare Tunnel + Access (see [Decision Log](Decision-Log.md#decisions-that-still-hold)) |
 | NZBGet / Usenet | No such service in `docker-compose.yml`; port `6789` on `vpn` is only a placeholder map, nothing listens. Nothing uses Usenet today |
-| Upstream-template extras (Readarr, Lidarr, Autobrr, FlareSolverr, Tautulli, Plex Meta Manager, Wizarr, Recyclarr, Dozzle, Unpackerr, …) | Present only in the upstream `advanced-compose.yml`; not in `docker-compose.yml`, not running |
+| Upstream-template extras (Readarr, Lidarr, Autobrr, Tautulli, Plex Meta Manager, Wizarr, Recyclarr, Dozzle, Unpackerr, …) | Present only in the upstream `advanced-compose.yml`; not in `docker-compose.yml`, not running (`flaresolverr` and `autobrr` have opt-in compose profiles) |
 | Cloudflare-proxied Plex (`plex.` hostname) | Streaming through Cloudflare is against their terms; Plex uses its own remote access |
 | NPM as a public entry point | NPM is kept for LAN TLS only; no proxy hosts for tunnel hostnames |
 | Watchtower / automated container updates | Updates are manual and explicit (see [Maintenance § Updates](Maintenance.md#updates)) |

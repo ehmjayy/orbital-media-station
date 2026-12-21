@@ -96,7 +96,7 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 | Quality profiles | `480p`, `720p`, `1080p`, `4K` (upgrades on, cutoffs `Bluray-480p` / `Bluray-720p` / `Bluray-1080p` / `Bluray-2160p`, lower-tier fallbacks, no Remux/CAM/junk tiers). Managed with `delete_unmanaged: false`; factory defaults `Any` and `HD - 720p/1080p` removed |
 | Download client | qBittorrent, host `vpn`, port `8080`, no SSL, category `movies`, username/password `QBITTORRENT_*`, `remove_completed_downloads: true`, `remove_failed_downloads: true` |
 | Notifications | `Plex` (`PlexServer` at `plex:32400`, `updateLibrary=true`, maps `/media/movies` → `/movies` on download/upgrade/rename/delete; synced idempotently post-apply by `buildarr-entrypoint.sh` using `PLEX_LOCAL_TOKEN`) |
-| Indexers | synced from Prowlarr (`fullSync`): Knaben, LimeTorrents, The Pirate Bay, YTS — RSS, automatic and interactive search on, priority 25 |
+| Indexers | synced from Prowlarr (`fullSync`): 1337x, Knaben, LimeTorrents, The Pirate Bay, YTS — RSS, automatic and interactive search on, priority 25 (EZTV is TV-only) |
 | Naming | managed in `buildarr.yml` (`rename_movies: false`, `replace_illegal_characters: true`, `colon_replacement: space_dash_space`, `{Movie Title} ({Release Year}) {Quality Full}`) |
 | API | `http://localhost:7878/api/v3/…`, header `X-Api-Key: <RADARR_API_KEY>` |
 | Backups | `config/radarr/Backups/scheduled/` (built-in scheduled backup) |
@@ -114,7 +114,7 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 | Quality profiles | `480p`, `720p`, `1080p`, `4K` (upgrades on, cutoffs `Bluray-480p` / `Bluray-720p` / `Bluray-1080p` / `Bluray-2160p`, lower-tier fallbacks, no Remux tiers). Factory defaults `Any` and `HD - 720p/1080p` removed |
 | Download client | qBittorrent, host `vpn`, port `8080`, no SSL, category `tv`, `remove_completed_downloads: true`, `remove_failed_downloads: true` |
 | Notifications | `Plex` (`PlexServer` at `plex:32400`, `updateLibrary=true`, maps `/media/tv` → `/tv` on download/upgrade/rename/delete; synced idempotently post-apply by `buildarr-entrypoint.sh` using `PLEX_LOCAL_TOKEN`) |
-| Indexers | synced from Prowlarr: Knaben, LimeTorrents, The Pirate Bay (YTS does not index TV, so Prowlarr does not push it) |
+| Indexers | synced from Prowlarr: 1337x, EZTV, Knaben, LimeTorrents, The Pirate Bay (YTS does not index TV, so Prowlarr does not push it) |
 | Naming | managed in `buildarr.yml` (`rename_episodes: false`, `replace_illegal_characters: true`, `multiepisode_style: prefixed_range`, `{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}`) |
 | API | `http://localhost:8989/api/v3/…`, header `X-Api-Key: <SONARR_API_KEY>` |
 | Backups | `config/sonarr/Backups/scheduled/` |
@@ -130,7 +130,8 @@ Both Arrs and qBittorrent share the **single** `/media` mount (`${MEDIA_ROOT}:/m
 | Volumes | `${CONFIG_ROOT}/prowlarr:/config` |
 | Configured by | **`buildarr.yml` → `prowlarr:`** |
 | Authentication | Forms login required; `PROWLARR_AUTH_USERNAME` / `PROWLARR_AUTH_PASSWORD` from `.env.secrets` |
-| Indexers | The Pirate Bay, LimeTorrents, YTS, Knaben (all public, priority 25, sync profile `Standard`: RSS + automatic + interactive search, min 1 seeder). `delete_unmanaged: false` — indexers added in the UI are preserved |
+| Indexers | The Pirate Bay, LimeTorrents, YTS, Knaben, EZTV (`flaresolverr`), 1337x (`flaresolverr`) (all public, priority 25, sync profile `Standard`: RSS + automatic + interactive search, min 1 seeder). `delete_unmanaged: false` — indexers added in the UI are preserved |
+| Proxies | `Gluetun VPN` (HTTP `vpn:8888`, when `VPN_ENABLED=true`), `FlareSolverr` (`http://flaresolverr:8191`, tag `flaresolverr`, timeout 60s, when `FLARESOLVERR_ENABLED=true`) |
 | Applications | Radarr `http://radarr:7878`, Sonarr `http://sonarr:8989`, both `full-sync`. Sync categories include `Other` (8000) which LimeTorrents needs for its keyword-less RSS test |
 | API | `http://localhost:9696/api/v1/…`, header `X-Api-Key: <PROWLARR_API_KEY>` |
 | Backups | `config/prowlarr/Backups/scheduled/` |

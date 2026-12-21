@@ -168,6 +168,7 @@ radarr_on = _env_bool("RADARR_ENABLED", True)
 sonarr_on = _env_bool("SONARR_ENABLED", True)
 qbit_on = _env_bool("QBITTORRENT_ENABLED", True)
 vpn_on = _env_bool("VPN_ENABLED", True)
+flaresolverr_on = _env_bool("FLARESOLVERR_ENABLED", False)
 
 if not (prowlarr_on or radarr_on or sonarr_on):
     print("==> [skip] Buildarr: prowlarr, radarr, and sonarr are all disabled")
@@ -180,10 +181,30 @@ data = yaml.safe_load(template_path.read_text(encoding="utf-8")) or {}
 if not prowlarr_on:
     data.pop("prowlarr", None)
 elif isinstance(data.get("prowlarr"), dict):
-    if not vpn_on:
-        indexers_cfg = ((data["prowlarr"].get("settings") or {}).get("indexers") or {})
-        if isinstance(indexers_cfg, dict):
-            indexers_cfg.pop("proxies", None)
+    indexers_cfg = ((data["prowlarr"].get("settings") or {}).get("indexers") or {})
+    if isinstance(indexers_cfg, dict):
+        proxies_block = indexers_cfg.get("proxies")
+        if isinstance(proxies_block, dict) and isinstance(proxies_block.get("definitions"), dict):
+            if not vpn_on:
+                proxies_block["definitions"].pop("Gluetun VPN", None)
+            if not flaresolverr_on:
+                proxies_block["definitions"].pop("FlareSolverr", None)
+            if not proxies_block["definitions"]:
+                indexers_cfg.pop("proxies", None)
+        if not flaresolverr_on:
+            idx_block = indexers_cfg.get("indexers")
+            if isinstance(idx_block, dict) and isinstance(idx_block.get("definitions"), dict):
+                for name in list(idx_block["definitions"].keys()):
+                    entry = idx_block["definitions"].get(name) or {}
+                    tags = entry.get("tags") or []
+                    if isinstance(tags, list) and "flaresolverr" in tags:
+                        idx_block["definitions"].pop(name, None)
+    if not flaresolverr_on:
+        tags_cfg = (data["prowlarr"].get("settings") or {}).get("tags")
+        if isinstance(tags_cfg, dict) and isinstance(tags_cfg.get("definitions"), list):
+            tags_cfg["definitions"] = [t for t in tags_cfg["definitions"] if t != "flaresolverr"]
+            if not tags_cfg["definitions"]:
+                data["prowlarr"]["settings"].pop("tags", None)
     apps = ((data["prowlarr"].get("settings") or {}).get("apps") or {})
     app_block = apps.get("applications")
     if isinstance(app_block, dict) and isinstance(app_block.get("definitions"), dict):

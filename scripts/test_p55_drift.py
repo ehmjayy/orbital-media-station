@@ -141,7 +141,10 @@ class BootstrapDriftAndExportTests(unittest.TestCase):
     def test_parse_repo_buildarr_managed_names(self) -> None:
         yml_text = (REPO_ROOT / "buildarr.yml").read_text(encoding="utf-8")
         managed = bootstrap._parse_buildarr_managed_names(yml_text)
-        self.assertEqual(managed["prowlarr"]["indexers"], {"The Pirate Bay", "LimeTorrents", "YTS"})
+        self.assertEqual(
+            managed["prowlarr"]["indexers"],
+            {"The Pirate Bay", "LimeTorrents", "YTS", "Knaben", "EZTV", "1337x"},
+        )
         self.assertEqual(managed["prowlarr"]["sync_profiles"], {"Standard"})
         self.assertEqual(managed["prowlarr"]["applications"], {"Radarr", "Sonarr"})
         self.assertEqual(managed["radarr"]["root_folders"], {"/media/movies"})

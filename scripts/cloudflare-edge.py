@@ -387,6 +387,7 @@ SERVICE_TOGGLE_DEFAULTS: dict[str, tuple[str, bool]] = {
     "tdarr": ("TDARR_ENABLED", False),
     "sportarr": ("SPORTARR_ENABLED", False),
     "autobrr": ("AUTOBRR_ENABLED", False),
+    "flaresolverr": ("FLARESOLVERR_ENABLED", False),
 }
 
 

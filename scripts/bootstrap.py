@@ -57,6 +57,7 @@ ALL_SERVICES: tuple[str, ...] = (
     "tdarr",
     "sportarr",
     "autobrr",
+    "flaresolverr",
 )
 
 CORE_RUNTIME_SERVICES: tuple[str, ...] = (
@@ -73,6 +74,7 @@ CORE_RUNTIME_SERVICES: tuple[str, ...] = (
     "tdarr",
     "sportarr",
     "autobrr",
+    "flaresolverr",
 )
 
 SERVICE_TOGGLE_VARS: tuple[tuple[str, str, bool], ...] = (
@@ -91,6 +93,7 @@ SERVICE_TOGGLE_VARS: tuple[tuple[str, str, bool], ...] = (
     ("tdarr", "TDARR_ENABLED", False),
     ("sportarr", "SPORTARR_ENABLED", False),
     ("autobrr", "AUTOBRR_ENABLED", False),
+    ("flaresolverr", "FLARESOLVERR_ENABLED", False),
 )
 
 SERVICE_TOGGLE_BY_NAME: dict[str, tuple[str, bool]] = {
@@ -174,6 +177,7 @@ READINESS_ENDPOINTS: tuple[tuple[str, str, tuple[int, ...]], ...] = (
     ("radarr", "http://localhost:7878/ping", (200,)),
     ("sonarr", "http://localhost:8989/ping", (200,)),
     ("prowlarr", "http://localhost:9696/ping", (200,)),
+    ("flaresolverr", "http://127.0.0.1:8191/health", (200,)),
     ("bazarr", "http://localhost:6767/api/system/ping", (200,)),
     ("overseerr", "http://localhost:5055/api/v1/status", (200,)),
     ("maintainerr", "http://127.0.0.1:6246/api/app/status", (200,)),

@@ -216,6 +216,32 @@ services:
     restart: unless-stopped
     logging: *default-logging
 
+  # FlareSolverr - Headless browser proxy for Cloudflare-protected indexers
+  # Reached by Prowlarr at http://flaresolverr:8191 on the `proxy` network.
+  # Bound to localhost only on the host for health checks/debugging.
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    container_name: flaresolverr
+    profiles:
+      - flaresolverr
+    environment:
+      - LOG_LEVEL=info
+      - LOG_HTML=false
+      - CAPTCHA_SOLVER=none
+      - TZ=${TZ:-UTC}
+    networks:
+      - proxy
+    ports:
+      - "127.0.0.1:8191:8191"
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8191/health >/dev/null || exit 1"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
   # Bazarr - Subtitle management
   bazarr:
     image: lscr.io/linuxserver/bazarr:latest
@@ -467,6 +493,7 @@ services:
       - PLEX_ENABLED=${PLEX_ENABLED:-true}
       - VPN_ENABLED=${VPN_ENABLED:-true}
       - PROWLARR_ENABLED=${PROWLARR_ENABLED:-true}
+      - FLARESOLVERR_ENABLED=${FLARESOLVERR_ENABLED:-false}
       - RADARR_ENABLED=${RADARR_ENABLED:-true}
       - SONARR_ENABLED=${SONARR_ENABLED:-true}
       - QBITTORRENT_ENABLED=${QBITTORRENT_ENABLED:-true}
