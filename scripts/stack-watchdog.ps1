@@ -131,3 +131,31 @@ if ($stopped.Count -gt 0) {
         }
     }
 }
+
+# 3. Warn if any running persistent container is missing a declared host port binding
+#    (e.g., Windows Hyper-V/WinNAT excluded port range blocked Docker from publishing it).
+$runningPersistent = @($containers | Where-Object {
+    $policy = $_.HostConfig.RestartPolicy.Name
+    ($policy -eq 'unless-stopped' -or $policy -eq 'always') -and ($_.State.Status -eq 'running')
+})
+
+foreach ($c in $runningPersistent) {
+    $declared = $c.HostConfig.PortBindings
+    if ($null -eq $declared) { continue }
+    $published = $c.NetworkSettings.Ports
+    $missing = @()
+    foreach ($prop in $declared.PSObject.Properties) {
+        $bindings = @($prop.Value | Where-Object { $null -ne $_ -and -not [string]::IsNullOrWhiteSpace($_.HostPort) })
+        if ($bindings.Count -eq 0) { continue }
+        $pubProp = if ($null -ne $published) { $published.PSObject.Properties[$prop.Name] } else { $null }
+        $pubBindings = if ($null -ne $pubProp) { @($pubProp.Value | Where-Object { $null -ne $_ }) } else { @() }
+        if ($pubBindings.Count -eq 0) {
+            $hostPorts = ($bindings | ForEach-Object { $_.HostPort }) -join ','
+            $missing += "$($prop.Name)->$hostPorts"
+        }
+    }
+    if ($missing.Count -gt 0) {
+        $name = $c.Name.TrimStart('/')
+        Write-Log "WARN: Container '$name' is running but missing published host port binding(s): $($missing -join ', '). Check 'netsh interface ipv4 show excludedportrange protocol=tcp' and dynamic port range."
+    }
+}
