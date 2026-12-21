@@ -228,3 +228,39 @@ Run in order from the new repo root:
 5. Hardlinks & remote access (when `PLEX_ENABLED=true`): Plex remote access
    green on TCP `32400`; test a cross-folder hardlink inside `radarr` between
    `/media/downloads` and `/media/movies` if storage changed.
+
+---
+
+## Optional: Always-on / unattended boot (Windows, macOS, Linux)
+
+After the stack verifies clean, offer to configure host-level always-on startup
+(opt-in only; never automate credentials or firmware mutations). Full guide:
+[docs/Always-On.md](../../../docs/Always-On.md).
+
+- **Windows (Docker Desktop — recommended pattern):**
+  - Use Sysinternals **Autologon** (encrypted LSA secret, never plaintext
+    registry password) so Docker Desktop and user-level services keep a full
+    interactive desktop session across updates.
+  - Disable Docker Desktop **Resource Saver** (`UseResourceSaver: false`) and
+    keep `AutoStart: true`.
+  - Register the opt-in watchdog task via
+    `.\scripts\install-watchdog.ps1 -LockOnLogon` (preview with `-DryRun`;
+    monitors Docker Desktop and all `unless-stopped`/`always` project
+    containers, including `site` and `cloudflared`, without recreating them).
+  - Disable AC sleep/hibernate, set Windows Update Active Hours, and enable
+    BIOS **Restore on AC Power Loss** (or laptop **Wake on AC**).
+- **macOS (Docker Desktop):**
+  - Enable Docker Desktop start-at-login and disable **Resource Saver**
+    (`UseResourceSaver: false`).
+  - Configure `pmset` (`sleep 0`, `autorestart 1` on desktops) and optionally
+    add a 5-minute `launchd` LaunchAgent watchdog.
+  - Note the **FileVault trade-off**: macOS Automatic Login only works when
+    FileVault is off.
+- **Linux (native Docker Engine):**
+  - Prefer native `dockerd` with `sudo systemctl enable --now docker` — no
+    desktop session or auto-login is needed (`unless-stopped` brings the stack
+    up at boot). Mask sleep/suspend targets on desktop installs and enable BIOS
+    **Restore on AC Power Loss**.
+- **All platforms:** Do not add redundant watchdogs for companion host apps
+  that already register their own Scheduled Task / `launchd` / `systemd`
+  watchdog (e.g., T3 Code).

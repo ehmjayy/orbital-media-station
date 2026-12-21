@@ -32,6 +32,8 @@ For a fully consistent copy of SQLite-backed state (Plex library DB, Overseerr, 
 
 For a full **host-to-host migration** (cutover guard, `.env.config` host updates, `make doctor` → `make check` → `make bootstrap` → `make apply` → `make edge-apply` → `make drift`), see [`.agents/skills/station-admin-bootstrap/SKILL.md`](../.agents/skills/station-admin-bootstrap/SKILL.md).
 
+For **unattended boot & always-on host setup** across Windows, macOS, and Linux (auto-logon/login trade-offs, Resource Saver, watchdogs, sleep/update settings, and power recovery), see [Always-On](Always-On.md).
+
 ## Updates
 
 No watchtower; updates are manual and explicit. The images are `:latest` except the local `site` build.

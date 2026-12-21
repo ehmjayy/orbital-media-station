@@ -96,6 +96,8 @@ docker logs --since 24h cloudflared
 | `scripts/overseerr-plex-users.ps1` | `.\scripts\overseerr-plex-users.ps1 -PlexUrl http://localhost:32400` (dry run) / `-Apply` | reference only: reports Overseerr users no longer shared on Plex; `-Apply` disables them; needs `PLEX_ADMIN_TOKEN` |
 | `scripts/set-plex-admin-token.ps1` | `.\scripts\set-plex-admin-token.ps1` | hidden prompt → `PLEX_ADMIN_TOKEN` in `.env.secrets` (used by `plex-apply.py`, `overseerr-apply.py` fallback, `site/log_api.py`, and `overseerr-plex-users.ps1`) |
 | `scripts/install-skills.cmd` / `.ps1` / `.sh` | `make skills-install` (or `.\scripts\install-skills.cmd [-DryRun] [-Force] [-Verify]`) | links repo-canonical `.agents/skills/*` into `~/.agents/skills/` via Windows junctions or POSIX symlinks (copy fallback with `-Copy`); `-Verify` validates frontmatter & links |
+| `scripts/stack-watchdog.ps1` | via Scheduled Task (or directly) | Windows watchdog: starts Docker Desktop if unreachable, then `docker start`s any stopped `unless-stopped`/`always` containers for the project (leaves one-shot containers untouched; logs only actions/errors) |
+| `scripts/install-watchdog.ps1` | `.\scripts\install-watchdog.ps1 [-DryRun] [-LockOnLogon] [-Uninstall]` | opt-in Windows Scheduled Task installer for `stack-watchdog.ps1` (at logon + every 5 min, headless) and optional post-logon `LockWorkStation` task; see [Always-On](Always-On.md) for Windows, macOS, and Linux setup |
 
 ## Health and diagnostics (PowerShell)
 

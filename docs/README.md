@@ -23,6 +23,7 @@ If something on the box is not written down here, it is not part of the system.
 | Look up one service (ports, volumes, settings, where its config lives) | [Services](Services.md) |
 | Add/remove a user or change the default policy | [User Management](User-Management.md) |
 | Back up, update, restore, rotate a secret | [Maintenance](Maintenance.md) |
+| Keep Docker and the stack always running (Windows/macOS/Linux) | [Always-On](Always-On.md) |
 | Know where files live and how to migrate media to the NAS | [Storage](Storage.md) |
 | See why a decision was made / what changed | [Decision Log](Decision-Log.md) |
 | See what is planned or not built yet | [Future](Future.md) |
@@ -37,6 +38,7 @@ If something on the box is not written down here, it is not part of the system.
 | [Networking.md](Networking.md) | `proxy` network, Cloudflare Tunnel routes, Cloudflare Access, public page rule, VPN egress + kill switch, NPM's remaining role, authentication model |
 | [Storage.md](Storage.md) | Directory layout, `MEDIA_ROOT`/`DOWNLOAD_ROOT`/`CONFIG_ROOT`, paths inside containers, backups, moving the data drive, pre-stack library on `D:` |
 | [Maintenance.md](Maintenance.md) | Backups, updates, logs, restarting one service, secret rotation, updates-as-code, restore |
+| [Always-On.md](Always-On.md) | Cross-platform (Windows, macOS, Linux) auto-start, Resource Saver, watchdogs, sleep/update, and power-recovery setup |
 | [User-Management.md](User-Management.md) | Provisioning model, default permissions/quotas, per-user overrides, adding/removing users |
 | [Health-Watch-List.md](Health-Watch-List.md) | Prioritized "what to look at": weekly, monthly, when something breaks, plus risk list |
 | [Troubleshooting.md](Troubleshooting.md) | Symptom → cause → fix table, known API quirks, end-to-end verification |
