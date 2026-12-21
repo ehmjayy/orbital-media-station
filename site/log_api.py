@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+import http.cookiejar
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -27,6 +28,9 @@ CACHE_TTL_SEC = 10.0
 
 _cache_lock = threading.Lock()
 _health_cache = {"ts": 0.0, "data": None}
+_qbt_lock = threading.Lock()
+_qbt_cj = http.cookiejar.CookieJar()
+_qbt_opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(_qbt_cj))
 _cpu_prev = {"idle": None, "total": None}
 
 
@@ -303,6 +307,8 @@ def _probe_plex_sessions():
         raw_sessions = mc.get("Metadata", []) or []
         sessions = []
         transcodes = 0
+        lan_kbps = 0
+        wan_kbps = 0
         for item in raw_sessions:
             kind = item.get("type", "")
             if kind == "episode":
@@ -323,6 +329,13 @@ def _probe_plex_sessions():
             is_transcode = bool(item.get("TranscodeSession"))
             if is_transcode:
                 transcodes += 1
+            sess = item.get("Session") or {}
+            bw_kbps = int(sess.get("bandwidth", 0) or 0)
+            if state == "playing" and bw_kbps > 0:
+                if (sess.get("location") or "").lower() == "wan":
+                    wan_kbps += bw_kbps
+                else:
+                    lan_kbps += bw_kbps
             sessions.append({
                 "title": title,
                 "user": user,
@@ -335,9 +348,70 @@ def _probe_plex_sessions():
             "streamCount": len(sessions),
             "transcodeCount": transcodes,
             "sessions": sessions,
+            "bandwidth": {
+                "available": True,
+                "totalKbps": lan_kbps + wan_kbps,
+                "lanKbps": lan_kbps,
+                "wanKbps": wan_kbps,
+            },
         }
     except Exception:
-        return {"available": False, "streamCount": 0, "transcodeCount": 0, "sessions": []}
+        return {
+            "available": False,
+            "streamCount": 0,
+            "transcodeCount": 0,
+            "sessions": [],
+            "bandwidth": {"available": False},
+        }
+
+
+def _qbt_login(user, password):
+    data = urllib.parse.urlencode({"username": user, "password": password}).encode("utf-8")
+    req = urllib.request.Request(
+        "http://vpn:8080/api/v2/auth/login",
+        data=data,
+        headers={"Referer": "http://vpn:8080", "User-Agent": USER_AGENT},
+    )
+    with _qbt_opener.open(req, timeout=PROBE_TIMEOUT_SEC) as resp:
+        body = resp.read(256).decode("utf-8", "replace").strip()
+        if resp.status not in (200, 204) or body.lower() == "fails.":
+            raise urllib.error.HTTPError(req.full_url, 403, "qBittorrent login failed", resp.headers, None)
+
+
+def _qbt_fetch_transfer_info(user, password):
+    req = urllib.request.Request(
+        "http://vpn:8080/api/v2/transfer/info",
+        headers={"Referer": "http://vpn:8080", "User-Agent": USER_AGENT},
+    )
+    try:
+        with _qbt_opener.open(req, timeout=PROBE_TIMEOUT_SEC) as resp:
+            return json.loads(resp.read(65536).decode("utf-8", "replace"))
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            _qbt_login(user, password)
+            with _qbt_opener.open(req, timeout=PROBE_TIMEOUT_SEC) as resp:
+                return json.loads(resp.read(65536).decode("utf-8", "replace"))
+        raise
+
+
+def _probe_qbittorrent_bandwidth():
+    user = os.environ.get("QBITTORRENT_USERNAME", "").strip()
+    password = os.environ.get("QBITTORRENT_PASSWORD", "").strip()
+    if not user or not password:
+        return {"available": False}
+    try:
+        with _qbt_lock:
+            ti = _qbt_fetch_transfer_info(user, password)
+        dl_speed = int(ti.get("dl_info_speed", 0) or 0)
+        ul_speed = int(ti.get("up_info_speed", 0) or 0)
+        return {
+            "available": True,
+            "dlSpeedBps": dl_speed,
+            "ulSpeedBps": ul_speed,
+            "totalSpeedBps": dl_speed + ul_speed,
+        }
+    except Exception:
+        return {"available": False}
 
 
 def collect_health(force=False):
@@ -402,6 +476,10 @@ def collect_health(force=False):
             "sysTotalGb": sys_total_gb,
         },
         "streaming": streaming,
+        "bandwidth": {
+            "plex": streaming.get("bandwidth") or {"available": False},
+            "qbittorrent": _probe_qbittorrent_bandwidth() if is_service_enabled("qbittorrent") else {"available": False},
+        },
     }
 
     with _cache_lock:
