@@ -100,6 +100,13 @@ for host_check in "$public_host" "$admin_host"; do
 done
 
 docker run --rm --network proxy curlimages/curl:latest -fsS -H "Host: $public_host" http://site:8080/api/status >/dev/null
+docker run --rm --network proxy curlimages/curl:latest -fsS -H "Host: $public_host" http://site:8080/api/push/key >/dev/null
+push_bad_code=$(docker run --rm --network proxy curlimages/curl:latest -s -o /dev/null -w '%{http_code}' \
+    -X POST -H "Host: $public_host" -H "Content-Type: application/json" -d '{}' http://site:8080/api/push/subscribe)
+if [ "$push_bad_code" != "400" ] && [ "$push_bad_code" != "503" ]; then
+    echo "FAIL: invalid POST /api/push/subscribe returned $push_bad_code (expected 400 or 503)" >&2
+    exit 1
+fi
 docker run --rm --network proxy curlimages/curl:latest -fsS -H "Host: $admin_host" http://site:8080/api/health >/dev/null
 docker run --rm --network proxy curlimages/curl:latest -fsS -H "Host: $admin_host" http://site:8080/api/station-log >/dev/null
 

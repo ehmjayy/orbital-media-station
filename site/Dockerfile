@@ -9,12 +9,12 @@ FROM nginxinc/nginx-unprivileged:alpine
 # Global nginx config lives in /etc/nginx; per-host vhosts are rendered at startup
 # into /tmp/site-vhosts.conf from nginx.conf.template using PUBLIC_*_HOST env vars.
 COPY nginx.conf /etc/nginx/nginx.conf
-COPY nginx.conf.template log_api.py /site/
+COPY nginx.conf.template log_api.py webpush.py /site/
 
-# Switch to root briefly to install python3 and prepare uid-101 directories.
+# Switch to root briefly to install python3 + py3-cryptography (for Web Push) and prepare uid-101 directories.
 USER root
 COPY init.sh /docker-entrypoint.d/40-site-init.sh
-RUN apk add --no-cache python3 \
+RUN apk add --no-cache python3 py3-cryptography \
  && chmod 0755 /docker-entrypoint.d/40-site-init.sh \
  && rm -f /etc/nginx/conf.d/default.conf \
  && mkdir -p /srv /data /custom && chown 101:101 /srv /data /custom && chmod 0755 /srv /data /custom

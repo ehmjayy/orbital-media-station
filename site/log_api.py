@@ -2,10 +2,12 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+import hashlib
 import http.cookiejar
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import sys
 import tempfile
 import threading
 import time
@@ -14,7 +16,13 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
+try:
+    import webpush
+except ImportError:
+    webpush = None
+
 DATA_PATH = os.environ.get("STATION_LOG_PATH", "/data/station-log.json")
+PUSH_SUBS_PATH = os.environ.get("PUSH_SUBS_PATH", "/data/push-subscriptions.json")
 SITE_DISPLAY_NAME = (
     os.environ.get("SITE_NAME", "").strip()
     or os.environ.get("PLEX_FRIENDLY_NAME", "").strip()
@@ -22,12 +30,17 @@ SITE_DISPLAY_NAME = (
 )
 USER_AGENT = "StackSiteHealth/1.0"
 MAX_BODY_BYTES = 65536
+MAX_PUSH_BODY_BYTES = 4096
+MAX_PUSH_SUBS = 200
 MAX_ENTRIES = 50
 PROBE_TIMEOUT_SEC = 1.5
 CACHE_TTL_SEC = 10.0
 
 _cache_lock = threading.Lock()
 _health_cache = {"ts": 0.0, "data": None}
+_push_lock = threading.Lock()
+_push_status = {"lastSentAt": None, "lastResult": None}
+_vapid_config = webpush.load_vapid_config() if webpush is not None else None
 _qbt_lock = threading.Lock()
 _qbt_cj = http.cookiejar.CookieJar()
 _qbt_opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(_qbt_cj))
@@ -81,6 +94,148 @@ def write_entries(entries):
         if os.path.exists(tmp_path):
             os.unlink(tmp_path)
         raise
+
+
+def _read_push_subs():
+    try:
+        with open(PUSH_SUBS_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except (FileNotFoundError, json.JSONDecodeError):
+        return []
+
+
+def _write_push_subs(subs):
+    parent = os.path.dirname(PUSH_SUBS_PATH)
+    os.makedirs(parent, exist_ok=True)
+    payload = json.dumps(subs, indent=2, ensure_ascii=False) + "\n"
+    fd, tmp_path = tempfile.mkstemp(dir=parent, prefix=".push-subs-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(payload)
+        os.replace(tmp_path, PUSH_SUBS_PATH)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
+
+
+def get_push_status():
+    with _push_lock:
+        sub_count = len(_read_push_subs())
+        last_sent_at = _push_status["lastSentAt"]
+        last_result = _push_status["lastResult"]
+    return {
+        "enabled": _vapid_config is not None,
+        "subscriberCount": sub_count,
+        "lastSentAt": last_sent_at,
+        "lastResult": last_result,
+    }
+
+
+def upsert_push_sub(raw_sub):
+    if _vapid_config is None or webpush is None:
+        raise RuntimeError("Push notifications are not configured")
+    clean = webpush.validate_subscription(raw_sub)
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with _push_lock:
+        subs = _read_push_subs()
+        updated = False
+        for item in subs:
+            if isinstance(item, dict) and item.get("endpoint") == clean["endpoint"]:
+                item["keys"] = clean["keys"]
+                item["updatedAt"] = now_iso
+                updated = True
+                break
+        if not updated:
+            if len(subs) >= MAX_PUSH_SUBS:
+                raise OverflowError("Subscription limit reached")
+            subs.append({
+                "endpoint": clean["endpoint"],
+                "keys": clean["keys"],
+                "createdAt": now_iso,
+            })
+        _write_push_subs(subs)
+    return True
+
+
+def remove_push_sub(endpoint):
+    if not isinstance(endpoint, str) or not endpoint.strip():
+        raise ValueError("Endpoint is required")
+    target = endpoint.strip()
+    with _push_lock:
+        subs = _read_push_subs()
+        next_subs = [s for s in subs if isinstance(s, dict) and s.get("endpoint") != target]
+        if len(next_subs) != len(subs):
+            _write_push_subs(next_subs)
+            return True
+    return False
+
+
+def _dispatch_push_batch(subs_snapshot, payload_obj):
+    if _vapid_config is None or webpush is None or not subs_snapshot:
+        return
+    sent = 0
+    failed = 0
+    gone_endpoints = set()
+
+    def _send_one(sub):
+        try:
+            outcome, detail = webpush.send_push(sub, payload_obj, _vapid_config)
+            return sub.get("endpoint"), outcome, detail
+        except Exception as exc:
+            return sub.get("endpoint"), "err", str(exc)[:120]
+
+    workers = min(8, len(subs_snapshot))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for endpoint, outcome, detail in pool.map(_send_one, subs_snapshot):
+            if outcome == "ok":
+                sent += 1
+            elif outcome == "gone" and endpoint:
+                gone_endpoints.add(endpoint)
+            else:
+                failed += 1
+                sys.stderr.write(f"webpush: delivery failed ({detail})\n")
+
+    if gone_endpoints:
+        with _push_lock:
+            subs = _read_push_subs()
+            kept = [s for s in subs if isinstance(s, dict) and s.get("endpoint") not in gone_endpoints]
+            if len(kept) != len(subs):
+                _write_push_subs(kept)
+
+    with _push_lock:
+        _push_status["lastSentAt"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        _push_status["lastResult"] = {
+            "sent": sent,
+            "pruned": len(gone_endpoints),
+            "failed": failed,
+        }
+
+
+def queue_station_log_push(entry):
+    if _vapid_config is None or webpush is None or not isinstance(entry, dict):
+        return False, 0
+    with _push_lock:
+        subs_snapshot = [dict(s) for s in _read_push_subs() if isinstance(s, dict) and s.get("endpoint") and isinstance(s.get("keys"), dict)]
+    if not subs_snapshot:
+        return False, 0
+
+    title = (str(entry.get("title", "")).strip() or SITE_DISPLAY_NAME)[:120]
+    body = str(entry.get("body", "")).strip() or "New Station Log announcement."
+    if len(body) > 180:
+        body = body[:177].rstrip() + "..."
+    tag_src = f"{entry.get('date', '')}|{entry.get('title', '')}|{entry.get('body', '')}"
+    tag_hash = hashlib.sha256(tag_src.encode("utf-8")).hexdigest()[:12]
+    payload_obj = {
+        "title": title,
+        "body": body,
+        "tag": f"station-log-{tag_hash}",
+        "url": "/",
+    }
+    thread = threading.Thread(target=_dispatch_push_batch, args=(subs_snapshot, payload_obj), daemon=True)
+    thread.start()
+    return True, len(subs_snapshot)
 
 
 def _http_get(url):
@@ -515,6 +670,7 @@ def collect_health(force=False):
         },
     }
 
+    payload["push"] = get_push_status()
     with _cache_lock:
         _health_cache["ts"] = time.monotonic()
         _health_cache["data"] = payload
@@ -608,9 +764,61 @@ class StationLogHandler(BaseHTTPRequestHandler):
             self._send_json(200, build_public_status(collect_health(force=force)))
             return
         if parsed.path == "/api/health":
-            self._send_json(200, collect_health(force=force))
+            data = dict(collect_health(force=force))
+            data["push"] = get_push_status()
+            self._send_json(200, data)
+            return
+        if parsed.path == "/api/push/key":
+            self._send_json(200, {
+                "enabled": _vapid_config is not None,
+                "publicKey": _vapid_config[0] if _vapid_config is not None else None,
+            })
             return
         self._send_json(404, {"error": "Not found"})
+
+    def do_POST(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path not in ("/api/push/subscribe", "/api/push/unsubscribe"):
+            self._send_json(404, {"error": "Not found"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self._send_json(400, {"error": "Invalid Content-Length"})
+            return
+        if length <= 0 or length > MAX_PUSH_BODY_BYTES:
+            self._send_json(400, {"error": "Request body empty or too large"})
+            return
+        try:
+            raw = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+
+        if parsed.path == "/api/push/subscribe":
+            try:
+                upsert_push_sub(raw)
+            except RuntimeError as exc:
+                self._send_json(503, {"error": str(exc)})
+                return
+            except OverflowError as exc:
+                self._send_json(507, {"error": str(exc)})
+                return
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+                return
+            self._send_json(200, {"ok": True})
+            return
+
+        if not isinstance(raw, dict):
+            self._send_json(400, {"error": "Payload must be a JSON object"})
+            return
+        try:
+            remove_push_sub(raw.get("endpoint", ""))
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        self._send_json(200, {"ok": True})
 
     def do_PUT(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -627,10 +835,28 @@ class StationLogHandler(BaseHTTPRequestHandler):
             return
         try:
             raw = json.loads(self.rfile.read(length).decode("utf-8"))
-            entries = normalize_entries(raw)
+            envelope = isinstance(raw, dict)
+            if envelope:
+                raw_entries = raw.get("entries")
+                notify = bool(raw.get("notify", False))
+            else:
+                raw_entries = raw
+                notify = False
+            entries = normalize_entries(raw_entries)
             write_entries(entries)
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
             self._send_json(400, {"error": str(exc)})
+            return
+        if notify and entries:
+            queued, count = queue_station_log_push(entries[0])
+        else:
+            queued, count = False, 0
+        if envelope:
+            self._send_json(200, {
+                "entries": entries,
+                "notifyQueued": queued,
+                "subscriberCount": count,
+            })
             return
         self._send_json(200, entries)
 

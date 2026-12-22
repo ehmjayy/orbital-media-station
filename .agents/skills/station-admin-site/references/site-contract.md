@@ -33,6 +33,9 @@ Unknown `Host` headers hit `default_server` and return **`444`** (connection dro
 | `=` `/` | `/srv/public/index.html` | `200`, `Cache-Control: public, max-age=300`, `X-Robots-Tag: index, follow`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` |
 | `=` `/assets/station-log.json` | `/data/station-log.json` | `200`, `Cache-Control: public, max-age=60` |
 | `=` `/api/status` | `http://127.0.0.1:8081` | `200`, `Cache-Control: no-store, no-cache, must-revalidate, private`, `X-Robots-Tag: noindex, nofollow, noarchive` |
+| `=` `/api/push/key` (`GET`) | `http://127.0.0.1:8081` | `200`, `no-store`; returns VAPID public key (or `enabled: false` when unset) |
+| `=` `/api/push/subscribe` (`POST`) | `http://127.0.0.1:8081` | `200`/`400`/`503`/`507`, `no-store`, `8k` max body, `10r/m` rate limit |
+| `=` `/api/push/unsubscribe` (`POST`) | `http://127.0.0.1:8081` | `200`/`400`, `no-store`, `8k` max body, `10r/m` rate limit |
 | `/assets/` | `/srv/public/assets/*` | `200`, `Cache-Control: public, max-age=3600` (404 if missing) |
 | `=` `/favicon.svg`, `=` `/favicon.ico`, `=` `/favicon.png`, `=` `/apple-touch-icon.png`, `=` `/robots.txt` | `/srv/public/*` | `200`, `Cache-Control: public, max-age=3600` |
 | `=` `/manifest.webmanifest` | `/srv/public/manifest.webmanifest` | `200`, `Content-Type: application/manifest+json`, `Cache-Control: public, max-age=300` |
@@ -156,6 +159,8 @@ Safe aggregate view — **no LAN details, no internal service names, no viewer u
   ]
   ```
 - Limits enforced by `PUT /api/station-log`: max body `65536` bytes, max `50` entries, `date` ≤ 32 chars, `title` ≤ 120 chars, `body` ≤ 2000 chars; items with empty `title` and `body` are dropped. Writes atomically via temp file + `os.replace`.
+- Optional Web Push envelope: `PUT /api/station-log` also accepts `{"entries": [...], "notify": true}`, which saves atomically and dispatches an async push notification for `entries[0]` (returning `{"entries": [...], "notifyQueued": bool, "subscriberCount": int}`). Plain JSON array requests keep returning a plain JSON array.
+- `GET /api/health` includes `"push": {"enabled": bool, "subscriberCount": int, "lastSentAt": str|null, "lastResult": {"sent", "pruned", "failed"}|null}` (admin-only).
 
 ---
 
