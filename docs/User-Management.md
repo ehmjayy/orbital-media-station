@@ -52,7 +52,13 @@ Overseerr UI → **Settings → Users** → pick the user → **Permissions** (o
 | Block requests | untick **Request** (32) |
 | Disable a request account but keep history | **Disable** on the user (username `-`, email cleared) |
 
-The same values can be set via `POST /api/v1/user/<id>` with `X-Api-Key` (the UI is the normal path). Editing a user's own permissions/quotas is what *overrides* the global defaults.
+The same values can be set via `POST /api/v1/user/<id>/settings/main` (quotas) or `POST /api/v1/user/<id>` (permissions) with `X-Api-Key` (the UI is the normal path). Editing a user's own permissions/quotas is what *overrides* the global defaults.
+
+**Checking usage & granting temporary extra quota:**
+
+- Inspect live rolling usage via `GET /api/v1/user/<id>/quota` (returns `days`, `limit`, `used`, `remaining`, `restricted` for `movie` and `tv`).
+- Quota override keys on `GET`/`POST /api/v1/user/<id>/settings/main`: `movieQuotaLimit`, `movieQuotaDays`, `tvQuotaLimit`, `tvQuotaDays`. Set higher values for a temporary boost; set `null` (or clear in the UI) to revert to the global defaults (`10` movies / `5` TV seasons per `7` days). Admins bypass quotas automatically.
+- There is **no manual "reset `used` counter" button** in Overseerr—`used` is computed live from request rows inside the rolling `quotaDays` window. Prefer bumping a user's limit temporarily over deleting completed request history (which drops requester metadata). For incomplete or non-started requests, use [`scripts/remove-media.py`](../scripts/remove-media.py) (`--mode request-only`, see [Storage Management](Storage-Management.md#manual-removal-procedures-scriptsremove-mediapy)) so retries stop and the slot is refunded cleanly.
 
 ## Removal checklist (manual, by choice)
 

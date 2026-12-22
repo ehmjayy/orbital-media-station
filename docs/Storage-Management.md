@@ -81,3 +81,50 @@ movie rules and the disk check.
 
 - **Engine:** Option A (**Maintainerr**) behind Cloudflare Access (`maintainerr.cooperstation.stream`), replacing `scripts/purge-stale-tv.ps1`.
 - **Safety base:** 14-day Recycle Bin (`D:/media/.trash`), Unmonitor Deleted Movies/Episodes enabled, Minimum Free Space 10000 MB.
+
+## Manual removal procedures (`scripts/remove-media.py`)
+
+Self-service deletion is **not** built into the public landing page (no custom Plex OAuth/session surface). Use [`scripts/remove-media.py`](../scripts/remove-media.py) (stdlib-only, **dry-run by default**, never prints secrets, mutates only with `--apply`) for both manual workflows:
+
+```powershell
+# List stuck / non-AVAILABLE Overseerr requests with Arr queue status
+python scripts/remove-media.py --list-stuck
+
+# Procedure A: cancel an incomplete or non-started request (refunds quota)
+python scripts/remove-media.py --mode request-only --request-id <ID>          # dry-run
+python scripts/remove-media.py --mode request-only --request-id <ID> --apply  # execute
+
+# Procedure B: comprehensively remove library content (ask user first!)
+python scripts/remove-media.py --mode full --title "<Title>"                  # dry-run
+python scripts/remove-media.py --mode full --title "<Title>" --apply          # execute
+```
+
+Optional flags: `--type movie|tv`, `--year YYYY`, `--tmdb ID`, `--tvdb ID`, `--user <name>`, `--season N` (repeatable), `--blocklist`, `--keep-unmonitored`, `--allow-partial-tv`, `--json`.
+
+### Procedure A — Cancel / remove an incomplete or non-started request (`--mode request-only`)
+
+Use when a user requested a movie or TV season that never started or got stuck downloading and wants their rolling Overseerr quota slot back (without touching completed downloads).
+
+1. **Completed-download safety stop:** Refuse if a movie is `AVAILABLE` (`5`) in Overseerr, `hasFile=true` in Radarr, or already present in Plex (catches lagging Overseerr scans). For TV, refuse if **any** requested season is `AVAILABLE` or has `episodeFileCount > 0` in Sonarr; pass `--allow-partial-tv` only when intentionally cancelling the un-downloaded season(s) of a mixed request (note: deleting an Overseerr request that spans completed + incomplete seasons refunds *all* seasons in that request).
+2. **Multi-user / shared-title check:** Check all active Overseerr requests for the same `tmdbId`/`tvdbId`. If another user also has an active request for the movie (or overlapping season), delete **only** the target user's request (`--request-id` or `--user`) and leave Radarr/Sonarr/qBittorrent and the Overseerr media record intact.
+3. **Order of operations (when no other requester wants it):**
+   1. Remove matching Radarr/Sonarr queue item(s) (`DELETE /api/v3/queue/{id}?removeFromClient=true&blocklist={true|false}&skipRedownload=true`; use `--blocklist` for dead/bad releases) and delete any leftover **incomplete** qBittorrent torrent (`progress < 1.0`, or `missingFiles`/`error`) matching the queue `downloadId` hash with `deleteFiles=true`. Never delete a 100% completed seeding torrent in `request-only` mode.
+   2. Delete the Overseerr request (`DELETE /api/v1/request/{id}`), which immediately refunds the rolling quota slot (`GET /api/v1/user/{id}/quota` before/after).
+   3. Delete the orphaned Overseerr media record (`DELETE /api/v1/media/{id}`) **only** when no other requests remain, media status is not `PARTIALLY_AVAILABLE`/`AVAILABLE`, and zero files exist on disk/Plex.
+   4. Clean up Radarr/Sonarr with **`deleteFiles=false`**: delete a zero-file movie/series (or unmonitor it with `--keep-unmonitored`); for a TV series that has files in other seasons, only **unmonitor** the cancelled un-downloaded season(s).
+
+### Procedure B — Comprehensively remove library content (`--mode full`)
+
+Destructive workflow: **always run dry-run first and get explicit user confirmation before `--apply`**.
+
+1. **Pre-stack / Plex-only guard:** If an item exists in Plex but **not** in Radarr/Sonarr, the script prints the exact Plex file path(s) and stops rather than deleting files outside the 14-day `/media/.trash` Recycle Bin.
+2. **Order of operations (prevents ghost re-downloads and stale UI records):**
+   1. Remove matching Radarr/Sonarr queue item(s) (`removeFromClient=true`, `skipRedownload=true`, optional `--blocklist`) and any remaining matched qBittorrent torrent(s) with `deleteFiles=true` (`/downloads` payload only — hardlinked library entries stay separate).
+   2. Delete matching Overseerr request(s) (`DELETE /api/v1/request/{id}`, refunding quota if still inside the rolling window). For a whole movie/series removal, also delete the Overseerr media record (`DELETE /api/v1/media/{id}`) so it resets cleanly to unrequested. For a single-season TV removal (`--season N`), only delete requests covering solely those season(s) and leave multi-season requests/media record intact.
+   3. Delete via Radarr/Sonarr so files move to **`/media/.trash` (14-day Recycle Bin)**:
+      - Movie: `DELETE /api/v3/movie/{id}?deleteFiles=true&addImportExclusion=false`
+      - Whole TV series: `DELETE /api/v3/series/{id}?deleteFiles=true&addImportListExclusion=false`
+      - Single TV season (`--season N`): unmonitor season(s) and delete each episode file via `DELETE /api/v3/episodefile/{fileId}`.
+   4. Remove matching Maintainerr collection entries (`DELETE /api/collections/media?mediaId=<ratingKey>&collectionId=<id>`) and rule exclusions (`DELETE /api/rules/exclusion/<id>`) so a future re-request isn't stuck on stale exclusions.
+   5. Trigger Plex library section scan (`GET /library/sections/{id}/refresh`) so `autoEmptyTrash=1` clears the removed title promptly (Bazarr syncs removal over SignalR automatically).
+3. **Post-check:** Confirm the Overseerr record/request is gone or updated, Radarr/Sonarr entry or season is removed/unmonitored, qBittorrent has no leftover torrent, and note any leftover empty folder or sidecar `.srt` if manually inspecting `D:\media`.

@@ -108,12 +108,14 @@ Symptom first, then commands to confirm and fix. Run everything from `C:\plex-se
 - **`apiKey`** is in `config/overseerr/settings.json` → `main.apiKey`; the header is `X-Api-Key`.
 - **First admin via API** is created with the `ADMIN` flag only (value 2) when the wizard is driven through `POST /api/v1/auth/plex`; most `/api/v1/settings*` endpoints return 403 until the browser wizard is completed or full admin is granted. Here: browser Plex sign-in was done, flag-only admin; settings API works.
 - **`defaultPermissions`**: `ADMIN` 2, `MANAGE_USERS` 8, `MANAGE_REQUESTS` 16, `REQUEST` 32, `VOTE` 64, `AUTO_APPROVE` 128 (movies & TV), `AUTO_APPROVE_MOVIE` 256, `AUTO_APPROVE_TV` 512. Quotas live under `defaultQuotas.movie` / `defaultQuotas.tv` (`quotaLimit`, `quotaDays`), not `globalMovieLimit` / `globalSeriesLimit`.
+- **Removing requests vs. media records:** `DELETE /api/v1/request/{id}` removes the request and immediately refunds the requester's rolling quota (`GET /api/v1/user/{id}/quota`), **without** stopping Radarr/Sonarr/qBittorrent. `DELETE /api/v1/media/{id}` clears the media record so the title resets to unrequested instead of lingering as `PROCESSING`/`AVAILABLE` (skip it when another user still has an active request or another TV season is still available). Use `scripts/remove-media.py` instead of ad-hoc deletes.
 
 ### Maintainerr (v3.34.0)
 
 - **Plex token ordering & `plex.tv`:** `PATCH /api/settings` rejects Plex host updates while `plex_auth_token` is unset, so `POST /api/settings/plex/token` must run first. Never call `DELETE /api/settings/plex/auth` in an applier — it revokes the token on `plex.tv`. `PLEX_ADMIN_TOKEN` is required (not `PLEX_LOCAL_TOKEN`) for `/api/settings/test/plex/auth`, per-user watch checks, and `Plex.watchlist_isWatchlisted`.
 - **Secret masking on read-back:** `GET /api/settings` masks `plex_auth_token` using `maskSecret` (`<first3>...<last3>`, or `****` for `<= 6` chars); compare against the masked form when checking for drift.
 - **Telemetry endpoint:** `PATCH /api/settings` strips `telemetryEnabled`; use `POST /api/settings/telemetry` with `{"enabled": false}`.
+- **Collection media & exclusion removal (v3.34.0):** `DELETE /api/collections/media?mediaId=<mediaServerId>&collectionId=<id>` uses query parameters (not a JSON body). Exclusions are listed at `GET /api/rules/exclusion` (singular; `/api/rules/exclusions` returns 400) and deleted via `DELETE /api/rules/exclusion/<id>`.
 - **Null `lastViewedAt` / `sw_lastWatched` in `BEFORE` rules:** Maintainerr's `BEFORE` date comparator returns `false` when a date field is `null` (never watched), so unwatched retention rules must `OR` two sections (`lastViewedAt NOT_EXISTS` OR `lastViewedAt BEFORE <days>`).
 
 ### Radarr / Sonarr / Prowlarr

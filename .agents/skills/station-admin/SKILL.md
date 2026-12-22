@@ -1,6 +1,6 @@
 ---
 name: station-admin
-description: Administer an Orbital Media Station deployment (repo orbital-media-station, Endurance host C:\plex-server\orbital-media-station). Use for any task touching media servers (Plex), Radarr, Sonarr, Prowlarr, Bazarr, Overseerr, Maintainerr, qBittorrent, Gluetun/VPN (IVPN WireGuard), Buildarr, the Cloudflare Tunnel/Access edge, the landing/admin site, Docker Compose profiles, the Makefile, the docs/ source of truth, or the .env.config / .env.secrets files of this repo. Do NOT use for unrelated Docker projects or other media servers.
+description: Administer an Orbital Media Station deployment (repo orbital-media-station, Endurance host C:\plex-server\orbital-media-station). Use for any task touching media servers (Plex), Radarr, Sonarr, Prowlarr, Bazarr, Overseerr, Maintainerr, qBittorrent, Gluetun/VPN (IVPN WireGuard), Buildarr, the Cloudflare Tunnel/Access edge, the landing/admin site, Docker Compose profiles, the Makefile, the docs/ source of truth, or the .env.config / .env.secrets files of this repo — including cancelling/removing stuck Overseerr requests, refunding request quotas, or deleting/purging movies or TV shows from the library. Do NOT use for unrelated Docker projects or other media servers.
 ---
 
 # Orbital Media Station administration (`station-admin`) — parent skill
@@ -115,6 +115,9 @@ under `.agents/skills/<name>/SKILL.md`, inherit *Shared conventions* +
   - Overseerr: [`scripts/overseerr-apply.py`](../../../scripts/overseerr-apply.py) (`.\scripts\overseerr-user-policy.ps1` wrapper)
   - Plex core prefs/libraries: [`scripts/plex-apply.py`](../../../scripts/plex-apply.py)
   - Maintainerr: [`maintainerr.yml`](../../../maintainerr.yml) + [`scripts/maintainerr-apply.py`](../../../scripts/maintainerr-apply.py) → `make maintainerr-apply` / `make maintainerr-check`
+  - **Request cancellation & library removal:** read [docs/Storage-Management.md](../../../docs/Storage-Management.md#manual-removal-procedures-scriptsremove-mediapy) and run [`scripts/remove-media.py`](../../../scripts/remove-media.py) (dry-run by default; `--apply` to mutate):
+    - Incomplete / non-started request (refunds quota, never deletes completed downloads): `--list-stuck` to inspect, then `--mode request-only --request-id <ID>` (check blockers for completed movies/seasons, shared requests, and `--allow-partial-tv` / `--blocklist`).
+    - Comprehensive library removal (movie, whole show, or `--season N`): `--mode full --title "<Title>"` dry-run first, **get explicit user confirmation**, then re-run with `--apply` (routes files through `/media/.trash` 14-day Recycle Bin; stops on Plex-only pre-stack items).
 - Quirks not to re-learn: Bazarr form-field API needs repeated list fields
   (`embeddedsubtitles` + `opensubtitlescom`); Overseerr `PATCH` returns 405 (use
   `POST`, omit `apiKey`); `.LocalAdminToken` returns 401 on claimed Plex
@@ -137,8 +140,13 @@ under `.agents/skills/<name>/SKILL.md`, inherit *Shared conventions* +
   [docs/Networking.md](../../../docs/Networking.md) §Cloudflare Access ·
   [docs/Services.md](../../../docs/Services.md) (overseerr, plex).
 - Plex is the identity source; Overseerr auto-provisions on first Plex sign-in.
-  Defaults: permissions `288` (request + auto-approve), 10 movies / 5 seasons
-  per 7 days. Removal is manual: unshare in Plex, then delete the Overseerr user.
+  Defaults: permissions `160` (`REQUEST` 32 + `AUTO_APPROVE` 128), 10 movies /
+  5 seasons per 7 days. Removal is manual: unshare in Plex, then delete the
+  Overseerr user.
+- For extra quota or checking usage (`GET /api/v1/user/<id>/quota`, temporary
+  per-user overrides via `POST /api/v1/user/<id>/settings/main` or UI, no
+  manual `used` reset), see
+  [docs/User-Management.md](../../../docs/User-Management.md#per-user-overrides).
 
 ### 6. Landing / admin site — `station-admin-site` (active)
 - Skill: [station-admin-site](../station-admin-site/SKILL.md).
