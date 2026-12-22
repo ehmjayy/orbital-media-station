@@ -30,7 +30,14 @@ Script notes: reads the admin key from `config/overseerr/settings.json` (falling
 1. **Plex** → Settings → Manage access → invite the person by Plex account (or share the library). They accept the invite email and install a Plex client.
 2. They open **`https://cooperstation.stream`** and press **Request something** (goes to `https://overseerr.cooperstation.stream`).
 3. Their first **Sign in with Plex** on Overseerr creates their account with the defaults above. No admin action needed.
-4. Tell them what they get: requests are auto-approved; **10 movies and 5 series seasons per week**; they watch on Plex (`https://app.plex.tv/desktop` or an app → *Cooper Station* under *More*).
+4. Tell them what they get and how rotation works:
+   - **Only request content you plan to watch soon** so we can conserve storage capacity for everyone.
+   - You can request up to **10 movies and 5 TV seasons per week**.
+   - Unwatched **movies** are removed after **180 days**.
+   - Unwatched **TV seasons** are removed after **90 days** because a season usually takes up much more storage than a movie.
+   - Before anything is removed, it appears in **Leaving Soon** on the Plex home screen for **14 days**.
+   - If a title is removed before you get to it, you can always **request it again** later.
+   - Watch on Plex (`https://app.plex.tv/desktop` or an app → *Cooper Station* under *More*).
 5. Optional: check Overseerr → Settings → Users — the new account should appear with permissions 160.
 
 ## Per-user overrides

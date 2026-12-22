@@ -43,7 +43,7 @@ overseerr:
 
 rule_groups:
   - name: Leaving Soon - Unwatched Movies
-    description: Unmonitor and delete movies added > 180d and unwatched > 180d after 14d Leaving Soon grace period, excluding Plex watchlisted items.
+    description: Unwatched movies are removed after 180 days and appear here for 14 days first. If a movie is removed before you get to it, you can always request it again later.
     library_type: movie
     library_name: Movies
     dataType: movie
@@ -101,7 +101,7 @@ rule_groups:
                 value: "false"
 
   - name: Leaving Soon - Unwatched TV Seasons
-    description: Unmonitor and delete TV seasons added > 90d and unwatched > 90d after 14d Leaving Soon grace period, excluding Plex watchlisted shows.
+    description: Unwatched TV seasons are removed after 90 days because a season usually takes up much more storage than a movie, and appear here for 14 days first. You can always request a season again later.
     library_type: show
     library_name: TV
     dataType: season
