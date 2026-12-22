@@ -89,15 +89,34 @@ if [ "$failed" -ne 0 ]; then
     exit 1
 fi
 
+plex_external=0
+if has_nonempty_key PLEX_EXTERNAL .env.config 2>/dev/null; then
+    if parse_bool_flag PLEX_EXTERNAL; then
+        plex_external=1
+    else
+        rc=$?
+        if [ "$rc" -ne 1 ]; then
+            echo "Environment check FAILED for .env.config (invalid PLEX_EXTERNAL)"
+            exit 1
+        fi
+    fi
+fi
+
 enabled_list=""
 profile_args=""
 for svc in plex vpn qbittorrent radarr sonarr prowlarr bazarr overseerr maintainerr npm cloudflared site tdarr sportarr autobrr flaresolverr; do
     if is_enabled "$svc"; then
         enabled_list="${enabled_list:+$enabled_list, }$svc"
+        if [ "$svc" = "plex" ] && [ "$plex_external" -eq 1 ]; then
+            continue
+        fi
         profile_args="$profile_args --profile $svc"
     fi
 done
 echo "    Enabled services: ${enabled_list:-none}"
+if [ "$plex_external" -eq 1 ]; then
+    echo "    Plex mode: external/native host (PLEX_EXTERNAL=true; skipping Docker plex profile)"
+fi
 
 # Dependency validation
 dep_failed=0
@@ -194,7 +213,7 @@ if is_enabled vpn; then
             ;;
     esac
 fi
-if is_enabled plex; then
+if is_enabled plex && [ "$plex_external" -ne 1 ]; then
     req_sec="$req_sec PLEX_CLAIM"
 fi
 if is_enabled prowlarr; then

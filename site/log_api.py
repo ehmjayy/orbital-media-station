@@ -89,8 +89,13 @@ def _http_get(url):
         return resp.status, resp.read(8192).decode("utf-8", "replace")
 
 
+def _plex_base_url():
+    host = (os.environ.get("PLEX_HOST") or "plex").strip()
+    return f"http://{host}:32400"
+
+
 def _probe_plex():
-    status, body = _http_get("http://plex:32400/identity")
+    status, body = _http_get(f"{_plex_base_url()}/identity")
     if status != 200:
         return False, f"HTTP {status}"
     root = ET.fromstring(body)
@@ -295,7 +300,7 @@ def _probe_plex_sessions():
     )
     if not token:
         return {"available": False, "streamCount": 0, "transcodeCount": 0, "sessions": []}
-    url = f"http://plex:32400/status/sessions?X-Plex-Token={urllib.parse.quote(token)}"
+    url = f"{_plex_base_url()}/status/sessions?X-Plex-Token={urllib.parse.quote(token)}"
     req = urllib.request.Request(
         url,
         headers={"Accept": "application/json", "User-Agent": USER_AGENT},

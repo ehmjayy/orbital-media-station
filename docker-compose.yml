@@ -409,6 +409,7 @@ services:
       - PUBLIC_ADMIN_HOST=${PUBLIC_ADMIN_HOST:-admin.localhost}
       - PUBLIC_WWW_HOST=${PUBLIC_WWW_HOST:-www.${PUBLIC_SITE_HOST:-localhost}}
       - PLEX_ENABLED=${PLEX_ENABLED:-true}
+      - PLEX_HOST=${PLEX_HOST:-plex}
       - VPN_ENABLED=${VPN_ENABLED:-true}
       - QBITTORRENT_ENABLED=${QBITTORRENT_ENABLED:-true}
       - RADARR_ENABLED=${RADARR_ENABLED:-true}
@@ -491,6 +492,9 @@ services:
     environment:
       - TZ=${TZ:-UTC}
       - PLEX_ENABLED=${PLEX_ENABLED:-true}
+      - PLEX_HOST=${PLEX_HOST:-plex}
+      - PLEX_MOVIES_PATH=${PLEX_MOVIES_PATH:-/movies}
+      - PLEX_TV_PATH=${PLEX_TV_PATH:-/tv}
       - VPN_ENABLED=${VPN_ENABLED:-true}
       - PROWLARR_ENABLED=${PROWLARR_ENABLED:-true}
       - FLARESOLVERR_ENABLED=${FLARESOLVERR_ENABLED:-false}

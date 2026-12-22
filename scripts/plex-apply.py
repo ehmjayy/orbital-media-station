@@ -26,7 +26,8 @@ plex.tv friend shares, watch history, SQLite DB & metadata) stays in
 Token resolution order (never printed):
   1. `PLEX_ADMIN_TOKEN` (env / `.env.secrets`)
   2. `PlexOnlineToken` from `Preferences.xml` under `CONFIG_ROOT`
-  3. `PLEX_LOCAL_TOKEN` fallback
+  3. `PlexOnlineToken` from Windows Registry (`HKCU\\Software\\Plex, Inc.\\Plex Media Server`)
+  4. `PLEX_LOCAL_TOKEN` fallback
 """
 from __future__ import annotations
 
@@ -112,6 +113,57 @@ def _default_prefs_path(repo_root: Path, env: dict[str, str]) -> Path:
     return cfg_root / "plex" / "Library" / "Application Support" / "Plex Media Server" / "Preferences.xml"
 
 
+def _desired_libraries(env: dict[str, str] | None = None) -> tuple[dict[str, str], ...]:
+    src = env or {}
+    movies_loc = (src.get("PLEX_MOVIES_PATH") or "/movies").strip()
+    tv_loc = (src.get("PLEX_TV_PATH") or "/tv").strip()
+    return (
+        {
+            "name": "Movies",
+            "type": "movie",
+            "location": movies_loc,
+            "agent": "tv.plex.agents.movie",
+            "scanner": "Plex Movie",
+            "language": "en-US",
+        },
+        {
+            "name": "TV",
+            "type": "show",
+            "location": tv_loc,
+            "agent": "tv.plex.agents.series",
+            "scanner": "Plex TV Series",
+            "language": "en-US",
+        },
+    )
+
+
+def _read_registry_plex_token() -> str:
+    if os.name != "nt":
+        return ""
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Plex, Inc.\Plex Media Server") as key:
+            val, _ = winreg.QueryValueEx(key, "PlexOnlineToken")
+            return str(val or "").strip()
+    except OSError:
+        return ""
+
+
+def _bool_env(env: dict[str, str], key: str, default: bool = False) -> bool:
+    raw = env.get(key)
+    if raw is None or not str(raw).strip():
+        return default
+    return str(raw).split("#", 1)[0].strip().strip('"').strip("'").lower() in ("1", "true", "yes", "on")
+
+
+def _norm_location(path: str) -> str:
+    p = str(path or "").strip().rstrip("/\\")
+    if len(p) >= 2 and p[1] == ":":
+        return p.replace("/", "\\").lower()
+    return p
+
+
 def resolve_plex_token(
     *,
     env: dict[str, str],
@@ -131,6 +183,9 @@ def resolve_plex_token(
                 return online_tok, "Preferences.xml:PlexOnlineToken"
         except ET.ParseError:
             pass
+    reg_tok = _read_registry_plex_token()
+    if reg_tok:
+        return reg_tok, "WindowsRegistry:PlexOnlineToken"
     if not _is_placeholder(env.get("PLEX_LOCAL_TOKEN")):
         return env["PLEX_LOCAL_TOKEN"].strip(), "PLEX_LOCAL_TOKEN"
     return "", ""
@@ -224,6 +279,7 @@ def _desired_prefs(env: dict[str, str]) -> list[tuple[str, str, Any]]:
     friendly_name = (env.get("PLEX_FRIENDLY_NAME") or "Media Station").strip()
     lan_url = (env.get("PLEX_LAN_URL") or "http://192.168.1.124:32400").strip()
     scan_interval = _resolve_scan_interval(env)
+    fs_events = _bool_env(env, "PLEX_FS_EVENTS", False)
     return [
         ("FriendlyName", "text", friendly_name),
         ("customConnections", "text", lan_url),
@@ -235,8 +291,8 @@ def _desired_prefs(env: dict[str, str]) -> list[tuple[str, str, Any]]:
         ("ScheduledLibraryUpdatesEnabled", "bool", True),
         ("ScheduledLibraryUpdateInterval", "int", scan_interval),
         ("autoEmptyTrash", "bool", True),
-        ("FSEventLibraryUpdatesEnabled", "bool", False),
-        ("FSEventLibraryPartialScanEnabled", "bool", False),
+        ("FSEventLibraryUpdatesEnabled", "bool", fs_events),
+        ("FSEventLibraryPartialScanEnabled", "bool", fs_events),
     ]
 
 
@@ -283,18 +339,20 @@ def _reconcile_prefs(
 def _section_matches(section: dict[str, Any], spec: dict[str, str]) -> bool:
     if section.get("type") != spec["type"]:
         return False
-    locations = {str(loc.get("path", "")).rstrip("/") for loc in (section.get("Location") or [])}
-    return spec["location"].rstrip("/") in locations
+    locations = {_norm_location(loc.get("path", "")) for loc in (section.get("Location") or [])}
+    return _norm_location(spec["location"]) in locations
 
 
 def _reconcile_libraries(
     client: PlexClient,
     *,
+    env: dict[str, str] | None = None,
     dry_run: bool,
     seed_libraries: bool,
 ) -> bool:
+    desired_libs = _desired_libraries(env)
     sections = client.get_sections()
-    missing = [spec for spec in DESIRED_LIBRARIES if not any(_section_matches(s, spec) for s in sections)]
+    missing = [spec for spec in desired_libs if not any(_section_matches(s, spec) for s in sections)]
     if not missing:
         names = ", ".join(str(s.get("title") or "?") for s in sections)
         print(f"    [ok]   Plex libraries present ({names})")
@@ -314,7 +372,7 @@ def _reconcile_libraries(
         client.create_section(spec)
 
     after = client.get_sections()
-    still_missing = [spec["name"] for spec in DESIRED_LIBRARIES if not any(_section_matches(s, spec) for s in after)]
+    still_missing = [spec["name"] for spec in desired_libs if not any(_section_matches(s, spec) for s in after)]
     if still_missing:
         raise PlexApplyError(f"Plex libraries still missing after seeding: {', '.join(still_missing)}")
     print("    [ok]   Missing Plex libraries seeded and verified")
@@ -356,7 +414,7 @@ def apply_plex(
 
     changed = False
     changed |= _reconcile_prefs(client, env, dry_run=dry_run)
-    changed |= _reconcile_libraries(client, dry_run=dry_run, seed_libraries=seed_libraries)
+    changed |= _reconcile_libraries(client, env=env, dry_run=dry_run, seed_libraries=seed_libraries)
 
     if dry_run:
         print("    Dry-run complete (no changes written).")

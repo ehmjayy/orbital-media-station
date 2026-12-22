@@ -6,7 +6,7 @@ Prioritized for a single maintainer. The **weekly** list is ~5 minutes on the ho
 
 | # | Check | Healthy looks like | If not |
 |---|---|---|---|
-| 1 | `docker ps --format "table {{.Names}}\t{{.Status}}"` | 10 core + `site` + `cloudflared` `Up`; `vpn`, `maintainerr`, and `site` say `(healthy)` | [Troubleshooting](Troubleshooting.md) |
+| 1 | `docker ps --format "table {{.Names}}\t{{.Status}}"` + `Get-Process "Plex Media Server"` | 9 core + `site` + `cloudflared` + `flaresolverr` `Up`; `vpn`, `maintainerr`, and `site` `(healthy)`; native Windows `Plex Media Server` running | [Troubleshooting](Troubleshooting.md) |
 | 2 | `curl.exe -s -o NUL -m 10 -w "%{http_code}" https://cooperstation.stream/` and `…/overseerr.cooperstation.stream/` | `200` and `307` | [§ Tunnel down](Troubleshooting.md#tunnel-and-public-edge) |
 | 3 | `docker exec vpn wget -qO- https://ipinfo.io/ip` | a VPN exit IP, not the home WAN IP | [§ VPN](Troubleshooting.md#vpn-qbittorrent-downloads) |
 | 4 | `docker logs --since 24h cloudflared 2>&1 \| Select-String "Registered tunnel connection"` | a few lines (one per connector, several per day is normal) | `make tunnel-up` |

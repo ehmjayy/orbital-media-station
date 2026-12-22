@@ -317,6 +317,40 @@ class ModularAppliersTests(unittest.TestCase):
         self.assertEqual(pub["state"], "nominal")
         self.assertEqual([s["id"] for s in pub["services"]], ["plex"])
 
+    def test_plex_external_skips_compose_profile_and_claim_requirement(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            cfg = _all_disabled_cfg(
+                PLEX_ENABLED="true",
+                PLEX_EXTERNAL="true",
+                PLEX_HOST="host.docker.internal",
+                OVERSEERR_ENABLED="true",
+                PUID="1000",
+                PGID="1000",
+                TZ="America/Denver",
+                CONFIG_ROOT=(repo / "config").as_posix(),
+                MEDIA_ROOT=(repo / "media").as_posix(),
+                PLEX_FRIENDLY_NAME="Test Plex",
+                PLEX_LAN_URL="http://192.168.1.50:32400",
+                PLEX_SCAN_INTERVAL="3600",
+            )
+            (repo / ".env.config").write_text("\n".join(f"{k}={v}" for k, v in cfg.items()) + "\n", encoding="utf-8")
+            (repo / ".env.secrets").write_text("", encoding="utf-8")
+
+            fake_proc = mock.Mock(returncode=0, stdout="", stderr="")
+            with mock.patch.object(bootstrap, "run_cmd", return_value=fake_proc) as run_mock:
+                enabled = bootstrap.validate_env_python(repo)
+            self.assertEqual(enabled, {"plex", "overseerr"})
+            called_cmd = run_mock.call_args[0][0]
+            self.assertIn("overseerr", called_cmd)
+            self.assertNotIn("plex", called_cmd)
+            self.assertEqual(bootstrap._enabled_core_runtime_services(enabled, plex_external=True), ["overseerr"])
+
+        with mock.patch.dict("os.environ", {"PLEX_HOST": "host.docker.internal"}, clear=False):
+            self.assertEqual(log_api._plex_base_url(), "http://host.docker.internal:32400")
+        with mock.patch.dict("os.environ", {"PLEX_HOST": ""}, clear=False):
+            self.assertEqual(log_api._plex_base_url(), "http://plex:32400")
+
 
 if __name__ == "__main__":
     unittest.main()

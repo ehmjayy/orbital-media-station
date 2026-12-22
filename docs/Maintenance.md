@@ -85,7 +85,7 @@ Always from the repo root. Restarting `qbittorrent` alone is safe. If you **recr
 | Source | Where |
 |---|---|
 | Docker stdout/stderr of a container | `docker logs --tail 200 <name>` (rotated by `x-logging` in `docker-compose.yml`: `json-file`, `max-size: 10m`, `max-file: 3`, max 30 MB per container) |
-| Plex | `config/plex/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log` (+ `.1`…`.5`), *PMS Plugin Logs/*, Logs → Troubleshooting in the UI |
+| Plex | `%LOCALAPPDATA%\Plex Media Server\Logs\Plex Media Server.log` (native Windows; Docker fallback: `config/plex/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log`) (+ `.1`…`.5`), *PMS Plugin Logs/*, Logs → Troubleshooting in the UI |
 | Overseerr | `docker logs overseerr`; file logs in `config/overseerr/logs/` |
 | Bazarr | `docker logs bazarr`; `config/bazarr/log/` |
 | Radarr/Sonarr/Prowlarr | System → Events in the UI; `docker logs` |

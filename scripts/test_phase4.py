@@ -370,10 +370,18 @@ class PlexApplyUnitTests(unittest.TestCase):
             )
             self.assertEqual((tok2, src2), ("xml-online-token-123456", "Preferences.xml:PlexOnlineToken"))
 
-            tok3, src3 = plex_apply.resolve_plex_token(
-                env={"PLEX_LOCAL_TOKEN": "local-tok"},
-                prefs_file=Path(tmp) / "missing.xml",
-            )
+            with mock.patch.object(plex_apply, "_read_registry_plex_token", return_value="reg-tok-123"):
+                tok_reg, src_reg = plex_apply.resolve_plex_token(
+                    env={"PLEX_LOCAL_TOKEN": "local-tok"},
+                    prefs_file=Path(tmp) / "missing.xml",
+                )
+            self.assertEqual((tok_reg, src_reg), ("reg-tok-123", "WindowsRegistry:PlexOnlineToken"))
+
+            with mock.patch.object(plex_apply, "_read_registry_plex_token", return_value=""):
+                tok3, src3 = plex_apply.resolve_plex_token(
+                    env={"PLEX_LOCAL_TOKEN": "local-tok"},
+                    prefs_file=Path(tmp) / "missing.xml",
+                )
             self.assertEqual((tok3, src3), ("local-tok", "PLEX_LOCAL_TOKEN"))
 
     def test_apply_prefs_and_seed_missing_libraries_idempotent(self) -> None:
@@ -457,6 +465,37 @@ class PlexApplyUnitTests(unittest.TestCase):
                         dry_run=True,
                         client_factory=lambda u, t: client,
                     )
+
+    def test_external_windows_paths_and_fs_events(self) -> None:
+        client = FakePlexClient("http://localhost:32400", "secret-plex-token-value")
+        client.sections = [
+            {"key": "1", "title": "Movies", "type": "movie", "Location": [{"path": "d:\\media\\movies\\"}]},
+            {"key": "2", "title": "TV", "type": "show", "Location": [{"path": "D:/media/tv"}]},
+        ]
+        env = {
+            "PLEX_ADMIN_TOKEN": "secret-plex-token-value",
+            "PLEX_FRIENDLY_NAME": "Cooper Station",
+            "PLEX_LAN_URL": "http://192.168.1.124:32400",
+            "PLEX_MOVIES_PATH": r"D:\media\movies",
+            "PLEX_TV_PATH": r"D:\media\tv",
+            "PLEX_FS_EVENTS": "true",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(plex_apply, "_probe_identity", return_value=True):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rc = plex_apply.apply_plex(
+                        repo_root=Path(tmp),
+                        env=env,
+                        url="http://localhost:32400",
+                        prefs_file=Path(tmp) / "Preferences.xml",
+                        dry_run=False,
+                        client_factory=lambda u, t: client,
+                    )
+        self.assertEqual(rc, 0)
+        self.assertTrue(client.prefs["FSEventLibraryUpdatesEnabled"]["value"])
+        self.assertTrue(client.prefs["FSEventLibraryPartialScanEnabled"]["value"])
+        self.assertEqual([s["title"] for s in client.sections], ["Movies", "TV"])
+        self.assertEqual([m for m, p in client.calls if m == "POST"], [])
 
 
 if __name__ == "__main__":

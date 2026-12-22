@@ -31,7 +31,11 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 if (-not $EnvFile) { $EnvFile = Join-Path $repoRoot '.env.secrets' }
-if (-not $TokenFile) { $TokenFile = Join-Path $repoRoot 'config/plex/Library/Application Support/Plex Media Server/.LocalAdminToken' }
+if (-not $TokenFile) {
+    $dockerTok = Join-Path $repoRoot 'config/plex/Library/Application Support/Plex Media Server/.LocalAdminToken'
+    $winTok = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Plex Media Server\.LocalAdminToken' } else { '' }
+    $TokenFile = if (Test-Path -LiteralPath $dockerTok) { $dockerTok } elseif ($winTok -and (Test-Path -LiteralPath $winTok)) { $winTok } else { $dockerTok }
+}
 if (-not (Test-Path -LiteralPath $EnvFile)) { throw "Missing $EnvFile" }
 
 $key = 'PLEX_LOCAL_TOKEN'

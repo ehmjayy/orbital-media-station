@@ -324,8 +324,24 @@ def compose_profile_args(services: Iterable[str]) -> list[str]:
     return args
 
 
-def _enabled_core_runtime_services(enabled: set[str]) -> list[str]:
-    return [svc for svc in CORE_RUNTIME_SERVICES if svc in enabled]
+def is_plex_external(cfg: dict[str, str]) -> bool:
+    """Return True when Plex runs natively on the host instead of as a Docker container."""
+    return parse_bool_flag(cfg.get("PLEX_EXTERNAL"), var_name="PLEX_EXTERNAL", default=False)
+
+
+def _load_plex_external_if_config(repo_root: Path) -> bool:
+    cfg_path = repo_root / ".env.config"
+    if not cfg_path.is_file():
+        return False
+    return is_plex_external(parse_env_file(cfg_path))
+
+
+def _enabled_core_runtime_services(enabled: set[str], *, plex_external: bool = False) -> list[str]:
+    return [
+        svc
+        for svc in CORE_RUNTIME_SERVICES
+        if svc in enabled and not (plex_external and svc == "plex")
+    ]
 
 
 def _load_enabled_services_if_config(repo_root: Path) -> set[str]:
@@ -689,7 +705,8 @@ def validate_env_python(repo_root: Path = REPO_ROOT) -> set[str]:
             required_sec.extend(["OPENVPN_USER", "OPENVPN_PASSWORD"])
         else:
             raise BootstrapError(f"Unsupported VPN_PROTOCOL='{protocol}' in .env.config (expected wireguard or openvpn)")
-    if "plex" in enabled:
+    plex_external = is_plex_external(cfg)
+    if "plex" in enabled and not plex_external:
         required_sec.append("PLEX_CLAIM")
     if "prowlarr" in enabled:
         required_sec.extend(["PROWLARR_API_KEY", "PROWLARR_AUTH_USERNAME", "PROWLARR_AUTH_PASSWORD"])
@@ -734,7 +751,11 @@ def validate_env_python(repo_root: Path = REPO_ROOT) -> set[str]:
                 "CLOUDFLARE_TUNNEL_TOKEN is missing/placeholder in .env.secrets (set real token or set CLOUDFLARED_ENABLED=false)"
             )
 
-    active_profiles = [svc for svc in ALL_SERVICES if svc in enabled]
+    active_profiles = [
+        svc
+        for svc in ALL_SERVICES
+        if svc in enabled and not (plex_external and svc == "plex")
+    ]
     if active_profiles:
         proc = run_cmd(
             [*COMPOSE_ENV_ARGS, *compose_profile_args(active_profiles), "config", "-q"],
@@ -970,7 +991,8 @@ def step_prereqs(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
 def step_up(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
     """Start enabled core runtime services with both `.env.config` and `.env.secrets`."""
     enabled = _load_enabled_services_if_config(repo_root)
-    services = _enabled_core_runtime_services(enabled)
+    plex_external = _load_plex_external_if_config(repo_root)
+    services = _enabled_core_runtime_services(enabled, plex_external=plex_external)
     if not services:
         print("==> [skip] Starting core stack (no core runtime services enabled)")
         return
@@ -1052,16 +1074,25 @@ def wait_for_services(
 def step_wait_healthy(repo_root: Path = REPO_ROOT, *, dry_run: bool = False, timeout_s: int = 180) -> None:
     """Wait for enabled core services to become healthy and accept HTTP requests."""
     enabled = _load_enabled_services_if_config(repo_root)
-    services = _enabled_core_runtime_services(enabled)
-    if not services:
+    plex_external = _load_plex_external_if_config(repo_root)
+    services = _enabled_core_runtime_services(enabled, plex_external=plex_external)
+    if not services and not ("plex" in enabled and plex_external):
         print("==> [skip] Waiting for core services (none enabled)")
         return
-    print(f"==> Waiting for {len(services)} enabled service(s) to report healthy/ready")
+    print(f"==> Waiting for {len(services)} enabled container(s) to report healthy/ready")
     if dry_run:
-        print(f"    [plan] Would wait up to {timeout_s}s for: {', '.join(services)}")
+        if services:
+            print(f"    [plan] Would wait up to {timeout_s}s for: {', '.join(services)}")
+        if "plex" in enabled and plex_external:
+            print("    [plan] Would verify external Plex at http://localhost:32400/identity")
         return
     endpoints = tuple(ep for ep in READINESS_ENDPOINTS if ep[0] in enabled)
-    wait_for_services(services=services, endpoints=endpoints, timeout_s=timeout_s)
+    if services:
+        wait_for_services(services=services, endpoints=endpoints, timeout_s=timeout_s)
+    if "plex" in enabled and plex_external:
+        if not _probe_http("http://localhost:32400/identity", (200,), timeout_s=5.0):
+            raise BootstrapError("External Plex is unreachable at http://localhost:32400/identity")
+        print("    [ok]   External Plex responding at http://localhost:32400/identity")
 
 
 def step_buildarr_apply(repo_root: Path = REPO_ROOT, *, dry_run: bool = False) -> None:
@@ -1809,6 +1840,15 @@ def audit_plex_unmanaged(repo_root: Path = REPO_ROOT) -> list[str]:
                 token = (ET.parse(prefs_path).getroot().attrib.get("PlexOnlineToken") or "").strip()
             except ET.ParseError:
                 token = ""
+    if is_placeholder(token) and os.name == "nt":
+        try:
+            import winreg
+
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Plex, Inc.\Plex Media Server") as key:
+                val, _ = winreg.QueryValueEx(key, "PlexOnlineToken")
+                token = str(val or "").strip()
+        except OSError:
+            token = ""
     if is_placeholder(token):
         token = sec.get("PLEX_LOCAL_TOKEN", "").strip()
     if is_placeholder(token):
@@ -2142,7 +2182,10 @@ def cmd_compose(
         profiles = list(ALL_SERVICES)
     else:
         enabled = _load_enabled_services_if_config(repo_root)
-        profiles = _enabled_core_runtime_services(enabled)
+        profiles = _enabled_core_runtime_services(
+            enabled,
+            plex_external=_load_plex_external_if_config(repo_root),
+        )
         if not profiles:
             print(f"==> [skip] docker compose {' '.join(compose_args)} (no core runtime services enabled)")
             return EXIT_OK

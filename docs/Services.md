@@ -12,7 +12,7 @@ One section per container in `docker-compose.yml`. Everything here was checked a
 
 | Host | → Container | What |
 |---|---|---|
-| `localhost:32400` | `plex:32400` | Plex Web UI / API |
+| `localhost:32400` | native Windows Plex (`host.docker.internal:32400` from Docker; `plex:32400` when containerized) | Plex Web UI / API |
 | `localhost:7878` | `radarr:7878` | Radarr UI / API |
 | `localhost:8989` | `sonarr:8989` | Sonarr UI / API |
 | `localhost:9696` | `prowlarr:9696` | Prowlarr UI / API |
@@ -67,18 +67,20 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 
 ### `plex` — Plex Media Server
 
+*Since 2026-12-21 on **Endurance**, Plex runs **natively on Windows** (`PLEX_EXTERNAL=true`) so it can use Intel Quick Sync hardware transcoding. Docker containers talk to it at `host.docker.internal:32400` (`PLEX_HOST`). The `plex` Docker Compose profile remains available (`PLEX_EXTERNAL=false`, `PLEX_HOST=plex`) for Linux/Docker-only clones and rollback.*
+
 | | |
 |---|---|
-| Image | `lscr.io/linuxserver/plex:latest` (`VERSION=docker`, live 1.43.6.11212-fa660d0cd) |
-| Network | `proxy` + host port `32400` |
-| Volumes | `${CONFIG_ROOT}/plex:/config`, `${MEDIA_ROOT}/tv:/tv`, `${MEDIA_ROOT}/movies:/movies`, named volume `transcode:/transcode` (→ `${CONFIG_ROOT}/../transcode` = `C:/plex-server/orbital-media-station/transcode`) |
-| Env | `PUID`, `PGID`, `TZ`, `VERSION=docker`, `PLEX_CLAIM=${PLEX_CLAIM}` (claim token from `.env.secrets` — only used for claiming; already claimed) |
+| Runtime (Endurance) | Native Windows via Chocolatey `plexmediaserver` (`1.43.5.11079-b3b13e506`, `%LOCALAPPDATA%\Plex Media Server`, auto-started via `HKCU:\Software\Microsoft\Windows\CurrentVersion\Run`) |
+| Docker fallback image | `lscr.io/linuxserver/plex:latest` (`VERSION=docker`, profile `plex`, skipped when `PLEX_EXTERNAL=true`) |
+| Reachability | Host `localhost:32400` / LAN `192.168.1.124:32400`; Docker containers via `PLEX_HOST` (`host.docker.internal:32400`) |
+| Data / State | Native Windows: `%LOCALAPPDATA%\Plex Media Server` + `HKCU:\Software\Plex, Inc.\Plex Media Server`; Docker backup/fallback: `${CONFIG_ROOT}/plex` (left untouched after migration) |
 | Server name | **`Cooper Station`** (`FriendlyName` managed via `PLEX_FRIENDLY_NAME` in `.env.config` by `scripts/plex-apply.py`) |
-| Libraries | **Movies** → `/movies`, **TV** → `/tv` (missing sections seeded by `scripts/plex-apply.py`) |
-| Remote access | **Plex native remote access** via Plex account (`PublishServerOnPlexOnlineKey="1"`, `ManualPortMappingMode="1"`, `ManualPortMappingPort="32400"`, `customConnections` = `PLEX_LAN_URL` in `.env.config`, enforced by `scripts/plex-apply.py`); router forwards TCP `32400` → `192.168.1.124:32400`; never proxied through Cloudflare or NPM |
-| Hardware transcoding | Disabled — no GPU passthrough into the container on Windows |
-| Settings | `scripts/plex-apply.py` (enforces core prefs — `FriendlyName`, `customConnections`, remote access `32400`, `DlnaEnabled=0`, `AcceptedEULA=1`, `ScheduledLibraryUpdatesEnabled=1`, `ScheduledLibraryUpdateInterval` = `PLEX_SCAN_INTERVAL`, `autoEmptyTrash=1`, `FSEventLibraryUpdatesEnabled=0` — + seeds missing libraries via Plex HTTP API); inherent state (`PlexOnlineToken`, `MachineIdentifier`, friend shares, DB/metadata) lives in `config/plex/Library/Application Support/Plex Media Server/` |
-| Logs | `config/plex/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log` |
+| Libraries | **Movies** → `D:\media\movies` (`PLEX_MOVIES_PATH`), **TV** → `D:\media\tv` (`PLEX_TV_PATH`) (missing sections seeded by `scripts/plex-apply.py`) |
+| Remote access | **Plex native remote access** via Plex account (`PublishServerOnPlexOnlineKey=1`, `ManualPortMappingMode=1`, `ManualPortMappingPort=32400`, `customConnections` = `PLEX_LAN_URL` in `.env.config`, enforced by `scripts/plex-apply.py`); router forwards TCP `32400` → `192.168.1.124:32400`; Windows Firewall inbound `Plex TCP`/`Plex UDP` allow `32400`; never proxied through Cloudflare or NPM |
+| Hardware transcoding | **Enabled (verified 2026-12-21)** — Intel Iris Plus Graphics (`8086:8a52`, driver `31.0.101.2145`), `HardwareAcceleratedCodecs=1`, `HardwareAcceleratedEncoders=1`. Zero-copy full HW pipeline: `Intel (Windows D3D11VA)` decode → `vpp_qsv` → `Intel (QuickSync)` `h264_qsv` encode (~`6.0x` realtime on 1080p Blu-ray REMUX) |
+| Settings | `scripts/plex-apply.py` (enforces core prefs — `FriendlyName`, `customConnections`, remote access `32400`, `DlnaEnabled=0`, `AcceptedEULA=1`, `ScheduledLibraryUpdatesEnabled=1`, `ScheduledLibraryUpdateInterval` = `PLEX_SCAN_INTERVAL`, `autoEmptyTrash=1`, `FSEventLibraryUpdatesEnabled`/`PartialScan` = `PLEX_FS_EVENTS` (`true` on Windows NTFS) — + seeds missing libraries via Plex HTTP API; falls back to Windows Registry `PlexOnlineToken` when `PLEX_ADMIN_TOKEN` is unset) |
+| Logs | `%LOCALAPPDATA%\Plex Media Server\Logs\Plex Media Server.log` (Docker fallback: `config/plex/Library/Application Support/Plex Media Server/Logs/Plex Media Server.log`) |
 | Access | `http://localhost:32400/web` on the LAN; `https://app.plex.tv/desktop` from anywhere |
 
 `/config` holds the Plex state (DB, metadata, preferences); back it up as a whole (see [Maintenance § Backups](Maintenance.md#backups)). Do not edit `Preferences.xml` while Plex is running.
@@ -95,7 +97,7 @@ Never add `ports:` to this service, and never attach it to `proxy` directly: bot
 | Root folder | `/media/movies` (accessible) |
 | Quality profiles | `480p`, `720p`, `1080p`, `4K` (upgrades on, cutoffs `Bluray-480p` / `Bluray-720p` / `Bluray-1080p` / `Bluray-2160p`, lower-tier fallbacks, no Remux/CAM/junk tiers). Managed with `delete_unmanaged: false`; factory defaults `Any` and `HD - 720p/1080p` removed |
 | Download client | qBittorrent, host `vpn`, port `8080`, no SSL, category `movies`, username/password `QBITTORRENT_*`, `remove_completed_downloads: true`, `remove_failed_downloads: true` |
-| Notifications | `Plex` (`PlexServer` at `plex:32400`, `updateLibrary=true`, maps `/media/movies` → `/movies` on download/upgrade/rename/delete; synced idempotently post-apply by `buildarr-entrypoint.sh` using `PLEX_LOCAL_TOKEN`) |
+| Notifications | `Plex` (`PlexServer` at `${PLEX_HOST}:32400`, `updateLibrary=true`, maps `/media/movies` → `${PLEX_MOVIES_PATH}` (`D:\media\movies` on Endurance) on download/upgrade/rename/delete; synced idempotently post-apply by `buildarr-entrypoint.sh` using `PLEX_ADMIN_TOKEN`, falling back to `PLEX_LOCAL_TOKEN`) |
 | Indexers | synced from Prowlarr (`fullSync`): 1337x, Knaben, LimeTorrents, The Pirate Bay, YTS — RSS, automatic and interactive search on, priority 25 (EZTV is TV-only) |
 | Naming | managed in `buildarr.yml` (`rename_movies: false`, `replace_illegal_characters: true`, `colon_replacement: space_dash_space`, `{Movie Title} ({Release Year}) {Quality Full}`) |
 | API | `http://localhost:7878/api/v3/…`, header `X-Api-Key: <RADARR_API_KEY>` |

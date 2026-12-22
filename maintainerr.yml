@@ -16,7 +16,7 @@ settings:
 
 plex:
   name: ${PLEX_FRIENDLY_NAME:-Media Station}
-  hostname: plex
+  hostname: ${PLEX_HOST:-plex}
   port: 32400
   ssl: false
   manual_mode: false

@@ -30,12 +30,12 @@ Cooper Station is a single Windows host (`Endurance`) running Docker Desktop wit
 |---|---|---|
 | `cloudflared` | no volumes; token from env | Cloudflare edge (outbound QUIC) → `site`, `overseerr`, admin services on `proxy` |
 | `site` | static files baked into its image | reached only by `cloudflared` on `proxy` (`:8080`) |
-| `overseerr` | `config/overseerr` (settings.json, SQLite) | `plex:32400`, `radarr:7878`, `sonarr:8989`, internet for metadata |
-| `radarr`, `sonarr` | `config/<app>`, `/media` (`/media/downloads`, `/media/movies`, `/media/tv`) | `prowlarr:9696` (indexers), `vpn:8080` (qBittorrent API), indexer sites directly, `plex:32400` (notify on import) |
+| `overseerr` | `config/overseerr` (settings.json, SQLite) | `${PLEX_HOST}:32400` (`host.docker.internal:32400` on Endurance), `radarr:7878`, `sonarr:8989`, internet for metadata |
+| `radarr`, `sonarr` | `config/<app>`, `/media` (`/media/downloads`, `/media/movies`, `/media/tv`) | `prowlarr:9696` (indexers), `vpn:8080` (qBittorrent API), indexer sites directly, `${PLEX_HOST}:32400` (notify on import) |
 | `prowlarr` | `config/prowlarr` | indexer sites; pushes indexers to Radarr/Sonarr (`fullSync`) |
 | `bazarr` | `config/bazarr`, `/media` (`/media/movies`, `/media/tv`) | `radarr:7878` + `sonarr:8989` (REST + SignalR), subtitle providers |
 | `qbittorrent` | `config/qbittorrent`, `/media` (`/media/downloads`) | internet **only** via `vpn`'s namespace; WebUI on `vpn:8080` |
-| `plex` | `config/plex`, `/movies`, `/tv`, `/transcode` | clients (native remote access), `plex.tv` (account, cert) |
+| `plex` *(native Windows on Endurance; Docker profile optional)* | `%LOCALAPPDATA%\Plex Media Server`, `HKCU:\Software\Plex, Inc.\Plex Media Server`, `D:\media\movies`, `D:\media\tv` | clients (native remote access TCP `32400`), `plex.tv` (account, cert), Intel Quick Sync GPU |
 | `npm` | `config/npm/data`, `config/npm/letsencrypt` | LAN only |
 | `vpn` | `config/vpn` (runtime server lists) | IVPN servers (Zurich WireGuard pool) |
 
@@ -61,7 +61,7 @@ Cooper Station is a single Windows host (`Endurance`) running Docker Desktop wit
 |---|---|---|---|---|
 | `vpn` | `qmcgaw/gluetun:latest` | core | – | `.env.config` + `.env.secrets` + compose env (IVPN WireGuard) |
 | `qbittorrent` | `lscr.io/linuxserver/qbittorrent:latest` | core | **yes** (`network_mode: "service:vpn"`) | `config/qbittorrent` (UI) |
-| `plex` | `lscr.io/linuxserver/plex:latest` | core | no | Plex UI + `config/plex` |
+| `plex` *(native Windows on Endurance)* | Chocolatey `plexmediaserver` (`1.43.5.11079`, `PLEX_EXTERNAL=true`) | host (Windows) | no | Plex UI + `scripts/plex-apply.py` + `HKCU:\Software\Plex, Inc.\Plex Media Server` |
 | `radarr` | `lscr.io/linuxserver/radarr:latest` (v6.0.4) | core | no | `buildarr.yml` |
 | `sonarr` | `lscr.io/linuxserver/sonarr:latest` (v4.0.16) | core | no | `buildarr.yml` |
 | `prowlarr` | `lscr.io/linuxserver/prowlarr:latest` (v2.3.0) | core | no | `buildarr.yml` |
@@ -108,5 +108,5 @@ Detail: [Networking](Networking.md).
 | NPM as a public entry point | NPM is kept for LAN TLS only; no proxy hosts for tunnel hostnames |
 | Watchtower / automated container updates | Updates are manual and explicit (see [Maintenance § Updates](Maintenance.md#updates)) |
 | Notifications (Discord / SMTP) | Deferred by choice; not configured (see [Future](Future.md)) |
-| Hardware transcoding | No GPU passthrough into the Plex container on this Windows host |
+| Hardware transcoding | *(Active since 2026-12-21 via native Windows Plex — Intel Iris Plus `8086:8a52`, D3D11VA decode + Quick Sync `h264_qsv` zero-copy encode; Docker container remains available as fallback without GPU passthrough on Windows)* |
 | Media on `D:` | Done 2026-12-16: `MEDIA_ROOT=D:/media` (NTFS `Gargantua`), single `/media` mount shared by `qbittorrent`, `radarr`, `sonarr`, `bazarr` so imports hardlink cleanly — [Storage](Storage.md) |

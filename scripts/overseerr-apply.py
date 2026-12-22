@@ -251,7 +251,8 @@ def _reconcile_plex(
     dry_run: bool,
 ) -> bool:
     expected_name = (env.get("PLEX_FRIENDLY_NAME") or "Media Station").strip()
-    desired_conn = {"ip": "plex", "port": 32400, "useSsl": False}
+    plex_host = (env.get("PLEX_HOST") or "plex").strip()
+    desired_conn = {"ip": plex_host, "port": 32400, "useSsl": False}
     required_types: set[str] = set()
     if _is_enabled(env, "RADARR_ENABLED", True):
         required_types.add("movie")
@@ -304,7 +305,7 @@ def _reconcile_plex(
         client.get(f"/api/v1/settings/plex/library?enable={enable_param}")
 
     after = client.get("/api/v1/settings/plex") or {}
-    if after.get("ip") != "plex" or after.get("port") != 32400 or bool(after.get("useSsl")) is not False:
+    if after.get("ip") != plex_host or after.get("port") != 32400 or bool(after.get("useSsl")) is not False:
         raise OverseerrApplyError("Overseerr plex connection read-back mismatch")
     if after.get("name") != expected_name:
         raise OverseerrApplyError(

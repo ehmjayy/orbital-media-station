@@ -613,7 +613,7 @@ def _sync_plex_connect(app_name: str, base_url: str, api_key: str, plex_token: s
 
     desired_fields = {
         "server": "",
-        "host": "plex",
+        "host": os.environ.get("PLEX_HOST", "").strip() or "plex",
         "port": 32400,
         "useSsl": False,
         "urlBase": "",
@@ -696,14 +696,16 @@ if not (radarr_on or sonarr_on):
     print("==> [skip] Plex Connect notification sync (radarr and sonarr disabled)")
     sys.exit(0)
 
-plex_token = os.environ.get("PLEX_LOCAL_TOKEN", "")
+plex_token = os.environ.get("PLEX_ADMIN_TOKEN", "")
 if _is_placeholder(plex_token):
-    plex_token = os.environ.get("PLEX_ADMIN_TOKEN", "")
+    plex_token = os.environ.get("PLEX_LOCAL_TOKEN", "")
 
 if _is_placeholder(plex_token):
     print("==> [skip] Plex Connect notification sync (PLEX_LOCAL_TOKEN not set)")
     sys.exit(0)
 
+plex_movies_path = os.environ.get("PLEX_MOVIES_PATH", "").strip() or "/movies"
+plex_tv_path = os.environ.get("PLEX_TV_PATH", "").strip() or "/tv"
 print("==> Syncing Plex Connect notifications")
 if radarr_on:
     _sync_plex_connect(
@@ -712,7 +714,7 @@ if radarr_on:
         os.environ.get("RADARR_API_KEY", ""),
         plex_token,
         "/media/movies",
-        "/movies",
+        plex_movies_path,
         {
             "onGrab": False,
             "onDownload": True,
@@ -734,7 +736,7 @@ if sonarr_on:
         os.environ.get("SONARR_API_KEY", ""),
         plex_token,
         "/media/tv",
-        "/tv",
+        plex_tv_path,
         {
             "onGrab": False,
             "onDownload": True,
