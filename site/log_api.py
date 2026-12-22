@@ -460,6 +460,28 @@ def _read_loadavg():
         return None
 
 
+HOST_STATS_PATH = os.environ.get("HOST_STATS_PATH", "/data/host-stats.json")
+HOST_STATS_MAX_AGE_SEC = 60.0
+
+
+def _read_host_stats():
+    try:
+        with open(HOST_STATS_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return None
+        updated_at = data.get("updatedAt", "")
+        if not isinstance(updated_at, str) or not updated_at:
+            return None
+        ts = datetime.strptime(updated_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        age_sec = (datetime.now(timezone.utc) - ts).total_seconds()
+        if age_sec > HOST_STATS_MAX_AGE_SEC or age_sec < -HOST_STATS_MAX_AGE_SEC:
+            return None
+        return data
+    except Exception:
+        return None
+
+
 def _read_disk(path):
     try:
         if not os.path.exists(path):
@@ -636,6 +658,22 @@ def collect_health(force=False):
         label = "Partial telemetry — degraded"
 
     mem_pct, mem_avail_gb, mem_total_gb = _read_mem()
+    mem_load_avg = None
+    host_stats = _read_host_stats()
+    if host_stats:
+        if isinstance(host_stats.get("memPct"), (int, float)):
+            mem_pct = round(float(host_stats["memPct"]), 1)
+        if isinstance(host_stats.get("memAvailGb"), (int, float)):
+            mem_avail_gb = round(float(host_stats["memAvailGb"]), 1)
+        if isinstance(host_stats.get("memTotalGb"), (int, float)):
+            mem_total_gb = round(float(host_stats["memTotalGb"]), 1)
+        raw_mem_avg = host_stats.get("memLoadAvg")
+        if (
+            isinstance(raw_mem_avg, list)
+            and len(raw_mem_avg) == 3
+            and all(isinstance(v, (int, float)) for v in raw_mem_avg)
+        ):
+            mem_load_avg = [round(float(v), 1) for v in raw_mem_avg]
     media_free_gb, media_total_gb = _read_disk("/media")
     sys_free_gb, sys_total_gb = _read_disk("/data")
     streaming = (
@@ -653,10 +691,12 @@ def collect_health(force=False):
         "services": results,
         "stats": {
             "cpuPct": _read_cpu_pct(),
+            "cpuCount": os.cpu_count(),
             "loadAvg": _read_loadavg(),
             "memPct": mem_pct,
             "memAvailGb": mem_avail_gb,
             "memTotalGb": mem_total_gb,
+            "memLoadAvg": mem_load_avg,
             "uptimeSec": _read_uptime_sec(),
             "mediaFreeGb": media_free_gb,
             "mediaTotalGb": media_total_gb,
