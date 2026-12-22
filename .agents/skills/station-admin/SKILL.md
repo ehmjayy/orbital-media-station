@@ -143,10 +143,15 @@ under `.agents/skills/<name>/SKILL.md`, inherit *Shared conventions* +
   Defaults: permissions `160` (`REQUEST` 32 + `AUTO_APPROVE` 128), 10 movies /
   5 seasons per 7 days. Removal is manual: unshare in Plex, then delete the
   Overseerr user.
-- For extra quota or checking usage (`GET /api/v1/user/<id>/quota`, temporary
-  per-user overrides via `POST /api/v1/user/<id>/settings/main` or UI, no
-  manual `used` reset), see
+- For extra quota or checking usage (`GET /api/v1/user/<id>/quota`, per-user
+  overrides via `POST /api/v1/user/<id>/settings/main` or UI, no manual `used`
+  reset), see
   [docs/User-Management.md](../../../docs/User-Management.md#per-user-overrides).
+  Overseerr overrides do **not** auto-expire: for any **temporary** quota
+  change, pair it with a one-time scheduled agent task (chosen by the active
+  agent environment) to revert the overridden fields to `null`, verify via
+  `GET /api/v1/user/<id>/quota`, and report back. If scheduling is unavailable,
+  say so explicitly rather than leaving the override silently permanent.
 
 ### 6. Landing / admin site — `station-admin-site` (active)
 - Skill: [station-admin-site](../station-admin-site/SKILL.md).

@@ -58,6 +58,10 @@ The same values can be set via `POST /api/v1/user/<id>/settings/main` (quotas) o
 
 - Inspect live rolling usage via `GET /api/v1/user/<id>/quota` (returns `days`, `limit`, `used`, `remaining`, `restricted` for `movie` and `tv`).
 - Quota override keys on `GET`/`POST /api/v1/user/<id>/settings/main`: `movieQuotaLimit`, `movieQuotaDays`, `tvQuotaLimit`, `tvQuotaDays`. Set higher values for a temporary boost; set `null` (or clear in the UI) to revert to the global defaults (`10` movies / `5` TV seasons per `7` days). Admins bypass quotas automatically.
+- **Temporary overrides require a scheduled reversion:** Overseerr has no built-in auto-expiring quota overrides, so per-user overrides persist until cleared. Whenever granting a **temporary** quota change, also create a one-time scheduled agent task (using whatever scheduling capability the active agent environment provides) set for the intended expiry—by default after the user's current rolling `quotaDays` window elapses, unless a specific date is requested. When it fires, the task should:
+  1. Clear the overridden quota field(s) back to `null` (global defaults) via `POST /api/v1/user/<id>/settings/main` (preserving any unrelated override fields that were not part of the temporary change).
+  2. Verify the effective quota via `GET /api/v1/user/<id>/quota` and report the result, noting any requests still inside the rolling window.
+  3. If the active environment cannot schedule future agent tasks, tell the user before finishing so the override is not left permanently applied by accident.
 - There is **no manual "reset `used` counter" button** in Overseerr—`used` is computed live from request rows inside the rolling `quotaDays` window. Prefer bumping a user's limit temporarily over deleting completed request history (which drops requester metadata). For incomplete or non-started requests, use [`scripts/remove-media.py`](../scripts/remove-media.py) (`--mode request-only`, see [Storage Management](Storage-Management.md#manual-removal-procedures-scriptsremove-mediapy)) so retries stop and the slot is refunded cleanly.
 
 ## Removal checklist (manual, by choice)
