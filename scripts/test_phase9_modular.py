@@ -298,6 +298,7 @@ class ModularAppliersTests(unittest.TestCase):
             "RADARR_ENABLED": "false",
             "SONARR_ENABLED": "false",
             "PROWLARR_ENABLED": "false",
+            "FLARESOLVERR_ENABLED": "false",
             "BAZARR_ENABLED": "false",
             "QBITTORRENT_ENABLED": "false",
             "VPN_ENABLED": "false",

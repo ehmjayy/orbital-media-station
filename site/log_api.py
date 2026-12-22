@@ -159,8 +159,17 @@ def _probe_npm():
     return (data.get("status") == "OK"), ver_str
 
 
+def _probe_flaresolverr():
+    status, body = _http_get("http://flaresolverr:8191/health")
+    if status != 200:
+        return False, f"HTTP {status}"
+    data = json.loads(body)
+    return (str(data.get("status") or "").lower() == "ok"), "Health API OK"
+
+
 SERVICE_PROBES = [
     ("bazarr", "Bazarr", "Subtitles", lambda: _probe_http_ok("http://bazarr:6767/", "Web UI OK")),
+    ("flaresolverr", "FlareSolverr", "Cloudflare proxy", lambda: _probe_flaresolverr()),
     ("maintainerr", "Maintainerr", "Storage", lambda: _probe_http_ok("http://maintainerr:6246/", "Web UI OK")),
     ("npm", "Nginx Proxy Mgr", "Reverse proxy", lambda: _probe_npm()),
     ("overseerr", "Overseerr", "Requests", lambda: _probe_overseerr()),
@@ -179,6 +188,7 @@ SERVICE_ENV_MAP = {
     "radarr": "RADARR_ENABLED",
     "sonarr": "SONARR_ENABLED",
     "prowlarr": "PROWLARR_ENABLED",
+    "flaresolverr": "FLARESOLVERR_ENABLED",
     "bazarr": "BAZARR_ENABLED",
     "qbittorrent": "QBITTORRENT_ENABLED",
     "vpn": "VPN_ENABLED",
