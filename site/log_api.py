@@ -266,7 +266,7 @@ def _read_cpu_pct():
         return None
 
 
-def _read_mem_pct():
+def _read_mem():
     try:
         mem = {}
         with open("/proc/meminfo", "r", encoding="utf-8") as f:
@@ -277,16 +277,30 @@ def _read_mem_pct():
         total = mem.get("MemTotal", 0)
         avail = mem.get("MemAvailable", 0)
         if total <= 0:
-            return None
-        return round(100.0 * (1.0 - avail / total), 1)
+            return None, None, None
+        mem_pct = round(100.0 * (1.0 - avail / total), 1)
+        avail_gb = round(avail / (1024 ** 2), 1)
+        total_gb = round(total / (1024 ** 2), 1)
+        return mem_pct, avail_gb, total_gb
     except Exception:
-        return None
+        return None, None, None
 
 
 def _read_uptime_sec():
     try:
         with open("/proc/uptime", "r", encoding="utf-8") as f:
             return int(float(f.read().split()[0]))
+    except Exception:
+        return None
+
+
+def _read_loadavg():
+    try:
+        with open("/proc/loadavg", "r", encoding="utf-8") as f:
+            parts = f.read().split()
+        if len(parts) < 3:
+            return None
+        return [round(float(x), 2) for x in parts[:3]]
     except Exception:
         return None
 
@@ -466,6 +480,7 @@ def collect_health(force=False):
         state = "degraded"
         label = "Partial telemetry — degraded"
 
+    mem_pct, mem_avail_gb, mem_total_gb = _read_mem()
     media_free_gb, media_total_gb = _read_disk("/media")
     sys_free_gb, sys_total_gb = _read_disk("/data")
     streaming = (
@@ -483,7 +498,10 @@ def collect_health(force=False):
         "services": results,
         "stats": {
             "cpuPct": _read_cpu_pct(),
-            "memPct": _read_mem_pct(),
+            "loadAvg": _read_loadavg(),
+            "memPct": mem_pct,
+            "memAvailGb": mem_avail_gb,
+            "memTotalGb": mem_total_gb,
             "uptimeSec": _read_uptime_sec(),
             "mediaFreeGb": media_free_gb,
             "mediaTotalGb": media_total_gb,
