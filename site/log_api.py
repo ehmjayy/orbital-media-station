@@ -45,6 +45,28 @@ _qbt_lock = threading.Lock()
 _qbt_cj = http.cookiejar.CookieJar()
 _qbt_opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(_qbt_cj))
 _cpu_prev = {"idle": None, "total": None}
+_vm_mem_lock = threading.Lock()
+_vm_mem_samples = []
+
+
+def _record_vm_mem_avg(mem_pct):
+    if mem_pct is None:
+        return None
+    now_ts = time.monotonic()
+    cutoff_15 = now_ts - 900.0
+    with _vm_mem_lock:
+        _vm_mem_samples.append((now_ts, float(mem_pct)))
+        while _vm_mem_samples and _vm_mem_samples[0][0] < cutoff_15:
+            _vm_mem_samples.pop(0)
+
+        def _avg(window_sec):
+            cut = now_ts - window_sec
+            vals = [v for t, v in _vm_mem_samples if t >= cut]
+            if not vals:
+                return round(float(mem_pct), 1)
+            return round(sum(vals) / len(vals), 1)
+
+        return [_avg(60.0), _avg(300.0), _avg(900.0)]
 
 
 def read_entries():
@@ -657,7 +679,9 @@ def collect_health(force=False):
         state = "degraded"
         label = "Partial telemetry — degraded"
 
-    mem_pct, mem_avail_gb, mem_total_gb = _read_mem()
+    vm_mem_pct, vm_mem_avail_gb, vm_mem_total_gb = _read_mem()
+    vm_mem_load_avg = _record_vm_mem_avg(vm_mem_pct)
+    mem_pct, mem_avail_gb, mem_total_gb = vm_mem_pct, vm_mem_avail_gb, vm_mem_total_gb
     mem_load_avg = None
     host_stats = _read_host_stats()
     if host_stats:
@@ -697,6 +721,10 @@ def collect_health(force=False):
             "memAvailGb": mem_avail_gb,
             "memTotalGb": mem_total_gb,
             "memLoadAvg": mem_load_avg,
+            "vmMemPct": vm_mem_pct,
+            "vmMemAvailGb": vm_mem_avail_gb,
+            "vmMemTotalGb": vm_mem_total_gb,
+            "vmMemLoadAvg": vm_mem_load_avg,
             "uptimeSec": _read_uptime_sec(),
             "mediaFreeGb": media_free_gb,
             "mediaTotalGb": media_total_gb,
