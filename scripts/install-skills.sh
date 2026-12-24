@@ -142,6 +142,44 @@ if [ "$UNINSTALL" -eq 0 ] && [ -d "$TARGET_ROOT" ]; then
                 ;;
         esac
     done
+    if [ -e "$TARGET_ROOT/.git" ]; then
+        exclude_file="$TARGET_ROOT/.git/info/exclude"
+        if [ -f "$TARGET_ROOT/.git" ] && command -v git >/dev/null 2>&1; then
+            git_exclude="$(git -C "$TARGET_ROOT" rev-parse --git-path info/exclude 2>/dev/null || true)"
+            if [ -n "$git_exclude" ]; then
+                case "$git_exclude" in
+                    /*) exclude_file="$git_exclude" ;;
+                    *) exclude_file="$TARGET_ROOT/$git_exclude" ;;
+                esac
+            fi
+        fi
+        added=""
+        for d in "$SRC_ROOT"/*; do
+            [ -d "$d" ] || continue
+            [ -f "$d/SKILL.md" ] || continue
+            name="$(basename "$d")"
+            if [ -f "$exclude_file" ] && { grep -Fxq "$name" "$exclude_file" || grep -Fxq "/$name" "$exclude_file" || grep -Fxq "$name/" "$exclude_file" || grep -Fxq "/$name/" "$exclude_file"; }; then
+                continue
+            fi
+            added="$added /$name"
+        done
+        if [ -n "$added" ]; then
+            if [ "$DRY_RUN" -eq 1 ]; then
+                echo "  [dry-run] add to $exclude_file:$added"
+            else
+                mkdir -p "$(dirname "$exclude_file")"
+                if [ -f "$exclude_file" ] && [ -s "$exclude_file" ] && [ -n "$(tail -c 1 "$exclude_file" 2>/dev/null || true)" ]; then
+                    printf '\n' >> "$exclude_file"
+                fi
+                for entry in $added; do
+                    printf '%s\n' "$entry" >> "$exclude_file"
+                done
+                echo "  [ok]   excluded in $exclude_file:$added"
+            fi
+        else
+            echo "  [ok]   linked skills already excluded in $exclude_file"
+        fi
+    fi
 fi
 
 if [ "$VERIFY" -eq 1 ]; then

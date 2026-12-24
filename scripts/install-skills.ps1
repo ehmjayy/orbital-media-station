@@ -201,6 +201,46 @@ if (-not $Uninstall) {
         }
     }
 
+    $targetGit = Join-Path $TargetRoot '.git'
+    if (Test-Path -LiteralPath $targetGit) {
+        $excludeFile = Join-Path $targetGit 'info\exclude'
+        if ((Get-Item -LiteralPath $targetGit -Force).PSIsContainer -eq $false -and (Get-Command git -ErrorAction SilentlyContinue)) {
+            $gitExclude = git -C $TargetRoot rev-parse --git-path info/exclude 2>$null
+            if ($LASTEXITCODE -eq 0 -and $gitExclude) {
+                $excludeFile = if ([IO.Path]::IsPathRooted($gitExclude)) { $gitExclude } else { Join-Path $TargetRoot $gitExclude }
+            }
+        }
+        $existingLines = @()
+        if (Test-Path -LiteralPath $excludeFile) {
+            $existingLines = @(Get-Content -LiteralPath $excludeFile | ForEach-Object { $_.Trim() })
+        }
+        $toAdd = @()
+        foreach ($d in $skillDirs) {
+            $n = $d.Name
+            if (($existingLines -notcontains $n) -and ($existingLines -notcontains "/$n") -and ($existingLines -notcontains "/$n/") -and ($existingLines -notcontains "$n/")) {
+                $toAdd += "/$n"
+            }
+        }
+        if ($toAdd.Count -gt 0) {
+            if ($DryRun) {
+                Write-Output "  [dry-run] add to ${excludeFile}: $($toAdd -join ', ')"
+            } else {
+                $infoDir = Split-Path -Parent $excludeFile
+                if (-not (Test-Path -LiteralPath $infoDir)) { New-Item -ItemType Directory -Path $infoDir -Force | Out-Null }
+                $enc = New-Object Text.UTF8Encoding($false)
+                $prefix = ''
+                if (Test-Path -LiteralPath $excludeFile) {
+                    $curText = [IO.File]::ReadAllText($excludeFile)
+                    if ($curText.Length -gt 0 -and -not $curText.EndsWith("`n")) { $prefix = "`n" }
+                }
+                [IO.File]::AppendAllText($excludeFile, $prefix + ($toAdd -join "`n") + "`n", $enc)
+                Write-Output "  [ok]   excluded in ${excludeFile}: $($toAdd -join ', ')"
+            }
+        } else {
+            Write-Output "  [ok]   linked skills already excluded in $excludeFile"
+        }
+    }
+
     $agCfg = Join-Path $HOME '.gemini\config\skills.json'
     $ocCfg = Join-Path $HOME '.config\opencode\opencode.jsonc'
     if ((Test-Path -LiteralPath $agCfg) -and ((Get-Content -LiteralPath $agCfg -Raw) -notmatch '\.agents[/\\]skills')) {
