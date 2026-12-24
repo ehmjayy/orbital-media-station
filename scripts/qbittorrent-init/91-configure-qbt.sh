@@ -145,7 +145,8 @@ desired_conf: dict[str, dict[str, str]] = {
     "BitTorrent": {
         "Session\\DefaultSavePath": "/media/downloads",
         "Session\\TempPath": "/media/downloads/incomplete",
-        "Session\\GlobalMaxRatio": "0",
+        "Session\\GlobalMaxRatio": "-1",
+        "Session\\GlobalMaxSeedingMinutes": "15",
         "Session\\ShareLimitAction": "Stop",
         "Session\\Port": "8694",
         "Session\\LSDEnabled": "false",
