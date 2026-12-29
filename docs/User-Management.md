@@ -35,7 +35,7 @@ Script notes: reads the admin key from `config/overseerr/settings.json` (falling
 ```text
 I invited you to Cooper Station on Plex. Check your email to accept the invite and install a Plex app, or watch at https://app.plex.tv/desktop and look for Cooper Station under More.
 
-To request new movies or shows, go to https://cooperstation.stream and tap Request something, then sign in with Plex.
+To request new movies or shows, go to https://cooperstation.stream and tap Request something, then sign in with Plex. You can also install cooperstation.stream as an app on your phone from your browser menu (Add to Home Screen).
 
 A few quick guidelines:
 - Only request content you plan to watch soon so we can conserve storage for everyone.
